@@ -502,13 +502,22 @@ API keys are never stored in `config.json` — they are read from environment va
 
 ## Tests
 
-Run the test suite locally:
+Install the test dependencies into the project venv and run the suite locally:
 
 ```bash
-pytest
+.venv/bin/pip install -r requirements-dev.txt
+.venv/bin/python -m pytest tests/
 ```
 
-With `WHISPER_GUI_TESTS=1 QT_QPA_PLATFORM=offscreen pytest`, the GUI tests (main window, compose window) run additionally.
+With `WHISPER_GUI_TESTS=1 QT_QPA_PLATFORM=offscreen .venv/bin/python -m pytest tests/`, the GUI tests (main window, compose window) run additionally — this is the same invocation CI uses (Python 3.11, 3.12 and 3.14).
+
+The recorder tests need `XDG_RUNTIME_DIR`. A normal desktop session sets it; in containers or minimal SSH sessions create one first, otherwise the tests fail with `XDG_RUNTIME_DIR ist nicht gesetzt`:
+
+```bash
+export XDG_RUNTIME_DIR="/tmp/runtime-$(id -u)" && mkdir -p -m 700 "$XDG_RUNTIME_DIR"
+```
+
+Headless systems additionally need the Qt offscreen libraries: `sudo apt install libegl1 libgl1 libxkbcommon0 libdbus-1-3`.
 
 `bash scripts/verify.sh` runs session-aware diagnostics for X11, Wayland, and clipboard backends — useful after installation or when troubleshooting hotkeys/paste behavior. Its output is diagnostic guidance, not a support promise; see the compatibility notes it prints for your desktop session.
 
@@ -585,7 +594,14 @@ The original project is an experimental, non-commercial open-source project unde
   <sub>Made with ❤️ (and a little AI help).</sub>
 </div>
 
-### Latest release notes (v0.9.1): Discard, updater and cloud transcription
+### Unreleased (on `main` since v0.9.1)
+
+- The main window keeps the selected *With AI* mode after a recording instead of falling back.
+- GUI recordings in *Local* mode never use a configured cloud transcription backend.
+- Switching between OpenAI and OpenRouter remembers the last model per provider; stale recorder errors are cleared after stopping.
+- Compose window: *Insert* closes the window before pasting, which fixes a deadlock and focus freeze.
+
+### Release notes (v0.9.1): Discard, updater and cloud transcription
 
 A running recording can now be cancelled with **Discard** (main window and tray menu): the temporary audio is deleted and nothing is transcribed. Settings → Updates checks for new public GitHub releases and installs them without Git or a token. <kbd>Esc</kbd> closes the history window and the dictation popup. Cloud transcription backends `openrouter` and `openai-cloud` are available in the settings; see the privacy note under `backend`.
 

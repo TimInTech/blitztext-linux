@@ -504,13 +504,22 @@ API-Keys werden niemals in `config.json` gespeichert — sie werden zur Laufzeit
 
 ## Tests
 
-Führe die Test-Suite lokal aus:
+Installiere die Testabhängigkeiten in die Projekt-venv und führe die Suite lokal aus:
 
 ```bash
-pytest
+.venv/bin/pip install -r requirements-dev.txt
+.venv/bin/python -m pytest tests/
 ```
 
-Mit `WHISPER_GUI_TESTS=1 QT_QPA_PLATFORM=offscreen pytest` laufen zusätzlich die GUI-Tests (Hauptfenster, Compose-Fenster).
+Mit `WHISPER_GUI_TESTS=1 QT_QPA_PLATFORM=offscreen .venv/bin/python -m pytest tests/` laufen zusätzlich die GUI-Tests (Hauptfenster, Compose-Fenster) — das ist derselbe Aufruf wie in der CI (Python 3.11, 3.12 und 3.14).
+
+Die Recorder-Tests brauchen `XDG_RUNTIME_DIR`. Eine normale Desktop-Sitzung setzt die Variable; in Containern oder minimalen SSH-Sitzungen vorher anlegen, sonst schlagen die Tests mit `XDG_RUNTIME_DIR ist nicht gesetzt` fehl:
+
+```bash
+export XDG_RUNTIME_DIR="/tmp/runtime-$(id -u)" && mkdir -p -m 700 "$XDG_RUNTIME_DIR"
+```
+
+Headless-Systeme brauchen zusätzlich die Qt-Offscreen-Bibliotheken: `sudo apt install libegl1 libgl1 libxkbcommon0 libdbus-1-3`.
 
 `bash scripts/verify.sh` führt sitzungsabhängige Diagnosen für X11-, Wayland- und Clipboard-Backends aus — hilfreich nach der Installation oder bei der Fehlersuche zu Hotkeys/Paste-Verhalten. Die Ausgabe ist Diagnosehilfe, kein Supportversprechen; siehe die dort ausgegebenen Kompatibilitätshinweise für deine Desktop-Sitzung.
 
@@ -587,7 +596,14 @@ Das Original-Projekt ist ein experimentelles, nicht-kommerzielles Open-Source-Pr
   <sub>Erstellt mit ❤️ (und ein bisschen KI-Hilfe).</sub>
 </div>
 
-### Neueste Release-Notizen (v0.9.1): Verwerfen, Updater und Cloud-Transkription
+### Unveröffentlicht (auf `main` seit v0.9.1)
+
+- Das Hauptfenster behält nach einer Aufnahme den gewählten Modus *Mit KI*, statt zurückzuspringen.
+- GUI-Aufnahmen im Modus *Lokal* nutzen nie ein konfiguriertes Cloud-Transkriptions-Backend.
+- Beim Wechsel zwischen OpenAI und OpenRouter bleibt das zuletzt genutzte Modell je Anbieter erhalten; veraltete Recorder-Fehler werden nach dem Stoppen gelöscht.
+- Compose-Fenster: *Einfügen* schließt das Fenster vor dem Einfügen und behebt damit einen Deadlock und eingefrorenen Fokus.
+
+### Release-Notizen (v0.9.1): Verwerfen, Updater und Cloud-Transkription
 
 Eine laufende Aufnahme lässt sich jetzt mit **Verwerfen** abbrechen (Hauptfenster und Tray-Menü): Das temporäre Audio wird gelöscht, nichts wird transkribiert. Einstellungen → Updates prüft auf neue öffentliche GitHub-Releases und installiert sie ohne Git oder Token. <kbd>Esc</kbd> schließt das Verlaufsfenster und das Diktat-Popup. Die Cloud-Backends `openrouter` und `openai-cloud` stehen in den Einstellungen bereit; siehe Datenschutz-Hinweis bei `backend`.
 
