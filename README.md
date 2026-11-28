@@ -270,10 +270,13 @@ In addition to the workflows, the tool offers three convenience functions:
 The easiest way to set up Blitztext on your system:
 
 ```bash
+sudo apt install git
 git clone https://github.com/TimInTech/blitztext-linux.git
 cd blitztext-linux
 bash scripts/install.sh
 ```
+
+`git` is not preinstalled on Ubuntu Desktop 24.04; on Kubuntu the first line changes nothing.
 
 **What does the script do?**
 It is idempotent (safe to run repeatedly) and handles everything fully automatically:
@@ -295,6 +298,8 @@ It is idempotent (safe to run repeatedly) and handles everything fully automatic
    ./run.sh
    ```
    *(Does the tray icon appear and do the hotkeys respond? Then everything went smoothly!)*
+
+   In an X11 session (e.g. "Ubuntu on Xorg"), Qt 6.5 or newer needs `libxcb-cursor0`, which Ubuntu Desktop 24.04 does not ship. If `./run.sh` aborts with `xcb-cursor0 or libxcb-cursor0 is needed`, install it with `sudo apt install libxcb-cursor0`. Wayland sessions do not need it.
 3. **Close the manual test app, then start the already enabled autostart service:**
    ```bash
    systemctl --user start blitztext-linux
@@ -325,7 +330,7 @@ In case you want to debug specifically instead of using `scripts/install.sh`:
 
 **1. System packages (apt)**
 ```bash
-sudo apt install pulseaudio-utils wl-clipboard xclip ydotool ffmpeg python3-venv python3-evdev build-essential python3-dev socat pipx
+sudo apt install pulseaudio-utils wl-clipboard xclip ydotool ffmpeg python3-venv python3-evdev build-essential python3-dev socat pipx libxcb-cursor0
 ```
 
 | Package | Purpose |
@@ -337,6 +342,7 @@ sudo apt install pulseaudio-utils wl-clipboard xclip ydotool ffmpeg python3-venv
 | `python3-evdev` | Input device access for the system-wide hotkey daemon |
 | `socat` | Optional socket communication |
 | `pipx` | Isolated installation of Whisper engines |
+| `libxcb-cursor0` | Required by Qt ≥ 6.5 for the X11 (`xcb`) platform plugin |
 
 **2. Grant evdev permissions**
 ```bash
@@ -351,6 +357,8 @@ source .venv/bin/activate
 pip install --index-url https://download.pytorch.org/whl/cpu torch
 pip install PyQt6 evdev openai pytest openai-whisper faster-whisper
 ```
+
+Lowest versions that pass the test suite with `-W error::DeprecationWarning` (Python 3.12 and 3.14): `PyQt6>=6.4.0`, `openai>=1.55.3`, `evdev>=1.6.0`, `pytest>=7.3.2`. Older PyQt6 lacks `QFormLayout.setRowVisible`; older openai fails with current httpx (`unexpected keyword argument 'proxies'`). The tests mock transcription, so they set no minimum for `openai-whisper`, `faster-whisper` or `torch`.
 
 **4. Whisper engine as an alternative via pipx**
 If you want to install `openai-whisper` decoupled from the venv, use the
