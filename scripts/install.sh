@@ -159,6 +159,7 @@ install_host_packages() {
         python3-dev
         socat
         pipx
+        libxcb-cursor0
     )
 
     MISSING_PKGS=()
@@ -216,14 +217,27 @@ setup_python_runtime() {
     # Kubuntu-Systemen schnell Quota-/Plattenplatzfehler auslösen. Blitztext nutzt
     # standardmäßig CPU-Transkription, daher wird zuerst das CPU-only-Torch-Wheel
     # installiert. Danach ist die torch-Abhängigkeit für openai-whisper bereits
-    # erfüllt und pip lädt keine CUDA-Pakete nach.
+    # erfüllt und pip lädt keine CUDA-Pakete nach. openai-whisper zieht auf
+    # Linux x86_64 trotzdem triton (rund 280 MB) als eigene Abhängigkeit.
     info "Installiere CPU-only PyTorch für Whisper ..."
     "${PIP}" install --quiet --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch
 
     done_add "CPU-only PyTorch installiert"
     ok "CPU-only PyTorch installiert."
 
-    PIP_PACKAGES=(PyQt6 evdev openai pytest openai-whisper faster-whisper)
+    # Untergrenzen: niedrigste Versionen, mit denen die Testsuite besteht.
+    # setuptools: torch verlangt es ab Python 3.12; der PyTorch-CPU-Index liefert
+    # nur 78.1.0 mit bekannten Schwachstellen (PYSEC-2025-49, GHSA-xmj3-9gf7-h52w),
+    # deshalb hier explizit eine behobene Version von PyPI.
+    PIP_PACKAGES=(
+        "PyQt6>=6.4.0"
+        "evdev>=1.6.0"
+        "openai>=1.55.3"
+        "pytest>=7.3.2"
+        openai-whisper
+        faster-whisper
+        "setuptools>=84.1.0"
+    )
     info "Installiere pip-Pakete: ${PIP_PACKAGES[*]} ..."
     "${PIP}" install --quiet --no-cache-dir "${PIP_PACKAGES[@]}"
     done_add "pip-Pakete installiert: ${PIP_PACKAGES[*]}"

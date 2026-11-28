@@ -299,7 +299,7 @@ It is idempotent (safe to run repeatedly) and handles everything fully automatic
    ```
    *(Does the tray icon appear and do the hotkeys respond? Then everything went smoothly!)*
 
-   In an X11 session (e.g. "Ubuntu on Xorg"), Qt 6.5 or newer needs `libxcb-cursor0`, which Ubuntu Desktop 24.04 does not ship. If `./run.sh` aborts with `xcb-cursor0 or libxcb-cursor0 is needed`, install it with `sudo apt install libxcb-cursor0`. Wayland sessions do not need it.
+   In an X11 session (e.g. "Ubuntu on Xorg"), Qt 6.5 or newer needs `libxcb-cursor0`, which Ubuntu Desktop 24.04 does not ship; `scripts/install.sh` installs it. If `./run.sh` still aborts with `xcb-cursor0 or libxcb-cursor0 is needed`, install it with `sudo apt install libxcb-cursor0`. Wayland sessions do not need it.
 3. **Close the manual test app, then start the already enabled autostart service:**
    ```bash
    systemctl --user start blitztext-linux
@@ -365,9 +365,10 @@ If you want to install `openai-whisper` decoupled from the venv, use the
 available system interpreter. The verified Ubuntu 26.04 path uses the project
 venv with Python 3.14.4, so pipx is not required there:
 ```bash
-pipx install --python "$(command -v python3)" openai-whisper
-pipx inject openai-whisper faster-whisper   # optional, for accelerated execution
+pipx install --python "$(command -v python3)" --pip-args="--extra-index-url https://download.pytorch.org/whl/cpu" openai-whisper
+pipx inject --pip-args="--extra-index-url https://download.pytorch.org/whl/cpu" openai-whisper faster-whisper   # optional, for accelerated execution
 ```
+Without the extra index, pip pulls the CUDA build of PyTorch (about 3 GB download including the `nvidia-*` packages); with it, the CPU build is installed.
 
 **5. Check ydotool**
 ```bash

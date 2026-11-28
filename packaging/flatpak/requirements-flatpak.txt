@@ -11,5 +11,5 @@
 #                            app/transcribe.py importiert whisper ebenfalls
 #                            lazy; das Modul bleibt fuer eine spaetere
 #                            Erweiterung vorbereitet.
-PyQt6
-openai
+PyQt6>=6.4.0
+openai>=1.55.3
