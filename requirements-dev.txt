@@ -1,10 +1,11 @@
 # Laufzeit- und Test-Abhaengigkeiten fuer BlitztextLinux (CI + lokale Entwicklung).
 # openai-whisper/faster-whisper werden NICHT benoetigt: Transkription wird in den
 # Tests gemockt. Siehe scripts/install.sh fuer die vollstaendige Laufzeit-Installation.
-PyQt6
-evdev
-openai
-pytest
+# Untergrenzen: niedrigste Versionen, mit denen die Testsuite besteht (Python 3.12/3.14).
+PyQt6>=6.4.0
+evdev>=1.6.0
+openai>=1.55.3
+pytest>=7.3.2
 # Pillow: nur fuer scripts/_make_screenshots.py (Banner-/Screenshot-Generator)
 # und dessen Unit-Tests (tests/test_make_screenshots.py).
-Pillow
+Pillow>=10.0.0

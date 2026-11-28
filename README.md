@@ -270,10 +270,13 @@ In addition to the workflows, the tool offers three convenience functions:
 The easiest way to set up Blitztext on your system:
 
 ```bash
+sudo apt install git
 git clone https://github.com/TimInTech/blitztext-linux.git
 cd blitztext-linux
 bash scripts/install.sh
 ```
+
+`git` is not preinstalled on Ubuntu Desktop 24.04; on Kubuntu the first line changes nothing.
 
 **What does the script do?**
 It is idempotent (safe to run repeatedly) and handles everything fully automatically:
@@ -295,6 +298,8 @@ It is idempotent (safe to run repeatedly) and handles everything fully automatic
    ./run.sh
    ```
    *(Does the tray icon appear and do the hotkeys respond? Then everything went smoothly!)*
+
+   In an X11 session (e.g. "Ubuntu on Xorg"), Qt 6.5 or newer needs `libxcb-cursor0`, which Ubuntu Desktop 24.04 does not ship; `scripts/install.sh` installs it. If `./run.sh` still aborts with `xcb-cursor0 or libxcb-cursor0 is needed`, install it with `sudo apt install libxcb-cursor0`. Wayland sessions do not need it.
 3. **Close the manual test app, then start the already enabled autostart service:**
    ```bash
    systemctl --user start blitztext-linux
@@ -325,7 +330,7 @@ In case you want to debug specifically instead of using `scripts/install.sh`:
 
 **1. System packages (apt)**
 ```bash
-sudo apt install pulseaudio-utils wl-clipboard xclip ydotool ffmpeg python3-venv python3-evdev build-essential python3-dev socat pipx
+sudo apt install pulseaudio-utils wl-clipboard xclip ydotool ffmpeg python3-venv python3-evdev build-essential python3-dev socat pipx libxcb-cursor0
 ```
 
 | Package | Purpose |
@@ -337,6 +342,7 @@ sudo apt install pulseaudio-utils wl-clipboard xclip ydotool ffmpeg python3-venv
 | `python3-evdev` | Input device access for the system-wide hotkey daemon |
 | `socat` | Optional socket communication |
 | `pipx` | Isolated installation of Whisper engines |
+| `libxcb-cursor0` | Required by Qt ≥ 6.5 for the X11 (`xcb`) platform plugin |
 
 **2. Grant evdev permissions**
 ```bash
@@ -352,14 +358,17 @@ pip install --index-url https://download.pytorch.org/whl/cpu torch
 pip install PyQt6 evdev openai pytest openai-whisper faster-whisper
 ```
 
+Lowest versions that pass the test suite with `-W error::DeprecationWarning` (Python 3.12 and 3.14): `PyQt6>=6.4.0`, `openai>=1.55.3`, `evdev>=1.6.0`, `pytest>=7.3.2`. Older PyQt6 lacks `QFormLayout.setRowVisible`; older openai fails with current httpx (`unexpected keyword argument 'proxies'`). The tests mock transcription, so they set no minimum for `openai-whisper`, `faster-whisper` or `torch`.
+
 **4. Whisper engine as an alternative via pipx**
 If you want to install `openai-whisper` decoupled from the venv, use the
 available system interpreter. The verified Ubuntu 26.04 path uses the project
 venv with Python 3.14.4, so pipx is not required there:
 ```bash
-pipx install --python "$(command -v python3)" openai-whisper
-pipx inject openai-whisper faster-whisper   # optional, for accelerated execution
+pipx install --python "$(command -v python3)" --pip-args="--extra-index-url https://download.pytorch.org/whl/cpu" openai-whisper
+pipx inject --pip-args="--extra-index-url https://download.pytorch.org/whl/cpu" openai-whisper faster-whisper   # optional, for accelerated execution
 ```
+Without the extra index, pip pulls the CUDA build of PyTorch (about 3 GB download including the `nvidia-*` packages); with it, the CPU build is installed.
 
 **5. Check ydotool**
 ```bash
@@ -502,13 +511,22 @@ API keys are never stored in `config.json` — they are read from environment va
 
 ## Tests
 
-Run the test suite locally:
+Install the test dependencies into the project venv and run the suite locally:
 
 ```bash
-pytest
+.venv/bin/pip install -r requirements-dev.txt
+.venv/bin/python -m pytest tests/
 ```
 
-With `WHISPER_GUI_TESTS=1 QT_QPA_PLATFORM=offscreen pytest`, the GUI tests (main window, compose window) run additionally.
+With `WHISPER_GUI_TESTS=1 QT_QPA_PLATFORM=offscreen .venv/bin/python -m pytest tests/`, the GUI tests (main window, compose window) run additionally — this is the same invocation CI uses (Python 3.11, 3.12 and 3.14).
+
+The recorder tests need `XDG_RUNTIME_DIR`. A normal desktop session sets it; in containers or minimal SSH sessions create one first, otherwise the tests fail with `XDG_RUNTIME_DIR ist nicht gesetzt`:
+
+```bash
+export XDG_RUNTIME_DIR="/tmp/runtime-$(id -u)" && mkdir -p -m 700 "$XDG_RUNTIME_DIR"
+```
+
+Headless systems additionally need the Qt offscreen libraries: `sudo apt install libegl1 libgl1 libxkbcommon0 libdbus-1-3`.
 
 `bash scripts/verify.sh` runs session-aware diagnostics for X11, Wayland, and clipboard backends — useful after installation or when troubleshooting hotkeys/paste behavior. Its output is diagnostic guidance, not a support promise; see the compatibility notes it prints for your desktop session.
 
@@ -518,8 +536,8 @@ With `WHISPER_GUI_TESTS=1 QT_QPA_PLATFORM=offscreen pytest`, the GUI tests (main
 
 `packaging/flatpak/` contains an **experimental** Flatpak manifest spike — it is not a release channel and not published on Flathub.
 
-- A structural validation (`flatpak-builder --show-manifest` / `--show-deps`) and a full local build (including the `org.kde.Platform`/`org.kde.Sdk` 6.8 download) have both succeeded on a development machine.
-- The KDE 6.8 runtime is marked EOL upstream; it still builds and runs for this MVP. A runtime bump to 6.10 is a possible follow-up spike, not something implemented here.
+- The manifest targets `org.kde.Platform`/`org.kde.Sdk` 6.10 (Python 3.13). The previous 6.8 runtime has been end-of-life upstream since 2025-12-02.
+- A full local build against 6.10 succeeded; the app starts in the build sandbox (X11), and the test suite passes on Python 3.13.
 - Inside the Flatpak sandbox, several features are intentionally disabled or degraded: no global hotkeys (no evdev/input-device access), no `ydotool` auto-paste (clipboard copy still works via the Qt fallback), no local Whisper transcription (excluded from `requirements-flatpak.txt` due to its size — cloud transcription/LLM workflows still work with `--share=network`), and no desktop notifications (`notify-send` is not bundled).
 - No signing, no AppStream metadata, no `.desktop` file, and no packaged release exist for this spike.
 
@@ -585,7 +603,14 @@ The original project is an experimental, non-commercial open-source project unde
   <sub>Made with ❤️ (and a little AI help).</sub>
 </div>
 
-### Latest release notes (v0.9.1): Discard, updater and cloud transcription
+### Unreleased (on `main` since v0.9.1)
+
+- The main window keeps the selected *With AI* mode after a recording instead of falling back.
+- GUI recordings in *Local* mode never use a configured cloud transcription backend.
+- Switching between OpenAI and OpenRouter remembers the last model per provider; stale recorder errors are cleared after stopping.
+- Compose window: *Insert* closes the window before pasting, which fixes a deadlock and focus freeze.
+
+### Release notes (v0.9.1): Discard, updater and cloud transcription
 
 A running recording can now be cancelled with **Discard** (main window and tray menu): the temporary audio is deleted and nothing is transcribed. Settings → Updates checks for new public GitHub releases and installs them without Git or a token. <kbd>Esc</kbd> closes the history window and the dictation popup. Cloud transcription backends `openrouter` and `openai-cloud` are available in the settings; see the privacy note under `backend`.
 

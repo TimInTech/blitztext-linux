@@ -32,7 +32,10 @@ class TestPasteTimeouts:
         """ydotool-Timeout darf NICHT propagieren -- der Worker muss
         zurueckkehren, damit der State auf IDLE faellt. Clipboard ist gesetzt."""
         svc = PasteService(autopaste=True)
+        # Pin the Wayland clipboard path so the test does not depend on the
+        # session (DISPLAY without WAYLAND_DISPLAY would select xclip).
         with patch("app.paste_service.shutil.which", return_value="/usr/bin/tool"), \
+             patch("app.paste_service._has_wayland_clipboard", return_value=True), \
              patch("app.paste_service.time.sleep"), \
              patch("app.paste_service.subprocess.run") as run_mock:
             def side_effect(cmd, *args, **kwargs):
