@@ -536,8 +536,8 @@ Headless systems additionally need the Qt offscreen libraries: `sudo apt install
 
 `packaging/flatpak/` contains an **experimental** Flatpak manifest spike — it is not a release channel and not published on Flathub.
 
-- A structural validation (`flatpak-builder --show-manifest` / `--show-deps`) and a full local build (including the `org.kde.Platform`/`org.kde.Sdk` 6.8 download) have both succeeded on a development machine.
-- The KDE 6.8 runtime is marked EOL upstream; it still builds and runs for this MVP. A runtime bump to 6.10 is a possible follow-up spike, not something implemented here.
+- The manifest targets `org.kde.Platform`/`org.kde.Sdk` 6.10 (Python 3.13). The previous 6.8 runtime has been end-of-life upstream since 2025-12-02.
+- A full local build against 6.10 succeeded; the app starts in the build sandbox (X11), and the test suite passes on Python 3.13.
 - Inside the Flatpak sandbox, several features are intentionally disabled or degraded: no global hotkeys (no evdev/input-device access), no `ydotool` auto-paste (clipboard copy still works via the Qt fallback), no local Whisper transcription (excluded from `requirements-flatpak.txt` due to its size — cloud transcription/LLM workflows still work with `--share=network`), and no desktop notifications (`notify-send` is not bundled).
 - No signing, no AppStream metadata, no `.desktop` file, and no packaged release exist for this spike.
 

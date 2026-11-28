@@ -6,7 +6,7 @@ Flatpak-Sandbox zu starten. Kein Release-, Flathub- oder Signing-Setup.
 ## Umfang (MVP)
 
 Absichtlich enthalten:
-- Qt6-GUI (`org.kde.Platform`/`org.kde.Sdk` 6.8)
+- Qt6-GUI (`org.kde.Platform`/`org.kde.Sdk` 6.10, Python 3.13)
 - Zwischenablage ueber den bestehenden Qt-Clipboard-Fallback
   (`app/paste_service.py`, bereits in PR #47 gehaertet)
 - Audioaufnahme ueber PulseAudio-Socket
@@ -87,7 +87,7 @@ Filesystem-Mountpoint wie das Build-Ziel legen, z. B.:
 ### Beispiel-Build-Befehl (ohne `--install`)
 
 ```bash
-flatpak install --user -y flathub org.kde.Platform//6.8 org.kde.Sdk//6.8
+flatpak install --user -y flathub org.kde.Platform//6.10 org.kde.Sdk//6.10
 flatpak-builder --force-clean \
   --state-dir=/tmp/blitztext-flatpak-builder-state \
   /tmp/blitztext-flatpak-build \
@@ -122,12 +122,14 @@ registrierte sich das Tray-Item nachweisbar per D-Bus
 (`busctl --user call ... org.kde.StatusNotifierItem Title` lieferte
 `"Blitztext"`), kein `ServiceUnknown`-Fehler mehr im Log.
 
-### KDE Platform/Sdk 6.8 -- EOL-Hinweis
+### Runtime-Wechsel 6.8 -> 6.10 (2026-11-28)
 
-Laut Flathub ist `org.kde.Platform`/`org.kde.Sdk` 6.8 als EOL markiert.
-Fuer diesen MVP ist die Runtime weiterhin funktionsfaehig und wurde
-erfolgreich gebaut. Naechster Upgrade-Kandidat: **6.10**. Ein Runtime-Bump
-ist nicht Teil dieses Spikes.
+`org.kde.Platform`/`org.kde.Sdk` 6.8 ist seit 2025-12-02 EOL (KDE-Commit
+`f943a068` "Mark KDE 6.8 runtime as EOL" in `packaging/flatpak-kde-runtime`).
+Das Manifest nutzt deshalb 6.10 (Basis freedesktop 25.08, Python 3.13).
+Verifiziert: vollstaendiger Build mit dem Befehl oben, `PyQt6`/`openai`
+installiert, App startet per `flatpak-builder --run` unter X11 und laeuft
+bis zum Timeout; die Testsuite besteht unter Python 3.13.
 
 ## Naechster Schritt (nicht Teil dieses Spikes)
 
