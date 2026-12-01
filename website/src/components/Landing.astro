@@ -2,6 +2,7 @@
 import type { Dict } from '../i18n';
 import { product } from '../data/product';
 import { withBase } from '../utils/base';
+import { imageSize } from '../utils/image-size';
 import CopyBlock from './CopyBlock.astro';
 
 interface Props {
@@ -11,14 +12,15 @@ interface Props {
 const { dict } = Astro.props;
 const heroShot = dict.screenshots.items[0]!;
 const recordingShot = dict.screenshots.items[1]!;
+const processingShot = dict.screenshots.items[2]!;
 ---
 
-{/* ---- Hero ---- */}
+{/* ---- Hero: der Mechanismus im ersten Blick ---------------------------- */}
 <section class="hero" aria-labelledby="hero-title">
-  <div class="container hero-inner fade-in">
+  <div class="container hero-inner">
     <div class="hero-copy">
       <a class="badge" href={product.latestReleaseUrl} rel="noopener" aria-label={dict.hero.badgeLabel}>
-        <span aria-hidden="true">⚡</span>
+        <span class="dot live-dot" aria-hidden="true"></span>
         {dict.hero.badge}
       </a>
       <h1 id="hero-title">{dict.hero.title}</h1>
@@ -27,56 +29,48 @@ const recordingShot = dict.screenshots.items[1]!;
         <a class="btn btn-primary" href="#install">{dict.hero.ctaPrimary}</a>
         <a class="btn btn-secondary" href={product.repoUrl} rel="noopener">{dict.hero.ctaSecondary}</a>
       </div>
-      <dl class="hero-facts">
+    </div>
+
+    {/* Das Widget als Beweis, daneben die harten Werte */}
+    <div class="hero-stage">
+      <figure class="hero-widget">
+        <img
+          src={withBase(heroShot.src)}
+          alt={dict.hero.imgAlt}
+          width={imageSize(heroShot.src).width}
+          height={imageSize(heroShot.src).height}
+          loading="eager"
+          fetchpriority="high"
+        />
+      </figure>
+      <ul class="hero-facts" role="list">
         {
           dict.hero.facts.map((fact) => (
-            <div class="hero-fact">
-              <dt>{fact.label}</dt>
-              <dd>{fact.value}</dd>
-            </div>
+            <li>
+              <span class="fact-label">{fact.label}</span>
+              <span class="fact-value">{fact.value}</span>
+            </li>
           ))
         }
-      </dl>
-    </div>
-    <figure class="hero-shot shot">
-      <img src={withBase(heroShot.src)} alt={dict.hero.imgAlt} width="242" height="215" loading="eager" />
-      <figcaption>{dict.hero.imgCaption}</figcaption>
-    </figure>
-  </div>
-</section>
-
-{/* ---- Vorteile ---- */}
-<section class="section section-alt" aria-labelledby="benefits-title">
-  <div class="container">
-    <div class="section-head">
-      <h2 id="benefits-title">{dict.benefits.title}</h2>
-    </div>
-    <div class="card-grid">
-      {
-        dict.benefits.items.map((item) => (
-          <article class="card">
-            <h3>{item.title}</h3>
-            <p>{item.text}</p>
-          </article>
-        ))
-      }
+      </ul>
     </div>
   </div>
 </section>
 
-{/* ---- Ablauf ---- */}
+{/* ---- Ablauf: drei Schritte, daneben das Widget in drei Zuständen -------- */}
 <section class="section" id="flow" aria-labelledby="flow-title">
   <div class="container flow-inner">
     <div class="flow-copy">
       <div class="section-head">
+        <span class="kicker">{dict.flow.kicker}</span>
         <h2 id="flow-title">{dict.flow.title}</h2>
       </div>
       <ol class="flow-steps">
         {
           dict.flow.steps.map((step, i) => (
             <li>
-              <span class="flow-num" aria-hidden="true">{i + 1}</span>
-              <div>
+              <span class="flow-num" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
+              <div class="flow-body">
                 <h3>{step.title}</h3>
                 <p>{step.text}</p>
               </div>
@@ -85,108 +79,181 @@ const recordingShot = dict.screenshots.items[1]!;
         }
       </ol>
     </div>
-    <figure class="flow-shot shot">
-      <img src={withBase(recordingShot.src)} alt={dict.flow.imgAlt} width="242" height="215" loading="lazy" />
-      <figcaption>{recordingShot.caption}</figcaption>
-    </figure>
+
+    <div class="flow-states" role="list">
+      <figure role="listitem">
+        <img
+          src={withBase(heroShot.src)}
+          alt={heroShot.alt}
+          width={imageSize(heroShot.src).width}
+          height={imageSize(heroShot.src).height}
+          loading="lazy"
+          decoding="async"
+        />
+        <figcaption>{dict.flow.stateReady}</figcaption>
+      </figure>
+      <figure role="listitem">
+        <img
+          src={withBase(recordingShot.src)}
+          alt={recordingShot.alt}
+          width={imageSize(recordingShot.src).width}
+          height={imageSize(recordingShot.src).height}
+          loading="lazy"
+          decoding="async"
+        />
+        <figcaption>{dict.flow.stateRecording}</figcaption>
+      </figure>
+      <figure role="listitem">
+        <img
+          src={withBase(processingShot.src)}
+          alt={processingShot.alt}
+          width={imageSize(processingShot.src).width}
+          height={imageSize(processingShot.src).height}
+          loading="lazy"
+          decoding="async"
+        />
+        <figcaption>{dict.flow.stateProcessing}</figcaption>
+      </figure>
+    </div>
   </div>
 </section>
 
-{/* ---- Funktionen ---- */}
-<section class="section section-alt" id="features" aria-labelledby="features-title">
+{/* ---- Eigenschaften: Liste mit Haarlinien, keine Kartenkacheln --------- */}
+<section class="section section-alt" aria-labelledby="benefits-title">
+  <div class="container">
+    <div class="section-head">
+      <span class="kicker">{dict.benefits.kicker}</span>
+      <h2 id="benefits-title">{dict.benefits.title}</h2>
+    </div>
+    <dl class="benefit-list">
+      {
+        dict.benefits.items.map((item) => (
+          <div class="benefit">
+            <dt>{item.title}</dt>
+            <dd>{item.text}</dd>
+          </div>
+        ))
+      }
+    </dl>
+  </div>
+</section>
+
+{/* ---- Funktionen und Workflows ---------------------------------------- */}
+<section class="section" id="features" aria-labelledby="features-title">
   <div class="container">
     <div class="section-head">
       <h2 id="features-title">{dict.features.title}</h2>
       <p>{dict.features.lead}</p>
     </div>
-    <div class="card-grid">
+    <dl class="benefit-list benefit-list--compact">
       {
         dict.features.cards.map((card) => (
-          <article class="card">
-            <h3>{card.title}</h3>
-            <p>{card.text}</p>
-          </article>
+          <div class="benefit">
+            <dt>{card.title}</dt>
+            <dd>{card.text}</dd>
+          </div>
         ))
       }
-    </div>
+    </dl>
 
-    <h3 class="workflows-title">{dict.features.workflowsTitle}</h3>
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">{dict.features.colWorkflow}</th>
-            <th scope="col">{dict.features.colHotkey}</th>
-            <th scope="col">{dict.features.colLlm}</th>
-            <th scope="col">{dict.features.colDesc}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {
-            dict.features.workflows.map((wf) => (
-              <tr>
-                <th scope="row">{wf.name}</th>
-                <td><code>{wf.hotkey}</code></td>
-                <td>{wf.llm ? dict.features.llmYes : dict.features.llmNo}</td>
-                <td>{wf.desc}</td>
-              </tr>
-            ))
-          }
-        </tbody>
-      </table>
+    <div class="workflows">
+      <h3 class="sub-head">{dict.features.workflowsTitle}</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">{dict.features.colWorkflow}</th>
+              <th scope="col">{dict.features.colHotkey}</th>
+              <th scope="col">{dict.features.colLlm}</th>
+              <th scope="col">{dict.features.colDesc}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {
+              dict.features.workflows.map((wf) => (
+                <tr>
+                  <th scope="row">{wf.name}</th>
+                  <td><code>{wf.hotkey}</code></td>
+                  <td>{wf.llm ? dict.features.llmYes : dict.features.llmNo}</td>
+                  <td>{wf.desc}</td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+      <p class="table-note">{dict.features.workflowsNote}</p>
     </div>
-    <p class="table-note">{dict.features.workflowsNote}</p>
   </div>
 </section>
 
-{/* ---- Screenshots ---- */}
-<section class="section" id="screenshots" aria-labelledby="screenshots-title">
+{/* ---- Screenshots: die echten Aufnahmen, nach Format gestaffelt -------- */}
+<section class="section section-alt" id="screenshots" aria-labelledby="screenshots-title">
   <div class="container">
     <div class="section-head">
+      <span class="kicker">{dict.screenshots.kicker}</span>
       <h2 id="screenshots-title">{dict.screenshots.title}</h2>
       <p>{dict.screenshots.lead}</p>
     </div>
+
     <div class="shot-grid">
       {
-        dict.screenshots.items.map((item) => (
-          <figure class="shot">
-            <img src={withBase(item.src)} alt={item.alt} loading="lazy" />
-            <figcaption>{item.caption}</figcaption>
-          </figure>
-        ))
+        dict.screenshots.items.map((item) => {
+          const size = imageSize(item.src);
+          // Drei Kategorien nach echtem Platzbedarf: breite Fensteraufnahmen,
+          // hohe Dialoge, kompakte Widget-Aufnahmen.
+          const wide = size.width > size.height * 1.2;
+          const tall = !wide && size.height > size.width;
+          const cls = wide ? 'shot shot--wide' : tall ? 'shot shot--tall' : 'shot';
+          return (
+            <figure class={cls}>
+              <img
+                src={withBase(item.src)}
+                alt={item.alt}
+                width={size.width}
+                height={size.height}
+                loading="lazy"
+                decoding="async"
+              />
+              <figcaption>{item.caption}</figcaption>
+            </figure>
+          );
+        })
       }
     </div>
 
-    <h3 class="tray-title">{dict.screenshots.trayTitle}</h3>
-    <p class="tray-lead">{dict.screenshots.trayLead}</p>
-    <ul class="tray-states" role="list">
-      {
-        dict.screenshots.trayStates.map((state) => (
-          <li>
-            <img src={withBase(state.src)} alt={state.alt} width="48" height="48" loading="lazy" />
-            <span>{state.label}</span>
-          </li>
-        ))
-      }
-    </ul>
+    <div class="tray">
+      <h3 class="sub-head">{dict.screenshots.trayTitle}</h3>
+      <p class="tray-lead">{dict.screenshots.trayLead}</p>
+      <ul class="tray-states" role="list">
+        {
+          dict.screenshots.trayStates.map((state) => (
+            <li>
+              <img src={withBase(state.src)} alt={state.alt} width="48" height="48" loading="lazy" />
+              <span>{state.label}</span>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
   </div>
 </section>
 
-{/* ---- Local-first & Cloud ---- */}
-<section class="section section-alt" id="local-cloud" aria-labelledby="local-cloud-title">
+{/* ---- Lokal oder Cloud: zwei Wege, klar getrennt ---------------------- */}
+<section class="section" id="local-cloud" aria-labelledby="local-cloud-title">
   <div class="container">
     <div class="section-head">
       <h2 id="local-cloud-title">{dict.localCloud.title}</h2>
       <p>{dict.localCloud.lead}</p>
     </div>
     <div class="lc-grid">
-      <article class="card lc-card lc-local">
+      <article class="lc-col lc-local">
         <h3>{dict.localCloud.localTitle}</h3>
         <ul>
           {dict.localCloud.localItems.map((item) => <li>{item}</li>)}
         </ul>
       </article>
-      <article class="card lc-card lc-cloud">
+      <article class="lc-col lc-cloud">
         <h3>{dict.localCloud.cloudTitle}</h3>
         <ul>
           {dict.localCloud.cloudItems.map((item) => <li>{item}</li>)}
@@ -199,10 +266,11 @@ const recordingShot = dict.screenshots.items[1]!;
   </div>
 </section>
 
-{/* ---- Installation ---- */}
-<section class="section" id="install" aria-labelledby="install-title">
+{/* ---- Installation: unveränderte Befehle, klarer Ablauf ---------------- */}
+<section class="section section-alt" id="install" aria-labelledby="install-title">
   <div class="container">
     <div class="section-head">
+      <span class="kicker">{dict.install.kicker}</span>
       <h2 id="install-title">{dict.install.title}</h2>
       <p>{dict.install.lead}</p>
     </div>
@@ -227,8 +295,8 @@ const recordingShot = dict.screenshots.items[1]!;
   </div>
 </section>
 
-{/* ---- Kompatibilität ---- */}
-<section class="section section-alt" id="compat" aria-labelledby="compat-title">
+{/* ---- Kompatibilität --------------------------------------------------- */}
+<section class="section" id="compat" aria-labelledby="compat-title">
   <div class="container">
     <div class="section-head">
       <h2 id="compat-title">{dict.compat.title}</h2>
@@ -264,15 +332,17 @@ const recordingShot = dict.screenshots.items[1]!;
     </div>
     <p class="table-note">{dict.compat.note}</p>
 
-    <h3>{dict.compat.limitsTitle}</h3>
-    <ul class="limits">
-      {dict.compat.limits.map((item) => <li>{item}</li>)}
-    </ul>
+    <div class="limits-block">
+      <h3 class="sub-head">{dict.compat.limitsTitle}</h3>
+      <ul class="limits">
+        {dict.compat.limits.map((item) => <li>{item}</li>)}
+      </ul>
+    </div>
   </div>
 </section>
 
-{/* ---- FAQ ---- */}
-<section class="section" id="faq" aria-labelledby="faq-title">
+{/* ---- Fragen ----------------------------------------------------------- */}
+<section class="section section-alt" id="faq" aria-labelledby="faq-title">
   <div class="container">
     <div class="section-head">
       <h2 id="faq-title">{dict.faq.title}</h2>
@@ -290,8 +360,8 @@ const recordingShot = dict.screenshots.items[1]!;
   </div>
 </section>
 
-{/* ---- Abschluss-CTA ---- */}
-<section class="section section-alt cta" aria-labelledby="cta-title">
+{/* ---- Abschluss -------------------------------------------------------- */}
+<section class="section cta" aria-labelledby="cta-title">
   <div class="container cta-inner">
     <h2 id="cta-title">{dict.cta.title}</h2>
     <p>{dict.cta.text}</p>
@@ -303,19 +373,16 @@ const recordingShot = dict.screenshots.items[1]!;
 </section>
 
 <style>
-  /* ---- Hero ---- */
+  /* ---- Hero ------------------------------------------------------------- */
   .hero {
-    padding-block: clamp(3rem, 9vw, 6rem);
-    background:
-      radial-gradient(60rem 28rem at 85% -10%, var(--accent-dim), transparent 60%),
-      radial-gradient(40rem 22rem at -10% 20%, var(--gold-dim), transparent 60%);
+    padding-block: clamp(2.25rem, 5vw, 3.75rem) clamp(2.25rem, 5vw, 3.5rem);
     border-bottom: 1px solid var(--border);
   }
 
   .hero-inner {
     display: grid;
-    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
-    gap: clamp(2rem, 5vw, 4rem);
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+    gap: clamp(2rem, 5vw, 4.5rem);
     align-items: center;
   }
 
@@ -326,57 +393,90 @@ const recordingShot = dict.screenshots.items[1]!;
   }
 
   .hero-copy .badge {
-    margin-bottom: 1.25rem;
+    margin-bottom: 1.4rem;
   }
 
   .hero-lead {
     color: var(--text-muted);
-    font-size: 1.15rem;
-    max-width: 38rem;
+    font-size: 1.0625rem;
+    line-height: 1.65;
+    max-width: 34rem;
+    margin-top: 1.15rem;
   }
 
   .hero-actions {
     display: flex;
     flex-wrap: wrap;
     gap: 0.75rem;
-    margin-top: 1.75rem;
+    margin-top: 1.9rem;
   }
 
-  .hero-facts {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 1rem 2.25rem;
-    margin: 2.25rem 0 0;
+  .hero-stage {
+    display: grid;
+    gap: 1.5rem;
+    justify-items: center;
   }
 
-  .hero-fact dt {
-    font-size: 0.8rem;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--text-faint);
+  .hero-widget {
+    margin: 0;
+    position: relative;
+    padding: 1.6rem;
+    border-radius: var(--radius);
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow);
   }
 
-  .hero-fact dd {
-    margin: 0.15rem 0 0;
-    font-weight: 600;
-  }
-
-  .hero-shot {
-    justify-self: center;
-    padding: 1.25rem;
-  }
-
-  .hero-shot img {
-    /* Natürliche Breite des Single-Panel-Widgets, damit nichts hochskaliert wird. */
-    width: min(100%, 242px);
+  .hero-widget img {
+    /* Natürliche Breite des Single-Panel-Widgets, nichts hochskalieren. */
+    width: min(100%, 218px);
     height: auto;
   }
 
-  /* ---- Ablauf ---- */
+  /* Werteliste: Label klein und weit, Wert in Monospace. */
+  .hero-facts {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.6rem;
+    width: 100%;
+    max-width: 15rem;
+  }
+
+  .hero-facts li {
+    margin: 0;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0.15rem;
+    padding-bottom: 0.55rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .hero-facts li:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+  }
+
+  .fact-label {
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-faint);
+  }
+
+  .fact-value {
+    font-family: var(--font-mono);
+    font-size: 0.84rem;
+    color: var(--text);
+  }
+
+  /* ---- Ablauf ----------------------------------------------------------- */
   .flow-inner {
     display: grid;
-    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
-    gap: clamp(2rem, 5vw, 4rem);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
+    gap: clamp(2rem, 5vw, 4.5rem);
     align-items: center;
   }
 
@@ -385,78 +485,173 @@ const recordingShot = dict.screenshots.items[1]!;
     margin: 0;
     padding: 0;
     display: grid;
-    gap: 1.5rem;
+    gap: 1.75rem;
   }
 
   .flow-steps li {
-    display: flex;
+    display: grid;
+    grid-template-columns: 2.5rem 1fr;
     gap: 1rem;
     margin: 0;
+    align-items: start;
   }
 
+  /* Reihenfolge als Zahl, nicht als Kreis: ruhiger, trägt dieselbe Information. */
   .flow-num {
-    flex-shrink: 0;
-    width: 2.25rem;
-    height: 2.25rem;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 50%;
-    background: var(--accent-dim);
-    border: 1px solid rgba(70, 209, 126, 0.4);
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
     color: var(--accent);
-    font-weight: 700;
+    padding-top: 0.2rem;
+    letter-spacing: 0.04em;
   }
 
-  .flow-steps h3 {
-    margin-bottom: 0.25em;
+  .flow-body h3 {
+    margin-bottom: 0.3em;
   }
 
-  .flow-steps p {
+  .flow-body p {
     color: var(--text-muted);
-    margin-bottom: 0;
+    font-size: 0.96rem;
   }
 
-  .flow-shot {
-    justify-self: center;
+  /* Drei Zustände nebeneinander: der Ablauf wird sichtbar. */
+  .flow-states {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.75rem;
+    align-items: end;
   }
 
-  .flow-shot img {
-    width: min(100%, 242px);
+  .flow-states figure {
+    margin: 0;
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 0.9rem 0.5rem 0.6rem;
   }
 
-  /* ---- Funktionen ---- */
-  .workflows-title {
-    margin-top: 2.75rem;
-    margin-bottom: 1rem;
+  .flow-states img {
+    width: 100%;
+    height: auto;
+    margin-inline: auto;
+  }
+
+  .flow-states figcaption {
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    margin-top: 0.6rem;
+  }
+
+  /* ---- Vorteile: Definitionsliste mit Haarlinien ------------------------ */
+  .benefit-list {
+    margin: 0;
+    max-width: 62rem;
+    display: grid;
+    gap: 0;
+  }
+
+  .benefit {
+    display: grid;
+    grid-template-columns: minmax(0, 0.42fr) minmax(0, 1fr);
+    gap: clamp(1rem, 4vw, 3rem);
+    padding-block: 1.5rem;
+    border-top: 1px solid var(--border);
+    align-items: baseline;
+  }
+
+  .benefit:last-child {
+    border-bottom: 1px solid var(--border);
+  }
+
+  .benefit dt {
+    font-weight: 620;
+    font-size: 1.0125rem;
+    color: var(--text);
+    letter-spacing: -0.006em;
+  }
+
+  .benefit dd {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.96rem;
+    max-width: 40rem;
+  }
+
+  .benefit-list--compact .benefit {
+    padding-block: 1.2rem;
+  }
+
+  /* ---- Funktionen: Workflow-Tabelle ------------------------------------ */
+  .sub-head {
+    font-size: 1.0625rem;
+    margin-bottom: 0.35rem;
+  }
+
+  .workflows {
+    margin-top: clamp(2.5rem, 6vw, 4rem);
+  }
+
+  .workflows .table-wrap {
+    margin-top: 1.2rem;
   }
 
   .table-note {
-    color: var(--text-muted);
-    font-size: 0.92rem;
+    color: var(--text-faint);
+    font-size: 0.875rem;
     max-width: var(--max-prose);
-    margin-top: 0.9rem;
+    margin-top: 0.8rem;
   }
 
-  /* ---- Screenshots ---- */
+  /* ---- Screenshots ------------------------------------------------------ */
+  /* Drei feste Spuren statt automatischer Spalten: breite Fensteraufnahmen
+     nehmen die volle Breite, hohe Dialoge und Widgets teilen sich die Zeile.
+     So entstehen keine leeren Spalten, und keine Aufnahme wird gequetscht. */
   .shot-grid {
     display: grid;
-    gap: 1.25rem;
-    grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+    gap: 1.15rem;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     align-items: start;
+  }
+
+  .shot--wide {
+    grid-column: 1 / -1;
+    justify-self: stretch;
+  }
+
+  /* Auch hohe Aufnahmen bleiben in einer Spur, damit das Raster ruhig läuft. */
+  .shot--tall {
+    grid-row: span 2;
+    align-self: start;
+  }
+
+  /* Der Rahmen richtet sich nach dem Bild, nicht nach der Spalte. */
+  .shot {
+    justify-self: center;
+    width: fit-content;
+    max-width: 100%;
   }
 
   .shot-grid img {
     margin-inline: auto;
+    width: auto;
+    max-width: 100%;
+    max-height: 26rem;
   }
 
-  .tray-title {
-    margin-top: 3rem;
-    margin-bottom: 0.25rem;
+  .shot--tall img {
+    max-height: 34rem;
+  }
+
+  .tray {
+    margin-top: clamp(2.5rem, 6vw, 3.5rem);
   }
 
   .tray-lead {
     color: var(--text-muted);
+    font-size: 0.96rem;
+    max-width: var(--max-prose);
+    margin-top: 0.4rem;
   }
 
   .tray-states {
@@ -465,52 +660,68 @@ const recordingShot = dict.screenshots.items[1]!;
     padding: 0;
     display: flex;
     flex-wrap: wrap;
-    gap: 1rem;
+    gap: 0.6rem;
   }
 
   .tray-states li {
     display: flex;
     align-items: center;
-    gap: 0.7rem;
+    gap: 0.6rem;
     background: var(--bg-elev);
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
-    padding: 0.6rem 1rem;
+    padding: 0.5rem 0.9rem 0.5rem 0.6rem;
     margin: 0;
-    font-size: 0.95rem;
-  }
-
-  /* ---- Local/Cloud ---- */
-  .lc-grid {
-    display: grid;
-    gap: 1.25rem;
-    grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr));
-  }
-
-  .lc-card ul {
-    margin: 0;
+    font-size: 0.9rem;
     color: var(--text-muted);
   }
 
+  .tray-states img {
+    width: 24px;
+    height: 24px;
+  }
+
+  /* ---- Lokal / Cloud: zwei Spalten, keine Kartenrahmen ------------------ */
+  .lc-grid {
+    display: grid;
+    gap: clamp(1.5rem, 4vw, 3rem);
+    grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+    max-width: 62rem;
+  }
+
+  .lc-col {
+    padding-top: 1.25rem;
+    border-top: 2px solid var(--border-strong);
+  }
+
   .lc-local {
-    border-top: 3px solid var(--accent);
+    border-top-color: var(--accent);
   }
 
   .lc-cloud {
-    border-top: 3px solid var(--gold);
+    border-top-color: var(--gold);
+  }
+
+  .lc-col h3 {
+    margin-bottom: 0.6rem;
+  }
+
+  .lc-col ul {
+    color: var(--text-muted);
+    font-size: 0.96rem;
   }
 
   .lc-note {
-    margin-top: 1.5rem;
+    margin-top: 2rem;
   }
 
-  /* ---- Installation ---- */
+  /* ---- Installation ----------------------------------------------------- */
   .install-steps {
     list-style: none;
     margin: 0;
     padding: 0;
     display: grid;
-    gap: 1.75rem;
+    gap: 2rem;
     max-width: 52rem;
   }
 
@@ -520,38 +731,62 @@ const recordingShot = dict.screenshots.items[1]!;
   }
 
   .install-step h3 {
-    margin-bottom: 0.6rem;
+    margin-bottom: 0.65rem;
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    font-weight: 500;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--accent);
   }
 
   .install-step p {
     color: var(--text-muted);
-    margin: 0.6rem 0 0;
+    font-size: 0.96rem;
+    margin-top: 0.7rem;
+    max-width: 44rem;
   }
 
   .install-docs {
-    margin-top: 2rem;
+    margin-top: 2.25rem;
     max-width: var(--max-prose);
+    color: var(--text-muted);
   }
 
-  /* ---- Kompatibilität ---- */
+  .install-docs + .notice {
+    margin-top: 1.5rem;
+  }
+
+  /* ---- Kompatibilität ---------------------------------------------------- */
+  .limits-block {
+    margin-top: clamp(2.5rem, 6vw, 3.5rem);
+  }
+
   .limits {
     color: var(--text-muted);
+    font-size: 0.96rem;
     max-width: var(--max-prose);
+    margin-top: 0.9rem;
   }
 
-  #compat h3 {
-    margin-top: 2.5rem;
+  /* ---- FAQ --------------------------------------------------------------- */
+  #faq .section-head {
+    margin-bottom: 1.75rem;
   }
 
-  /* ---- CTA ---- */
-  .cta-inner {
+  /* ---- Abschluss --------------------------------------------------------- */
+  .cta {
     text-align: center;
-    max-width: 42rem;
+  }
+
+  .cta-inner {
+    max-width: 40rem;
   }
 
   .cta-inner p {
     color: var(--text-muted);
-    font-size: 1.1rem;
+    font-size: 1.0125rem;
+    margin-top: 0.9rem;
   }
 
   .cta-actions {
@@ -559,19 +794,51 @@ const recordingShot = dict.screenshots.items[1]!;
     flex-wrap: wrap;
     gap: 0.75rem;
     justify-content: center;
-    margin-top: 1.5rem;
+    margin-top: 1.9rem;
   }
 
-  /* ---- Responsiv ---- */
-  @media (max-width: 56rem) {
+  /* ---- Responsiv --------------------------------------------------------- */
+  @media (max-width: 68rem) {
+    .shot-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 60rem) {
     .hero-inner,
     .flow-inner {
       grid-template-columns: 1fr;
     }
 
-    .hero-shot,
-    .flow-shot {
-      justify-self: start;
+    .hero-stage {
+      justify-items: start;
+    }
+
+    .flow-states {
+      max-width: 26rem;
+    }
+
+    .benefit {
+      grid-template-columns: 1fr;
+      gap: 0.45rem;
+      padding-block: 1.25rem;
+    }
+  }
+
+  @media (max-width: 34rem) {
+    .shot-grid {
+      grid-template-columns: 1fr;
+    }
+
+    .shot--wide,
+    .shot--tall {
+      grid-column: auto;
+      grid-row: auto;
+    }
+
+    .hero-actions .btn,
+    .cta-actions .btn {
+      width: 100%;
     }
   }
 </style>

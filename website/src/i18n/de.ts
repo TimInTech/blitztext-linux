@@ -10,11 +10,11 @@ export const de = {
   htmlLang: 'de',
   otherLangUrl: '/en/',
   meta: {
-    title: 'Blitztext Linux – Sprache wird unter Linux zu Text',
+    title: 'Blitztext Linux: Sprache wird unter Linux zu Text',
     description:
       'Blitztext Linux ist eine Open-Source-Desktop-App für KDE Plasma und Wayland: Sprache per Hotkey aufnehmen, lokal mit Whisper transkribieren, optional per KI verbessern und direkt in die aktive Anwendung einfügen.',
     ogImage: '/images/og-de.png',
-    ogImageAlt: 'Blitztext Linux – Dein lokaler KI-Sprachassistent für KDE Plasma und Wayland',
+    ogImageAlt: 'Blitztext Linux: Dein lokaler KI-Sprachassistent für KDE Plasma und Wayland',
   },
   skipLink: 'Zum Inhalt springen',
   nav: {
@@ -30,13 +30,13 @@ export const de = {
     menuLabel: 'Menü',
     menuOpen: 'Menü öffnen',
     menuClose: 'Menü schließen',
-    homeLabel: 'Blitztext Linux – Startseite',
+    homeLabel: 'Blitztext Linux: Startseite',
   },
   hero: {
     badge: `Version ${product.version}`,
-    badgeLabel: `Version ${product.version} – Release-Notes auf GitHub ansehen`,
+    badgeLabel: `Version ${product.version}: Release-Notes auf GitHub ansehen`,
     title: 'Sprache wird unter Linux zu Text.',
-    lead: 'Blitztext Linux nimmt deine Stimme per Hotkey oder Klick auf, transkribiert sie standardmäßig lokal mit Whisper und legt den Text in die Zwischenablage – auf Wunsch mit automatischem Einfügen in die aktive Anwendung. Optionale KI-Workflows verbessern den Text, bevor du ihn weiterverwendest.',
+    lead: 'Blitztext Linux nimmt deine Stimme per Hotkey oder Klick auf, transkribiert sie standardmäßig lokal mit Whisper und legt den Text in die Zwischenablage, auf Wunsch mit automatischem Einfügen in die aktive Anwendung. Optionale KI-Workflows verbessern den Text, bevor du ihn weiterverwendest.',
     ctaPrimary: 'Installation ansehen',
     ctaSecondary: 'Quellcode auf GitHub',
     imgAlt: 'Single-Panel-Widget von Blitztext Linux mit goldenem Mikrofon-Button, Umschalter „Lokal | Mit KI“ und Werkzeugleiste für Compose, Verlauf und Vorlesen; das Einstellungs-Zahnrad sitzt in der Titelleiste',
@@ -48,6 +48,7 @@ export const de = {
     ],
   },
   benefits: {
+    kicker: 'Was es leistet',
     title: 'Warum Blitztext Linux?',
     items: [
       {
@@ -56,11 +57,11 @@ export const de = {
       },
       {
         title: 'Lokal transkribieren',
-        text: 'Die Spracherkennung läuft standardmäßig auf deinem Rechner – mit openai-whisper oder faster-whisper, ohne dass Audio deinen Computer verlässt.',
+        text: 'Die Spracherkennung läuft standardmäßig auf deinem Rechner, mit openai-whisper oder faster-whisper, ohne dass Audio deinen Computer verlässt.',
       },
       {
         title: 'Optional verbessern',
-        text: 'KI-Workflows formulieren um, glätten den Ton oder ergänzen Emojis – nur wenn du sie bewusst auswählst und einen API-Key hinterlegt hast.',
+        text: 'KI-Workflows formulieren um, glätten den Ton oder ergänzen Emojis, nur wenn du sie bewusst auswählst und einen API-Key hinterlegt hast.',
       },
       {
         title: 'Kopieren oder automatisch einfügen',
@@ -68,12 +69,16 @@ export const de = {
       },
       {
         title: 'Kompakte Desktop-App',
-        text: 'Ein schlankes, rahmenloses PyQt6-Widget mit Tray-Icon und deutsch-englischer Oberfläche – gebaut für KDE Plasma unter Wayland.',
+        text: 'Ein schlankes, rahmenloses PyQt6-Widget mit Tray-Icon und deutsch-englischer Oberfläche, gebaut für KDE Plasma unter Wayland.',
       },
     ],
   },
   flow: {
+    kicker: 'Drei Schritte',
     title: 'So funktioniert es',
+    stateReady: 'Bereit',
+    stateRecording: 'Nimmt auf',
+    stateProcessing: 'Verarbeitet',
     steps: [
       {
         title: 'Aufnahme starten',
@@ -81,7 +86,7 @@ export const de = {
       },
       {
         title: 'Transkribieren und optional überarbeiten',
-        text: 'Whisper wandelt die Aufnahme lokal in Text um. Auf Wunsch überarbeitet ein KI-Workflow das Ergebnis – mit wählbarer Text-Aktion und einsehbarem Prompt.',
+        text: 'Whisper wandelt die Aufnahme lokal in Text um. Auf Wunsch überarbeitet ein KI-Workflow das Ergebnis, mit wählbarer Text-Aktion und einsehbarem Prompt.',
       },
       {
         title: 'Kopieren oder einfügen',
@@ -104,15 +109,15 @@ export const de = {
       },
       {
         title: 'Fünf Text-Aktionen',
-        text: 'Text verbessern, Kürzen, Ausformulieren, Tonfall ändern oder eine eigene Anweisung – wählbar im Widget, im Compose-Fenster und in den Einstellungen.',
+        text: 'Text verbessern, Kürzen, Ausformulieren, Tonfall ändern oder eine eigene Anweisung, wählbar im Widget, im Compose-Fenster und in den Einstellungen.',
       },
       {
         title: 'Compose-Fenster',
-        text: 'Text tippen, einfügen oder hineindiktieren und ohne Mikrofon-Umweg per KI überarbeiten lassen – mit Text-Aktion, Tonfall-Auswahl und Signatur-Unterstützung.',
+        text: 'Text tippen, einfügen oder hineindiktieren und ohne Mikrofon-Umweg per KI überarbeiten lassen, mit Text-Aktion, Tonfall-Auswahl und Signatur-Unterstützung.',
       },
       {
         title: 'Variantenverlauf',
-        text: 'Die KI-Ergebnisse einer Sitzung bleiben im Compose-Fenster erhalten – jederzeit über die Pfeile am Ergebnisfeld durchblättern.',
+        text: 'Die KI-Ergebnisse einer Sitzung bleiben im Compose-Fenster erhalten, jederzeit über die Pfeile am Ergebnisfeld durchblättern.',
       },
       {
         title: 'Prompt-Transparenz',
@@ -128,7 +133,7 @@ export const de = {
       },
       {
         title: 'Vorlesen mit Audio-Export',
-        text: 'Beliebigen Text vorlesen lassen – lokal mit Piper TTS (Standard) oder optional per OpenAI Cloud TTS – und die Ausgabe als Audiodatei exportieren.',
+        text: 'Beliebigen Text vorlesen lassen, lokal mit Piper TTS (Standard) oder optional per OpenAI Cloud TTS, und die Ausgabe als Audiodatei exportieren.',
       },
       {
         title: 'Eigene Begriffe',
@@ -136,7 +141,7 @@ export const de = {
       },
       {
         title: 'Deutsch und Englisch',
-        text: 'Die App-Oberfläche gibt es vollständig auf Deutsch und Englisch – umschaltbar in den Einstellungen.',
+        text: 'Die App-Oberfläche gibt es vollständig auf Deutsch und Englisch, umschaltbar in den Einstellungen.',
       },
       {
         title: 'Konfiguration und Secrets getrennt',
@@ -145,7 +150,7 @@ export const de = {
     ],
     workflowsTitle: 'Die fünf Workflows',
     workflowsNote:
-      'Workflows mit KI-Kennzeichnung benötigen einen API-Key für OpenAI, OpenRouter oder einen eigenen OpenAI-kompatiblen Endpoint. Ohne Key bleiben sie deaktiviert – Diktat und lokale Transkription funktionieren weiterhin.',
+      'Workflows mit KI-Kennzeichnung benötigen einen API-Key für OpenAI, OpenRouter oder einen eigenen OpenAI-kompatiblen Endpoint. Ohne Key bleiben sie deaktiviert, Diktat und lokale Transkription funktionieren weiterhin.',
     colWorkflow: 'Workflow',
     colHotkey: 'Hotkey',
     colLlm: 'KI',
@@ -161,8 +166,9 @@ export const de = {
     ],
   },
   screenshots: {
+    kicker: 'Echte Aufnahmen',
     title: 'Screenshots',
-    lead: 'Echte Ansichten aus Blitztext Linux – keine Mockups.',
+    lead: 'Echte Ansichten aus Blitztext Linux, keine Mockups.',
     items: [
       {
         src: '/screenshots/main-idle-de.png',
@@ -235,26 +241,27 @@ export const de = {
     ],
   },
   localCloud: {
-    title: 'Local-first – Cloud nur, wenn du willst',
+    title: 'Local-first: Cloud nur, wenn du willst',
     lead: 'Blitztext trennt klar zwischen lokaler Verarbeitung und optionalen Cloud-Funktionen.',
     localTitle: 'Läuft lokal auf deinem Rechner',
     localItems: [
-      'Whisper-Transkription (openai-whisper oder faster-whisper) – der Workflow „Blitztext Local“ erzwingt sie sogar ausdrücklich',
+      'Whisper-Transkription (openai-whisper oder faster-whisper), der Workflow „Blitztext Local“ erzwingt sie sogar ausdrücklich',
       'Vorlesen mit Piper TTS (Standard-Anbieter)',
-      'Diktat-Notizen und Verlauf – gespeichert ausschließlich in deinem Home-Verzeichnis',
+      'Diktat-Notizen und Verlauf, gespeichert ausschließlich in deinem Home-Verzeichnis',
       'Konfiguration unter ~/.config/blitztext-linux/ mit Dateirechten 0600',
     ],
     cloudTitle: 'Optional: Cloud-Funktionen',
     cloudItems: [
       'KI-Workflows (Diktieren & verbessern, Sachlich formulieren, Emojis ergänzen) und das Compose-Fenster nutzen einen LLM-Anbieter: OpenAI, OpenRouter oder einen eigenen OpenAI-kompatiblen Endpoint',
-      'Cloud-TTS über OpenAI als Alternative zu Piper – mit einmaliger, ausdrücklicher Bestätigung vor der ersten Nutzung',
-      'Ein API-Key wird nur für diese optionalen Funktionen benötigt – hinterlegt als Umgebungsvariable, nie in der Konfigurationsdatei',
+      'Cloud-TTS über OpenAI als Alternative zu Piper, mit einmaliger, ausdrücklicher Bestätigung vor der ersten Nutzung',
+      'Ein API-Key wird nur für diese optionalen Funktionen benötigt, hinterlegt als Umgebungsvariable, nie in der Konfigurationsdatei',
     ],
     note: 'Wichtig: Wenn du Cloud-Funktionen aktivierst, wird der zu verarbeitende Text (bzw. das Transkript) an den von dir gewählten Anbieter übertragen. Ohne aktivierte Cloud-Funktionen und ohne API-Key bleiben Aufnahme und Transkription auf deinem Rechner.',
   },
   install: {
+    kicker: 'Einrichtung',
     title: 'Installation',
-    lead: 'Der empfohlene Weg ist das Installationsskript aus dem App-Repository. Es ist idempotent, prüft dein System (Ubuntu/Debian-Basis) und richtet alles ein – inklusive virtueller Python-Umgebung und Whisper.',
+    lead: 'Der empfohlene Weg ist das Installationsskript aus dem App-Repository. Es ist idempotent, prüft dein System (Ubuntu/Debian-Basis) und richtet alles ein, inklusive virtueller Python-Umgebung und Whisper.',
     steps: [
       {
         title: '1. Installieren',
@@ -299,14 +306,14 @@ export const de = {
       { system: 'Ubuntu 24.04, GNOME', session: 'Wayland', tested: true, notes: 'Clean-Install und Live-Test abgeschlossen; ydotool 0.1.8 wird über symbolische Tastenkombinationen unterstützt.' },
       { system: 'Ubuntu 26.04, GNOME', session: 'Wayland', tested: true, notes: 'Clean-Install und Live-Test abgeschlossen: GUI, Tray, Aufnahme, lokales Whisper, Hotkey, Zwischenablage, Auto-Paste und Autostart geprüft.' },
       { system: 'Linux Mint 22.x, Cinnamon', session: 'X11', tested: false, notes: 'Ungetestet. xclip ist voraussichtlich das Clipboard-Backend; Session und ydotoold separat prüfen.' },
-      { system: 'Lubuntu 24.04 / 26.04, LXQt', session: 'X11 / Wayland', tested: false, notes: 'Ungetestet. Der Session-Typ bestimmt das Clipboard-Backend – scripts/verify.sh zeigt, was gilt.' },
+      { system: 'Lubuntu 24.04 / 26.04, LXQt', session: 'X11 / Wayland', tested: false, notes: 'Ungetestet. Der Session-Typ bestimmt das Clipboard-Backend, scripts/verify.sh zeigt, was gilt.' },
     ],
     note: 'Diese Matrix beschreibt verifizierte Tests und bekannte Voraussetzungen. Sie ist keine Supportzusage für ungetestete Systeme.',
     limitsTitle: 'Einschränkungen, die du kennen solltest',
     limits: [
       'Auto-Paste benötigt ein laufendes ydotoold. Blitztext unterstützt Ubuntu 24.04s ydotool 0.1.8 mit symbolischen Tastenkombinationen und ydotool ≥ 1.0 mit rohen Keycodes.',
-      'Globale Hotkeys nutzen evdev und erfordern die Mitgliedschaft in der input-Gruppe. Systemweit können damit alle Prozesse des Benutzers Eingaben mitlesen – Blitztext daher nur in vertrauenswürdigen Umgebungen einsetzen.',
-      'Ohne globale Hotkeys bleibt Blitztext voll bedienbar – über das Widget und das Tray-Menü.',
+      'Globale Hotkeys nutzen evdev und erfordern die Mitgliedschaft in der input-Gruppe. Systemweit können damit alle Prozesse des Benutzers Eingaben mitlesen, Blitztext daher nur in vertrauenswürdigen Umgebungen einsetzen.',
+      'Ohne globale Hotkeys bleibt Blitztext voll bedienbar, über das Widget und das Tray-Menü.',
       'Fehlt ein Tray-Bereich, fällt das Icon auf das System-Theme zurück; die Farbkodierung kann dann entfallen.',
     ],
   },
@@ -335,7 +342,7 @@ export const de = {
       },
       {
         q: 'Wo werden Konfiguration und Secrets gespeichert?',
-        a: 'Die Konfiguration liegt unter ~/.config/blitztext-linux/config.json und wird mit restriktiven Rechten (0600) geschrieben. API-Keys stehen nie in dieser Datei – sie werden zur Laufzeit aus Umgebungsvariablen gelesen, empfohlen über ~/.config/blitztext-linux/secrets.env.',
+        a: 'Die Konfiguration liegt unter ~/.config/blitztext-linux/config.json und wird mit restriktiven Rechten (0600) geschrieben. API-Keys stehen nie in dieser Datei, sie werden zur Laufzeit aus Umgebungsvariablen gelesen, empfohlen über ~/.config/blitztext-linux/secrets.env.',
       },
       {
         q: 'Ist Blitztext kostenlos und Open Source?',

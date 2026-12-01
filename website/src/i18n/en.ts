@@ -11,11 +11,11 @@ export const en: typeof de = {
   htmlLang: 'en',
   otherLangUrl: '/',
   meta: {
-    title: 'Blitztext Linux – Speech becomes text on Linux',
+    title: 'Blitztext Linux: Speech becomes text on Linux',
     description:
       'Blitztext Linux is an open-source desktop app for KDE Plasma and Wayland: record speech via hotkey, transcribe locally with Whisper, optionally improve it with AI, and paste it straight into the active application.',
     ogImage: '/images/og-en.png',
-    ogImageAlt: 'Blitztext Linux – Your local AI voice assistant for KDE Plasma and Wayland',
+    ogImageAlt: 'Blitztext Linux: Your local AI voice assistant for KDE Plasma and Wayland',
   },
   skipLink: 'Skip to content',
   nav: {
@@ -31,13 +31,13 @@ export const en: typeof de = {
     menuLabel: 'Menu',
     menuOpen: 'Open menu',
     menuClose: 'Close menu',
-    homeLabel: 'Blitztext Linux – Home',
+    homeLabel: 'Blitztext Linux: Home',
   },
   hero: {
     badge: `Version ${product.version}`,
-    badgeLabel: `Version ${product.version} – view release notes on GitHub`,
+    badgeLabel: `Version ${product.version}: view release notes on GitHub`,
     title: 'Speech becomes text on Linux.',
-    lead: 'Blitztext Linux records your voice via hotkey or click, transcribes it locally with Whisper by default, and puts the text on your clipboard – with optional automatic pasting into the active application. Optional AI workflows polish the text before you use it.',
+    lead: 'Blitztext Linux records your voice via hotkey or click, transcribes it locally with Whisper by default, and puts the text on your clipboard, with optional automatic pasting into the active application. Optional AI workflows polish the text before you use it.',
     ctaPrimary: 'See installation',
     ctaSecondary: 'Source code on GitHub',
     imgAlt: 'Blitztext Linux single-panel widget with a gold microphone button, a Local | With AI switch, and a tool row for compose, history, and read aloud; the settings gear sits in the title bar',
@@ -49,6 +49,7 @@ export const en: typeof de = {
     ],
   },
   benefits: {
+    kicker: 'What it does',
     title: 'Why Blitztext Linux?',
     items: [
       {
@@ -57,11 +58,11 @@ export const en: typeof de = {
       },
       {
         title: 'Transcribe locally',
-        text: 'Speech recognition runs on your machine by default – with openai-whisper or faster-whisper, without audio leaving your computer.',
+        text: 'Speech recognition runs on your machine by default, with openai-whisper or faster-whisper, without audio leaving your computer.',
       },
       {
         title: 'Improve optionally',
-        text: 'AI workflows rephrase, smooth the tone, or add emojis – only when you deliberately select them and have configured an API key.',
+        text: 'AI workflows rephrase, smooth the tone, or add emojis, only when you deliberately select them and have configured an API key.',
       },
       {
         title: 'Copy or auto-paste',
@@ -69,12 +70,16 @@ export const en: typeof de = {
       },
       {
         title: 'Compact desktop app',
-        text: 'A lean, frameless PyQt6 widget with a tray icon and a German/English interface – built for KDE Plasma on Wayland.',
+        text: 'A lean, frameless PyQt6 widget with a tray icon and a German/English interface, built for KDE Plasma on Wayland.',
       },
     ],
   },
   flow: {
+    kicker: 'Three steps',
     title: 'How it works',
+    stateReady: 'Ready',
+    stateRecording: 'Recording',
+    stateProcessing: 'Processing',
     steps: [
       {
         title: 'Start recording',
@@ -82,7 +87,7 @@ export const en: typeof de = {
       },
       {
         title: 'Transcribe and optionally rewrite',
-        text: 'Whisper turns the recording into text locally. If you want, an AI workflow rewrites the result – with a selectable text action and an inspectable prompt.',
+        text: 'Whisper turns the recording into text locally. If you want, an AI workflow rewrites the result, with a selectable text action and an inspectable prompt.',
       },
       {
         title: 'Copy or paste',
@@ -105,15 +110,15 @@ export const en: typeof de = {
       },
       {
         title: 'Five text actions',
-        text: 'Improve text, Shorten, Expand, Change tone, or a custom instruction – selectable in the widget, the Compose window, and the settings.',
+        text: 'Improve text, Shorten, Expand, Change tone, or a custom instruction, selectable in the widget, the Compose window, and the settings.',
       },
       {
         title: 'Compose window',
-        text: 'Type, paste, or dictate text and let the AI rewrite it without a microphone detour – with text action, tone selection, and signature support.',
+        text: 'Type, paste, or dictate text and let the AI rewrite it without a microphone detour, with text action, tone selection, and signature support.',
       },
       {
         title: 'Variant history',
-        text: 'The AI results of a session stay available in the Compose window – step through them with the arrows above the result pane.',
+        text: 'The AI results of a session stay available in the Compose window, step through them with the arrows above the result pane.',
       },
       {
         title: 'Prompt transparency',
@@ -129,7 +134,7 @@ export const en: typeof de = {
       },
       {
         title: 'Read aloud with audio export',
-        text: 'Have any text read aloud – locally with Piper TTS (default) or optionally via OpenAI Cloud TTS – and export the output as an audio file.',
+        text: 'Have any text read aloud, locally with Piper TTS (default) or optionally via OpenAI Cloud TTS, and export the output as an audio file.',
       },
       {
         title: 'Custom terms',
@@ -137,16 +142,16 @@ export const en: typeof de = {
       },
       {
         title: 'German and English',
-        text: 'The app interface is fully available in German and English – switchable in the settings.',
+        text: 'The app interface is fully available in German and English, switchable in the settings.',
       },
       {
         title: 'Configuration and secrets kept apart',
-        text: 'The configuration lives under ~/.config/blitztext-linux/ with restrictive permissions (0600). API keys are never stored in the config – they come from environment variables (secrets.env).',
+        text: 'The configuration lives under ~/.config/blitztext-linux/ with restrictive permissions (0600). API keys are never stored in the config, they come from environment variables (secrets.env).',
       },
     ],
     workflowsTitle: 'The five workflows',
     workflowsNote:
-      'Workflows marked as AI require an API key for OpenAI, OpenRouter, or a custom OpenAI-compatible endpoint. Without a key they stay disabled – dictation and local transcription keep working.',
+      'Workflows marked as AI require an API key for OpenAI, OpenRouter, or a custom OpenAI-compatible endpoint. Without a key they stay disabled, dictation and local transcription keep working.',
     colWorkflow: 'Workflow',
     colHotkey: 'Hotkey',
     colLlm: 'AI',
@@ -162,8 +167,9 @@ export const en: typeof de = {
     ],
   },
   screenshots: {
+    kicker: 'Real captures',
     title: 'Screenshots',
-    lead: 'Real views from Blitztext Linux – no mockups.',
+    lead: 'Real views from Blitztext Linux, no mockups.',
     items: [
       {
         src: '/screenshots/main-idle-en.png',
@@ -236,26 +242,27 @@ export const en: typeof de = {
     ],
   },
   localCloud: {
-    title: 'Local-first – cloud only if you want it',
+    title: 'Local-first: cloud only if you want it',
     lead: 'Blitztext draws a clear line between local processing and optional cloud features.',
     localTitle: 'Runs locally on your machine',
     localItems: [
-      'Whisper transcription (openai-whisper or faster-whisper) – the “Blitztext Local” workflow even enforces it explicitly',
+      'Whisper transcription (openai-whisper or faster-whisper), the “Blitztext Local” workflow even enforces it explicitly',
       'Read aloud with Piper TTS (the default provider)',
-      'Dictation notes and history – stored exclusively inside your home directory',
+      'Dictation notes and history, stored exclusively inside your home directory',
       'Configuration under ~/.config/blitztext-linux/ with 0600 file permissions',
     ],
     cloudTitle: 'Optional: cloud features',
     cloudItems: [
       'AI workflows (Dictate & improve, Make it factual, Add emojis) and the Compose window use an LLM provider: OpenAI, OpenRouter, or a custom OpenAI-compatible endpoint',
-      'Cloud TTS via OpenAI as an alternative to Piper – with a one-time, explicit confirmation before first use',
-      'An API key is only needed for these optional features – provided as an environment variable, never stored in the configuration file',
+      'Cloud TTS via OpenAI as an alternative to Piper, with a one-time, explicit confirmation before first use',
+      'An API key is only needed for these optional features, provided as an environment variable, never stored in the configuration file',
     ],
     note: 'Important: when you enable cloud features, the text to be processed (or the transcript) is transmitted to the provider you selected. Without enabled cloud features and without an API key, recording and transcription stay on your machine.',
   },
   install: {
+    kicker: 'Setup',
     title: 'Installation',
-    lead: 'The recommended path is the install script from the app repository. It is idempotent, checks your system (Ubuntu/Debian base), and sets everything up – including the Python virtual environment and Whisper.',
+    lead: 'The recommended path is the install script from the app repository. It is idempotent, checks your system (Ubuntu/Debian base), and sets everything up, including the Python virtual environment and Whisper.',
     steps: [
       {
         title: '1. Install',
@@ -300,14 +307,14 @@ export const en: typeof de = {
       { system: 'Ubuntu 24.04, GNOME', session: 'Wayland', tested: true, notes: 'Clean install and live test completed; ydotool 0.1.8 is supported through symbolic shortcuts.' },
       { system: 'Ubuntu 26.04, GNOME', session: 'Wayland', tested: true, notes: 'Clean install and live test completed: GUI, tray, recording, local Whisper, hotkey, clipboard, auto-paste, and autostart verified.' },
       { system: 'Linux Mint 22.x, Cinnamon', session: 'X11', tested: false, notes: 'Untested. xclip is expected to be the clipboard backend; verify the session and ydotoold separately.' },
-      { system: 'Lubuntu 24.04 / 26.04, LXQt', session: 'X11 / Wayland', tested: false, notes: 'Untested. The session type decides the clipboard backend – scripts/verify.sh shows which one applies.' },
+      { system: 'Lubuntu 24.04 / 26.04, LXQt', session: 'X11 / Wayland', tested: false, notes: 'Untested. The session type decides the clipboard backend, scripts/verify.sh shows which one applies.' },
     ],
     note: 'This matrix describes verified tests and known prerequisites. It is not a support promise for untested systems.',
     limitsTitle: 'Limitations you should know about',
     limits: [
       'Auto-paste requires a running ydotoold service. Blitztext supports Ubuntu 24.04’s ydotool 0.1.8 with symbolic shortcuts and ydotool ≥ 1.0 with raw keycodes.',
-      'Global hotkeys use evdev and require membership in the input group. At the system level, this means all of the user’s processes could read input – only use Blitztext in environments you trust.',
-      'Without global hotkeys, Blitztext remains fully usable – via the widget and the tray menu.',
+      'Global hotkeys use evdev and require membership in the input group. At the system level, this means all of the user’s processes could read input, only use Blitztext in environments you trust.',
+      'Without global hotkeys, Blitztext remains fully usable, via the widget and the tray menu.',
       'If no tray area is available, the icon falls back to the system theme; the color coding may then not apply.',
     ],
   },
@@ -336,7 +343,7 @@ export const en: typeof de = {
       },
       {
         q: 'Where are configuration and secrets stored?',
-        a: 'The configuration lives at ~/.config/blitztext-linux/config.json and is written with restrictive permissions (0600). API keys are never stored in that file – they are read from environment variables at runtime, preferably via ~/.config/blitztext-linux/secrets.env.',
+        a: 'The configuration lives at ~/.config/blitztext-linux/config.json and is written with restrictive permissions (0600). API keys are never stored in that file, they are read from environment variables at runtime, preferably via ~/.config/blitztext-linux/secrets.env.',
       },
       {
         q: 'Is Blitztext free and open source?',
