@@ -1,34 +1,45 @@
 /* ==========================================================================
    Blitztext Linux – globale Styles
-   Dark Design: Anthrazit/Graphit-Flächen, grüner Primärakzent,
-   Gold-Blitz (#e0a90f) aus dem App-Logo als Sekundärakzent.
+
+   Gestaltung: Signalfeld statt Kartenseite.
+
+   Der Grund ist fast schwarz und leer. Information liegt darauf als
+   leuchtende Spur: Beschriftungen in Versalien mit weitem Lauf, Werte in
+   Monospace, Fließtext in einer ruhigen Grotesk. Rahmen und Karten gibt es
+   nur, wo Abgrenzung wirklich Information trägt.
+
+   Der grüne Signalton markiert ausschließlich den aktiven Zustand (laufende
+   Aufnahme, gewählter Schritt). Wo er nicht Zustand ist, kommt er nicht vor.
+   Gold bleibt dem Blitz aus dem Logo vorbehalten.
+
+   Marke bleibt: Anthrazit-Grund, Grün als Signal, Gold als Akzent.
    ========================================================================== */
 
 /* ---- Design-Tokens ------------------------------------------------------ */
 :root {
   /* Flächen */
-  --bg: #0d1113;
-  --bg-elev: #14191c;
-  --bg-elev-2: #1a2024;
-  --border: #262d31;
-  --border-strong: #333d43;
+  --bg: #0a0d0f;
+  --bg-elev: #10151a;
+  --bg-elev-2: #161d23;
+  --border: #1f2830;
+  --border-strong: #303d47;
 
   /* Text */
-  --text: #e8ecee;
-  --text-muted: #a3aeb5;
-  --text-faint: #7d8890;
+  --text: #eff3f5;
+  --text-muted: #a8b3ba;
+  --text-faint: #7e8a92;
 
-  /* Akzente */
-  --accent: #46d17e;            /* Grün – angelehnt an den „Bereit“-Status der App */
-  --accent-hover: #63e094;
-  --accent-ink: #08130c;        /* dunkle Schrift auf grünen Flächen */
-  --accent-dim: rgba(70, 209, 126, 0.1);
-  --gold: #e0a90f;              /* Blitz aus dem Blitztext-Logo */
+  /* Signale */
+  --accent: #46d17e;
+  --accent-hover: #6ce39c;
+  --accent-ink: #04130a;
+  --accent-dim: rgba(70, 209, 126, 0.11);
+  --accent-line: rgba(70, 209, 126, 0.36);
+  --gold: #e0a90f;
   --gold-dim: rgba(224, 169, 15, 0.12);
-
-  /* Status/Warnung (Flatpak-Hinweis, Platzhalter) */
   --warn: #e8b93c;
-  --warn-dim: rgba(232, 185, 60, 0.1);
+  --warn-dim: rgba(232, 185, 60, 0.09);
+  --warn-line: rgba(232, 185, 60, 0.32);
 
   /* Typografie: Systemschriften, keine externen Fonts */
   --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans',
@@ -37,11 +48,11 @@
     Consolas, 'Liberation Mono', monospace;
 
   /* Layout */
-  --max-width: 72rem;
-  --max-prose: 46rem;
-  --radius: 12px;
-  --radius-sm: 8px;
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.25);
+  --max-width: 74rem;
+  --max-prose: 44rem;
+  --radius: 10px;
+  --radius-sm: 6px;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.45), 0 12px 32px rgba(0, 0, 0, 0.3);
 
   color-scheme: dark;
 }
@@ -56,7 +67,7 @@
 html {
   scroll-behavior: smooth;
   /* Sticky-Header nicht über Ankerziele legen */
-  scroll-padding-top: 5rem;
+  scroll-padding-top: 6rem;
 }
 
 body {
@@ -65,9 +76,17 @@ body {
   color: var(--text);
   font-family: var(--font-sans);
   font-size: 1rem;
-  line-height: 1.65;
+  line-height: 1.68;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
+  /* Der Signalton als extrem flache Fläche, kein Deko-Verlauf */
+  background-image: radial-gradient(
+    78rem 40rem at 78% -18%,
+    var(--accent-dim),
+    transparent 62%
+  );
+  background-repeat: no-repeat;
 }
 
 img {
@@ -81,30 +100,50 @@ h1,
 h2,
 h3,
 h4 {
-  line-height: 1.2;
-  margin: 0 0 0.6em;
-  font-weight: 700;
-  letter-spacing: -0.015em;
+  margin: 0;
+  font-weight: 640;
   text-wrap: balance;
-  /* lange deutsche Komposita („Datenschutzerklärung“) auf schmalen Screens umbrechen */
+  /* lange deutsche Komposita auf schmalen Screens umbrechen */
   overflow-wrap: break-word;
   hyphens: auto;
+  color: var(--text);
 }
 
 h1 {
-  font-size: clamp(2rem, 5.5vw, 3.25rem);
+  font-size: clamp(2.25rem, 5.4vw, 3.75rem);
+  line-height: 1.04;
+  letter-spacing: -0.033em;
+  font-weight: 660;
 }
 
 h2 {
-  font-size: clamp(1.5rem, 3.5vw, 2.125rem);
+  font-size: clamp(1.625rem, 3.1vw, 2.25rem);
+  line-height: 1.12;
+  letter-spacing: -0.026em;
 }
 
 h3 {
-  font-size: 1.175rem;
+  font-size: 1.0625rem;
+  line-height: 1.35;
+  letter-spacing: -0.008em;
+  font-weight: 620;
 }
 
 p {
-  margin: 0 0 1em;
+  margin: 0;
+  text-wrap: pretty;
+}
+
+/* Beschriftung über einer Überschrift: Versalien, weiter Lauf.
+   Sie trägt Orientierung, nicht Dekoration. */
+.kicker {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+  margin-bottom: 0.85rem;
 }
 
 a {
@@ -129,18 +168,28 @@ code {
 }
 
 ul {
-  padding-left: 1.25rem;
+  padding-left: 1.1rem;
+  margin: 0;
 }
 
 li {
-  margin-bottom: 0.4em;
+  margin-bottom: 0.45em;
 }
 
-/* ---- Fokus: deutlich sichtbar ------------------------------------------- */
+li:last-child {
+  margin-bottom: 0;
+}
+
+/* ---- Auswahl und Fokus: aus derselben Palette --------------------------- */
+::selection {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
-  border-radius: 4px;
+  border-radius: 3px;
 }
 
 /* ---- Skip-Link ----------------------------------------------------------- */
@@ -163,32 +212,37 @@ li {
   color: var(--accent-ink);
 }
 
-/* ---- Layout-Bausteine ---------------------------------------------------- */
+/* ---- Layout -------------------------------------------------------------- */
 .container {
   width: 100%;
   max-width: var(--max-width);
   margin-inline: auto;
-  padding-inline: clamp(1rem, 4vw, 2rem);
+  padding-inline: clamp(1.1rem, 4vw, 2.25rem);
 }
 
 .section {
-  padding-block: clamp(3rem, 8vw, 5.5rem);
+  padding-block: clamp(3.5rem, 9vw, 6.5rem);
 }
 
+/* Abgehobener Abschnitt: anderer Grund, eine Haarlinie als Grenze,
+   keine Karte um den ganzen Inhalt. */
 .section-alt {
   background: var(--bg-elev);
-  border-block: 1px solid var(--border);
+  border-top: 1px solid var(--border);
 }
 
 .section-head {
-  max-width: var(--max-prose);
-  margin-bottom: clamp(1.75rem, 4vw, 2.75rem);
+  max-width: 40rem;
+  margin-bottom: clamp(2rem, 4.5vw, 3.25rem);
+}
+
+.section-head h2 {
+  margin-bottom: 0.7rem;
 }
 
 .section-head p {
   color: var(--text-muted);
-  font-size: 1.075rem;
-  margin-bottom: 0;
+  font-size: 1.0625rem;
 }
 
 .prose {
@@ -196,64 +250,72 @@ li {
 }
 
 .prose h2 {
-  margin-top: 2em;
+  margin-top: 2.4em;
+  margin-bottom: 0.6em;
 }
 
 .prose h2:first-child {
   margin-top: 0;
 }
 
-/* ---- Karten -------------------------------------------------------------- */
+/* ---- Karten: nur wo Abgrenzung Information trägt ------------------------- */
 .card {
   background: var(--bg-elev);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 1.4rem 1.5rem;
-  transition: border-color 0.2s ease, transform 0.2s ease;
+  padding: 1.5rem 1.6rem;
+  transition: border-color 0.25s ease;
 }
 
 .card:hover {
   border-color: var(--border-strong);
-  transform: translateY(-2px);
 }
 
 .card h3 {
-  margin-bottom: 0.4em;
+  margin-bottom: 0.5em;
 }
 
 .card p {
   color: var(--text-muted);
-  margin-bottom: 0;
 }
 
 .card-grid {
   display: grid;
   gap: 1rem;
-  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
 }
 
 /* ---- Buttons -------------------------------------------------------------- */
 .btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 0.5rem;
-  padding: 0.7rem 1.35rem;
-  border-radius: 999px;
+  min-height: 44px;
+  padding: 0.7rem 1.4rem;
+  border-radius: var(--radius-sm);
   font-weight: 600;
-  font-size: 1rem;
+  font-size: 0.975rem;
   text-decoration: none;
   border: 1px solid transparent;
   cursor: pointer;
-  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease,
+    transform 0.12s ease;
+}
+
+.btn:active {
+  transform: translateY(1px);
 }
 
 .btn-primary {
   background: var(--accent);
   color: var(--accent-ink);
+  border-color: var(--accent);
 }
 
 .btn-primary:hover {
   background: var(--accent-hover);
+  border-color: var(--accent-hover);
   color: var(--accent-ink);
 }
 
@@ -264,40 +326,60 @@ li {
 }
 
 .btn-secondary:hover {
-  border-color: var(--accent);
+  border-color: var(--accent-line);
   color: var(--accent);
 }
 
-/* ---- Badges / Hinweise ----------------------------------------------------- */
+/* ---- Beschriftungen und Hinweise ------------------------------------------ */
 .badge {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
-  font-size: 0.85rem;
-  font-weight: 600;
-  padding: 0.25rem 0.75rem;
-  border-radius: 999px;
-  background: var(--accent-dim);
-  color: var(--accent);
-  border: 1px solid rgba(70, 209, 126, 0.35);
+  gap: 0.45rem;
+  /* Tap-Ziel: das Badge ist ein Link, also 44px Mindesthöhe. */
+  min-height: 44px;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  padding: 0.25rem 0.7rem;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  border: 1px solid var(--border-strong);
   text-decoration: none;
+  transition: border-color 0.2s ease, color 0.2s ease;
 }
 
 .badge:hover {
-  color: var(--accent-hover);
+  color: var(--accent);
+  border-color: var(--accent-line);
 }
 
+.badge .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex-shrink: 0;
+}
+
+/* Hinweis: informationstragend, als Warnung lesbar, ohne Seitenstreifen-Deko. */
 .notice {
-  border: 1px solid var(--border-strong);
-  border-left: 4px solid var(--warn);
+  border: 1px solid var(--warn-line);
   background: var(--warn-dim);
   border-radius: var(--radius-sm);
-  padding: 1rem 1.25rem;
+  padding: 1.05rem 1.25rem;
   max-width: var(--max-prose);
 }
 
-.notice p:last-child {
-  margin-bottom: 0;
+.notice p {
+  margin: 0;
+  color: var(--text);
+  font-size: 0.95rem;
+}
+
+.notice strong {
+  color: var(--warn);
 }
 
 /* ---- Tabellen -------------------------------------------------------------- */
@@ -311,45 +393,56 @@ li {
 table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.95rem;
-  min-width: 38rem;
+  font-size: 0.92rem;
+  min-width: 40rem;
 }
 
 th,
 td {
   text-align: left;
-  padding: 0.7rem 1rem;
+  padding: 0.75rem 1.1rem;
   border-bottom: 1px solid var(--border);
   vertical-align: top;
 }
 
-th {
-  color: var(--text-muted);
+thead th {
+  color: var(--text-faint);
   font-weight: 600;
-  font-size: 0.85rem;
+  font-size: 0.72rem;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.12em;
   background: var(--bg-elev-2);
 }
 
+tbody th {
+  font-weight: 600;
+  color: var(--text);
+}
+
+td {
+  color: var(--text-muted);
+}
+
+tbody tr:last-child th,
 tbody tr:last-child td {
   border-bottom: none;
 }
 
-/* Status-Pills: Information zusätzlich über Text, nicht nur über Farbe */
+/* Status: Text trägt die Information, Farbe bestätigt sie nur. */
 .pill {
   display: inline-block;
-  font-size: 0.8rem;
-  font-weight: 600;
-  padding: 0.1rem 0.6rem;
-  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 500;
+  padding: 0.15rem 0.55rem;
+  border-radius: 4px;
   white-space: nowrap;
 }
 
 .pill-tested {
   background: var(--accent-dim);
   color: var(--accent);
-  border: 1px solid rgba(70, 209, 126, 0.35);
+  border: 1px solid var(--accent-line);
 }
 
 .pill-untested {
@@ -358,10 +451,10 @@ tbody tr:last-child td {
   border: 1px solid var(--border-strong);
 }
 
-/* ---- Codeblöcke mit Copy-Button --------------------------------------------- */
+/* ---- Codeblöcke mit Kopierknopf --------------------------------------------- */
 .codeblock {
   position: relative;
-  background: #0a0e10;
+  background: #07090b;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   margin: 0;
@@ -369,13 +462,14 @@ tbody tr:last-child td {
 
 .codeblock pre {
   margin: 0;
-  padding: 0.9rem 1rem;
-  padding-right: 3.25rem;
+  padding: 1rem 1.1rem;
+  padding-right: 3.5rem;
   overflow-x: auto;
   font-family: var(--font-mono);
-  font-size: 0.875rem;
-  line-height: 1.6;
+  font-size: 0.86rem;
+  line-height: 1.7;
   color: var(--text);
+  tab-size: 2;
 }
 
 .codeblock code {
@@ -387,35 +481,42 @@ tbody tr:last-child td {
 
 .copy-btn {
   position: absolute;
-  top: 0.5rem;
-  right: 0.5rem;
+  top: 0.55rem;
+  right: 0.55rem;
   background: var(--bg-elev-2);
   color: var(--text-muted);
   border: 1px solid var(--border-strong);
-  border-radius: 6px;
-  padding: 0.35rem 0.5rem;
+  border-radius: var(--radius-sm);
   cursor: pointer;
-  font-size: 0.8rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.02em;
   line-height: 1;
+  /* Tap-Ziel: mindestens 44x44 px für Touch-Bedienung. */
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   transition: color 0.15s ease, border-color 0.15s ease;
 }
 
 .copy-btn:hover {
   color: var(--accent);
-  border-color: var(--accent);
+  border-color: var(--accent-line);
 }
 
 .copy-btn[data-copied='true'] {
   color: var(--accent);
-  border-color: var(--accent);
+  border-color: var(--accent-line);
 }
 
-/* ---- Screenshot-Rahmen ------------------------------------------------------- */
+/* ---- Bildrahmen ------------------------------------------------------------- */
 .shot {
   background: var(--bg-elev);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 0.75rem;
+  padding: 0.85rem;
   box-shadow: var(--shadow);
 }
 
@@ -425,30 +526,29 @@ tbody tr:last-child td {
 }
 
 figcaption {
-  color: var(--text-muted);
-  font-size: 0.9rem;
+  color: var(--text-faint);
+  font-size: 0.85rem;
   text-align: center;
-  margin-top: 0.6rem;
+  margin-top: 0.7rem;
 }
 
 /* ---- FAQ (native details) ------------------------------------------------------ */
 .faq-item {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--bg-elev);
-  margin-bottom: 0.75rem;
-  max-width: var(--max-prose);
+  border-top: 1px solid var(--border);
+  max-width: 48rem;
+}
+
+.faq-item:last-child {
+  border-bottom: 1px solid var(--border);
 }
 
 .faq-item summary {
   cursor: pointer;
   font-weight: 600;
-  padding: 1rem 1.25rem;
+  font-size: 1.0125rem;
+  padding: 1.15rem 2.5rem 1.15rem 0;
   list-style: none;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 1rem;
+  position: relative;
 }
 
 .faq-item summary::-webkit-details-marker {
@@ -457,44 +557,64 @@ figcaption {
 
 .faq-item summary::after {
   content: '+';
-  font-size: 1.3rem;
+  position: absolute;
+  right: 0.25rem;
+  top: 50%;
+  transform: translateY(-50%);
+  font-family: var(--font-mono);
+  font-size: 1.15rem;
   color: var(--accent);
-  flex-shrink: 0;
   transition: transform 0.2s ease;
 }
 
 .faq-item[open] summary::after {
-  transform: rotate(45deg);
+  transform: translateY(-50%) rotate(45deg);
 }
 
 .faq-item .faq-answer {
-  padding: 0 1.25rem 1rem;
+  padding: 0 0 1.25rem;
   color: var(--text-muted);
+  max-width: 42rem;
 }
 
-.faq-item .faq-answer p:last-child {
-  margin-bottom: 0;
+.faq-item .faq-answer p {
+  margin: 0;
 }
 
-/* ---- Dezente Einblendung (nur bei erlaubter Bewegung) ---------------------------- */
+/* ---- Bewegung: ein Moment, nicht viele Effekte --------------------------- */
 @media (prefers-reduced-motion: no-preference) {
   .fade-in {
-    animation: fade-in 0.5s ease-out both;
+    animation: fade-in 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
   }
 
   @keyframes fade-in {
     from {
       opacity: 0;
-      transform: translateY(8px);
+      transform: translateY(10px);
     }
     to {
       opacity: 1;
       transform: none;
     }
   }
+
+  /* Der Signalton pulsiert nur, wenn er einen laufenden Zustand anzeigt. */
+  .live-dot {
+    animation: signal-pulse 2.4s ease-in-out infinite;
+  }
+
+  @keyframes signal-pulse {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.55;
+    }
+  }
 }
 
-/* ---- Bewegung reduzieren: alles abschaltbar ---------------------------------------- */
+/* ---- Bewegung reduzieren: alles abschaltbar ------------------------------ */
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
