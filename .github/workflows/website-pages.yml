@@ -1,0 +1,76 @@
+name: Website – Deploy to GitHub Pages
+
+# Baut ausschließlich die Projektseite in website/ und veröffentlicht sie
+# unter https://timintech.github.io/blitztext-linux/.
+#
+# Bewusst eng gefasst: nur bei Änderungen unter website/ oder an diesem
+# Workflow. Die App-CI (blitztext-linux-ci.yml) bleibt davon unberührt.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'website/**'
+      - '.github/workflows/website-pages.yml'
+  workflow_dispatch:
+
+# Workflow-weit nur Leserechte. Die für das OIDC-basierte Pages-Deployment
+# nötigen Schreibrechte (pages/id-token) sind ausschließlich dem deploy-Job
+# zugeordnet, damit der build-Job sie nicht erbt.
+permissions:
+  contents: read
+
+# Nur ein Pages-Deployment gleichzeitig; laufende Deployments nicht abbrechen.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+defaults:
+  run:
+    working-directory: website
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type/Astro check
+        run: npm run check
+
+      - name: Build
+        run: npm run build
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: website/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    # Nur der Deploy-Job erhält die für actions/deploy-pages nötigen Rechte.
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

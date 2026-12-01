@@ -1,0 +1,21 @@
+{
+  "name": "blitztext-website",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Static product website for Blitztext Linux (https://timintech.github.io/blitztext-linux/)",
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "check": "astro check",
+    "build": "astro build",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "@astrojs/sitemap": "^3.4.1",
+    "astro": "^7.4.2"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.4",
+    "typescript": "^5.8.3"
+  }
+}
