@@ -3,7 +3,7 @@ import { product } from '../data/product';
 /**
  * Deutsche Texte (Standardsprache unter /).
  * Alle Produktaussagen sind im App-Repository TimInTech/blitztext-linux
- * (README.md, docs/setup.md, Release v0.9.0 sowie App-Hauptbranch 6e82ae1) verifiziert.
+ * (README.md, docs/setup.md und App-Code) verifiziert.
  */
 export const de = {
   lang: 'de',
@@ -86,7 +86,7 @@ export const de = {
       },
       {
         title: 'Transkribieren und optional überarbeiten',
-        text: 'Whisper wandelt die Aufnahme lokal in Text um. Auf Wunsch überarbeitet ein KI-Workflow das Ergebnis, mit wählbarer Text-Aktion und einsehbarem Prompt.',
+        text: 'Standardmäßig wandelt Whisper die Aufnahme lokal in Text um. Auf Wunsch überarbeitet ein KI-Workflow das Ergebnis mit wählbarer Text-Aktion.',
       },
       {
         title: 'Kopieren oder einfügen',
@@ -121,7 +121,7 @@ export const de = {
       },
       {
         title: 'Prompt-Transparenz',
-        text: 'Vor jedem KI-Aufruf lassen sich System-Prompt und Nutzernachricht anzeigen und vollständig bearbeiten. Keine Blackbox.',
+        text: 'Im Compose-Fenster lassen sich System-Prompt und Nutzernachricht vor dem KI-Aufruf anzeigen und bearbeiten.',
       },
       {
         title: 'Aufnahmen verwerfen und Updates',
@@ -252,11 +252,12 @@ export const de = {
     ],
     cloudTitle: 'Optional: Cloud-Funktionen',
     cloudItems: [
+      'Cloud-Transkription über OpenAI oder OpenRouter überträgt die Aufnahme als Audio an den gewählten Anbieter',
       'KI-Workflows (Diktieren & verbessern, Sachlich formulieren, Emojis ergänzen) und das Compose-Fenster nutzen einen LLM-Anbieter: OpenAI, OpenRouter oder einen eigenen OpenAI-kompatiblen Endpoint',
       'Cloud-TTS über OpenAI als Alternative zu Piper, mit einmaliger, ausdrücklicher Bestätigung vor der ersten Nutzung',
-      'Ein API-Key wird nur für diese optionalen Funktionen benötigt, hinterlegt als Umgebungsvariable, nie in der Konfigurationsdatei',
+      'Für Cloud-Transkription, KI-Workflows und Cloud-TTS wird ein API-Key als Umgebungsvariable benötigt, nie in der Konfigurationsdatei gespeichert',
     ],
-    note: 'Wichtig: Wenn du Cloud-Funktionen aktivierst, wird der zu verarbeitende Text (bzw. das Transkript) an den von dir gewählten Anbieter übertragen. Ohne aktivierte Cloud-Funktionen und ohne API-Key bleiben Aufnahme und Transkription auf deinem Rechner.',
+    note: 'Wichtig: Bei Cloud-Transkription wird Audio an den gewählten Anbieter übertragen. KI-Workflows und Cloud-TTS übertragen den jeweils zu verarbeitenden Text. Mit lokalem Whisper-Backend und ohne diese Cloud-Funktionen bleiben Aufnahme und Transkription auf deinem Rechner.',
   },
   install: {
     kicker: 'Einrichtung',
@@ -279,9 +280,9 @@ export const de = {
         text: 'Erscheint das Tray-Icon und reagieren die Hotkeys? Dann ist alles eingerichtet.',
       },
       {
-        title: '4. Autostart aktivieren (optional)',
+        title: '4. Autostart-Dienst starten (optional)',
         cmd: 'systemctl --user start blitztext-linux',
-        text: 'Startet Blitztext als systemd-User-Service.',
+        text: 'Startet den vom Installer bereits aktivierten systemd-User-Service.',
       },
     ],
     copy: 'Befehl kopieren',
@@ -303,7 +304,7 @@ export const de = {
     statusUntested: 'Ungetestet',
     rows: [
       { system: 'Kubuntu 26.04, KDE Plasma', session: 'Wayland', tested: true, notes: 'Referenzumgebung; ydotool ≥ 1.0 direkt über apt verfügbar.' },
-      { system: 'Ubuntu 24.04, GNOME', session: 'Wayland', tested: true, notes: 'Clean-Install und Live-Test abgeschlossen; ydotool 0.1.8 wird über symbolische Tastenkombinationen unterstützt.' },
+      { system: 'Ubuntu 24.04, GNOME', session: 'Wayland', tested: true, notes: 'Clean-Install und Live-Test abgeschlossen; ydotool 0.1.8 benötigt für Auto-Paste zusätzlich einen ydotoold-Provider.' },
       { system: 'Ubuntu 26.04, GNOME', session: 'Wayland', tested: true, notes: 'Clean-Install und Live-Test abgeschlossen: GUI, Tray, Aufnahme, lokales Whisper, Hotkey, Zwischenablage, Auto-Paste und Autostart geprüft.' },
       { system: 'Linux Mint 22.x, Cinnamon', session: 'X11', tested: false, notes: 'Ungetestet. xclip ist voraussichtlich das Clipboard-Backend; Session und ydotoold separat prüfen.' },
       { system: 'Lubuntu 24.04 / 26.04, LXQt', session: 'X11 / Wayland', tested: false, notes: 'Ungetestet. Der Session-Typ bestimmt das Clipboard-Backend, scripts/verify.sh zeigt, was gilt.' },
@@ -311,7 +312,7 @@ export const de = {
     note: 'Diese Matrix beschreibt verifizierte Tests und bekannte Voraussetzungen. Sie ist keine Supportzusage für ungetestete Systeme.',
     limitsTitle: 'Einschränkungen, die du kennen solltest',
     limits: [
-      'Auto-Paste benötigt ein laufendes ydotoold. Blitztext unterstützt Ubuntu 24.04s ydotool 0.1.8 mit symbolischen Tastenkombinationen und ydotool ≥ 1.0 mit rohen Keycodes.',
+      'Auto-Paste benötigt ein laufendes ydotoold. Ubuntu 24.04s apt-Paket ydotool 0.1.8 enthält nur den Client; mit zusätzlichem ydotoold nutzt Blitztext symbolische Tastenkombinationen.',
       'Globale Hotkeys nutzen evdev und erfordern die Mitgliedschaft in der input-Gruppe. Systemweit können damit alle Prozesse des Benutzers Eingaben mitlesen, Blitztext daher nur in vertrauenswürdigen Umgebungen einsetzen.',
       'Ohne globale Hotkeys bleibt Blitztext voll bedienbar, über das Widget und das Tray-Menü.',
       'Fehlt ein Tray-Bereich, fällt das Icon auf das System-Theme zurück; die Farbkodierung kann dann entfallen.',
@@ -322,11 +323,11 @@ export const de = {
     items: [
       {
         q: 'Läuft Blitztext vollständig lokal?',
-        a: 'Die Transkription läuft standardmäßig lokal mit Whisper, ebenso das Vorlesen mit Piper. Vollständig lokal bleibt Blitztext, solange du keine KI-Workflows oder Cloud-TTS nutzt. Aktivierst du diese optionalen Funktionen, wird der zu verarbeitende Text an den gewählten Anbieter (z. B. OpenAI oder OpenRouter) übertragen.',
+        a: 'Standardmäßig transkribiert Whisper lokal und Piper liest lokal vor. Mit einem Cloud-Transkriptionsbackend wird Audio an OpenAI oder OpenRouter gesendet. KI-Workflows und Cloud-TTS übertragen den jeweils zu verarbeitenden Text. Für vollständig lokale Nutzung wähle ein lokales Whisper-Backend und verzichte auf diese Cloud-Funktionen.',
       },
       {
         q: 'Brauche ich einen API-Key?',
-        a: 'Nur für die optionalen KI-Funktionen: die Workflows Diktieren & verbessern, Sachlich formulieren und Emojis ergänzen, das Compose-Fenster und Cloud-TTS. Diktat und lokale Transkription funktionieren ohne Key. Der Key wird als Umgebungsvariable hinterlegt (z. B. in ~/.config/blitztext-linux/secrets.env), nie in der Konfigurationsdatei.',
+        a: 'Für Cloud-Transkription, KI-Workflows, das Compose-Fenster und Cloud-TTS brauchst du einen API-Key. Diktat mit lokalem Whisper funktioniert ohne Key. Der Key wird als Umgebungsvariable hinterlegt (z. B. in ~/.config/blitztext-linux/secrets.env), nie in der Konfigurationsdatei.',
       },
       {
         q: 'Welche Linux-Systeme sind getestet?',
@@ -334,7 +335,7 @@ export const de = {
       },
       {
         q: 'Funktioniert Auto-Paste unter Wayland?',
-        a: 'Ja. Getestet auf Kubuntu mit KDE Plasma sowie Ubuntu 24.04 und 26.04 mit GNOME unter Wayland. Ubuntu 24.04s ydotool 0.1.8 nutzt symbolische Tastenkombinationen, ydotool ≥ 1.0 rohe Keycodes. Voraussetzung bleibt ein laufendes ydotoold; ungetestete Systeme erhalten daraus keine Supportzusage.',
+        a: 'Ja. Getestet auf Kubuntu mit KDE Plasma sowie Ubuntu 24.04 und 26.04 mit GNOME unter Wayland. Voraussetzung ist ein laufendes ydotoold; Ubuntu 24.04s apt-Paket ydotool 0.1.8 enthält nur den Client und braucht einen zusätzlichen Provider. Ungetestete Systeme erhalten daraus keine Supportzusage.',
       },
       {
         q: 'Kann ich Blitztext ohne globalen Hotkey verwenden?',

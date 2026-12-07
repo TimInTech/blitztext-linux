@@ -2,12 +2,11 @@
  * Zentrale, im App-Repository (TimInTech/blitztext-linux) verifizierte
  * Produktmetadaten. Einzige Stelle, an der Version und URLs gepflegt werden.
  *
- * Letzter stabiler Release: v0.9.0 (2026-10-18).
- * Aktueller App-Quellstand: Commit 6e82ae1 (2026-10-25).
+ * Stabile Release-Version und App-Version im Repository: v0.9.1.
  */
 export const product = {
   name: 'Blitztext Linux',
-  version: '0.9.0',
+  version: '0.9.1',
   license: 'MIT',
   os: 'Linux',
   // Origin der GitHub-Pages-Auslieferung. Der Unterpfad (`base`) wird zentral
@@ -15,7 +14,7 @@ export const product = {
   siteUrl: 'https://timintech.github.io',
   repoUrl: 'https://github.com/TimInTech/blitztext-linux',
   releasesUrl: 'https://github.com/TimInTech/blitztext-linux/releases',
-  latestReleaseUrl: 'https://github.com/TimInTech/blitztext-linux/releases/tag/v0.9.0',
+  latestReleaseUrl: 'https://github.com/TimInTech/blitztext-linux/releases/tag/v0.9.1',
   setupDocUrl: 'https://github.com/TimInTech/blitztext-linux/blob/main/docs/setup.md',
   licenseUrl: 'https://github.com/TimInTech/blitztext-linux/blob/main/LICENSE',
   // Installationsbefehle: wörtlich aus dem README des App-Repositorys übernommen.
