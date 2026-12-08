@@ -318,64 +318,6 @@ def _make_banner(lang: str, out_dir: Path) -> None:
     print(f"  ✓ {out_path.name}")
 
 
-def _make_social_preview(screenshot_dir: Path, out_path: Path) -> None:
-    canvas = Image.new("RGBA", CANVAS_SIZE, BACKGROUND_BOTTOM)
-    bg = Image.new("RGBA", CANVAS_SIZE, (0, 0, 0, 0))
-    bg_draw = ImageDraw.Draw(bg)
-    for i in range(CANVAS_SIZE[1]):
-        ratio = i / max(1, CANVAS_SIZE[1] - 1)
-        top = tuple(int(int(BACKGROUND_TOP[j:j + 2], 16) * (1 - ratio) + int(BACKGROUND_BOTTOM[j:j + 2], 16) * ratio) for j in (1, 3, 5))
-        bg_draw.line((0, i, CANVAS_SIZE[0], i), fill=top + (255,))
-    canvas.alpha_composite(bg)
-
-    draw = ImageDraw.Draw(canvas)
-    x_logo, y_logo = 70, 195
-    # Logo
-    draw.ellipse((x_logo, y_logo, x_logo + 88, y_logo + 88), fill=(13, 150, 255, 255), outline=(70, 194, 255, 255), width=3)
-    draw.ellipse((x_logo + 29, y_logo + 26, x_logo + 59, y_logo + 56), fill=(8, 16, 30, 255))
-    draw.rectangle((x_logo + 41, y_logo + 50, x_logo + 47, y_logo + 79), fill=(8, 16, 30, 255))
-    draw.arc((x_logo + 18, y_logo + 59, x_logo + 70, y_logo + 98), 20, 160, fill=(70, 194, 255, 255), width=4)
-
-    # Title & Subtitle
-    font_title = _font(56, bold=True)
-    draw.text((x_logo + 110, y_logo + 14), "Blitztext Linux", font=font_title, fill=TEXT_PRIMARY)
-    font_sub = _font(24, bold=False)
-    y_sub = y_logo + 118
-    draw.text((x_logo, y_sub), "Your local AI voice assistant for Linux", font=font_sub, fill=TEXT_SECONDARY)
-
-    # Flow
-    font_flow = _font(21, bold=True)
-    y_flow = y_sub + 46
-    draw.text((x_logo, y_flow), "Record  •  Transcribe  •  Rewrite  •  Paste", font=font_flow, fill=ACCENT)
-
-    def _add_window_shadow(base: Image.Image, img: Image.Image, x: int, y: int, radius: int = 30, offset: tuple[int, int] = (0, 15), opacity: int = 220) -> None:
-        shadow = Image.new("RGBA", base.size, (0, 0, 0, 0))
-        s_draw = ImageDraw.Draw(shadow)
-        sx = x + offset[0]
-        sy = y + offset[1]
-        s_draw.rounded_rectangle((sx, sy, sx + img.width, sy + img.height), radius=20, fill=(0, 0, 0, opacity))
-        shadow = shadow.filter(ImageFilter.GaussianBlur(radius))
-        base.alpha_composite(shadow)
-        base.alpha_composite(img, (x, y))
-
-    img_compose = Image.open(screenshot_dir / "compose-en.png").convert("RGBA")
-    img_recording = Image.open(screenshot_dir / "main-recording-en.png").convert("RGBA")
-    img_idle = Image.open(screenshot_dir / "main-idle-en.png").convert("RGBA")
-
-    compose_scaled = img_compose.resize((550, 355), Image.Resampling.LANCZOS)
-    _add_window_shadow(canvas, compose_scaled, 660, 70, radius=30, offset=(0, 14), opacity=200)
-
-    rec_scaled = img_recording.resize((284, 252), Image.Resampling.LANCZOS)
-    _add_window_shadow(canvas, rec_scaled, 580, 295, radius=34, offset=(0, 16), opacity=230)
-
-    idle_scaled = img_idle.resize((242, 215), Image.Resampling.LANCZOS)
-    _add_window_shadow(canvas, idle_scaled, 920, 335, radius=28, offset=(0, 14), opacity=210)
-
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    canvas.convert("RGB").save(out_path, quality=95)
-    print(f"  ✓ {out_path.name}")
-
-
 class _FakeLLMService(LLMService):
     """Minimal LLMService stub for offscreen rendering — never calls any API."""
 
@@ -567,8 +509,6 @@ def main() -> int:
     for lang in ("en", "de"):
         print(f"Generating assets for {lang} …")
         _render_language_set(out_dir, lang)
-    print("Generating social preview …")
-    _make_social_preview(out_dir, out_dir / "social-preview.png")
     print("Done.")
     return 0
 

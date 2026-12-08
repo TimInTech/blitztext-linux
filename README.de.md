@@ -5,7 +5,7 @@
   <p><strong>Dein lokaler KI-Sprachassistent für Linux-Desktops unter Wayland</strong></p>
 
   <p>
-    <a href="https://timintech.github.io/blitztextweb/"><img src="https://img.shields.io/badge/🌐_Webseite-blitztextweb-2ea44f?style=for-the-badge" alt="Webseite"></a>
+    <a href="https://timintech.github.io/blitztext-linux/"><img src="https://img.shields.io/badge/🌐_Webseite-blitztext--linux-2ea44f?style=for-the-badge" alt="Webseite"></a>
   </p>
 
   <p>
@@ -15,7 +15,7 @@
   </p>
   <p><a href="README.md">🇬🇧 English</a> | <strong>🇩🇪 Deutsch</strong></p>
   <p><i>Sprache per Hotkey aufnehmen, lokal oder online transkribieren, optional per LLM umschreiben und direkt in die aktive Anwendung einfügen.</i></p>
-  <p><strong>🔗 Webseite: <a href="https://timintech.github.io/blitztextweb/">timintech.github.io/blitztextweb</a></strong></p>
+  <p><strong>🔗 Webseite: <a href="https://timintech.github.io/blitztext-linux/">timintech.github.io/blitztext-linux</a></strong></p>
 </div>
 
 <div align="center">

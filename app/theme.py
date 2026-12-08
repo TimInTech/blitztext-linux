@@ -52,7 +52,7 @@ WINDOW_BUTTON_SIZE = 22
 
 ASSETS_DIR = Path(__file__).resolve().parent / "assets"
 
-# Official Blitztext mark (identical to blitztextweb/brand/logo-mark-dark.svg).
+# Official Blitztext mark, also used by the project website.
 BRAND_MARK_SVG = ASSETS_DIR / "logo-mark-dark.svg"
 _BRAND_BOLT_FILL = "#e0a90f"
 # Same geometry as the asset; only used if the asset cannot be read.
