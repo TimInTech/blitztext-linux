@@ -13,6 +13,12 @@ const { dict } = Astro.props;
 const heroShot = dict.screenshots.items[0]!;
 const recordingShot = dict.screenshots.items[1]!;
 const processingShot = dict.screenshots.items[2]!;
+const screenshotGroups = [
+  { title: dict.screenshots.groupWidget, items: dict.screenshots.items.slice(0, 4), className: 'shot-grid--widget' },
+  { title: dict.screenshots.groupCompose, items: dict.screenshots.items.slice(4, 6), className: 'shot-grid--compose' },
+  { title: dict.screenshots.groupSettings, items: dict.screenshots.items.slice(6, 9), className: 'shot-grid--settings' },
+  { title: dict.screenshots.groupMore, items: dict.screenshots.items.slice(9), className: 'shot-grid--more' },
+];
 ---
 
 {/* ---- Hero: der Mechanismus im ersten Blick ---------------------------- */}
@@ -196,30 +202,30 @@ const processingShot = dict.screenshots.items[2]!;
       <p>{dict.screenshots.lead}</p>
     </div>
 
-    <div class="shot-grid">
-      {
-        dict.screenshots.items.map((item) => {
-          const size = imageSize(item.src);
-          // Drei Kategorien nach echtem Platzbedarf: breite Fensteraufnahmen,
-          // hohe Dialoge, kompakte Widget-Aufnahmen.
-          const wide = size.width > size.height * 1.2;
-          const tall = !wide && size.height > size.width;
-          const cls = wide ? 'shot shot--wide' : tall ? 'shot shot--tall' : 'shot';
-          return (
-            <figure class={cls}>
-              <img
-                src={withBase(item.src)}
-                alt={item.alt}
-                width={size.width}
-                height={size.height}
-                loading="lazy"
-                decoding="async"
-              />
-              <figcaption>{item.caption}</figcaption>
-            </figure>
-          );
-        })
-      }
+    <div class="shot-gallery">
+      {screenshotGroups.map((group) => (
+        <div class="shot-group">
+          <h3 class="shot-group-title">{group.title}</h3>
+          <div class={`shot-grid ${group.className}`}>
+            {group.items.map((item) => {
+              const size = imageSize(item.src);
+              return (
+                <figure class="shot">
+                  <img
+                    src={withBase(item.src)}
+                    alt={item.alt}
+                    width={size.width}
+                    height={size.height}
+                    loading="lazy"
+                    decoding="async"
+                  />
+                  <figcaption>{item.caption}</figcaption>
+                </figure>
+              );
+            })}
+          </div>
+        </div>
+      ))}
     </div>
 
     <div class="tray">
@@ -604,43 +610,57 @@ const processingShot = dict.screenshots.items[2]!;
   }
 
   /* ---- Screenshots ------------------------------------------------------ */
-  /* Drei feste Spuren statt automatischer Spalten: breite Fensteraufnahmen
-     nehmen die volle Breite, hohe Dialoge und Widgets teilen sich die Zeile.
-     So entstehen keine leeren Spalten, und keine Aufnahme wird gequetscht. */
+  .shot-gallery {
+    display: grid;
+    gap: clamp(2rem, 5vw, 3rem);
+  }
+
+  .shot-group-title {
+    margin-bottom: 0.9rem;
+    padding-top: 0.8rem;
+    border-top: 1px solid var(--border-strong);
+  }
+
   .shot-grid {
     display: grid;
-    gap: 1.15rem;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem;
     align-items: start;
   }
 
-  .shot--wide {
-    grid-column: 1 / -1;
-    justify-self: stretch;
+  .shot-grid--widget {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
-  /* Auch hohe Aufnahmen bleiben in einer Spur, damit das Raster ruhig läuft. */
-  .shot--tall {
-    grid-row: span 2;
-    align-self: start;
+  .shot-grid--compose {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  /* Der Rahmen richtet sich nach dem Bild, nicht nach der Spalte. */
+  .shot-grid--settings,
+  .shot-grid--more {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
   .shot {
-    justify-self: center;
-    width: fit-content;
-    max-width: 100%;
+    width: 100%;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
   }
 
   .shot-grid img {
-    margin-inline: auto;
     width: auto;
     max-width: 100%;
-    max-height: 26rem;
+    max-height: 32rem;
   }
 
-  .shot--tall img {
-    max-height: 34rem;
+  .shot-grid--widget img {
+    max-height: 28rem;
+  }
+
+  .shot-grid figcaption {
+    margin-top: auto;
+    padding-top: 0.7rem;
   }
 
   .tray {
@@ -799,7 +819,9 @@ const processingShot = dict.screenshots.items[2]!;
 
   /* ---- Responsiv --------------------------------------------------------- */
   @media (max-width: 68rem) {
-    .shot-grid {
+    .shot-grid--widget,
+    .shot-grid--settings,
+    .shot-grid--more {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
@@ -828,12 +850,6 @@ const processingShot = dict.screenshots.items[2]!;
   @media (max-width: 34rem) {
     .shot-grid {
       grid-template-columns: 1fr;
-    }
-
-    .shot--wide,
-    .shot--tall {
-      grid-column: auto;
-      grid-row: auto;
     }
 
     .hero-actions .btn,
