@@ -170,6 +170,10 @@ export const en: typeof de = {
     kicker: 'Real captures',
     title: 'Screenshots',
     lead: 'Real views from Blitztext Linux, no mockups.',
+    groupWidget: 'The widget',
+    groupCompose: 'Edit text',
+    groupSettings: 'Settings',
+    groupMore: 'More views',
     items: [
       {
         src: '/screenshots/main-idle-en.png',

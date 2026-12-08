@@ -169,6 +169,10 @@ export const de = {
     kicker: 'Echte Aufnahmen',
     title: 'Screenshots',
     lead: 'Echte Ansichten aus Blitztext Linux, keine Mockups.',
+    groupWidget: 'Das Widget',
+    groupCompose: 'Texte bearbeiten',
+    groupSettings: 'Einstellungen',
+    groupMore: 'Weitere Ansichten',
     items: [
       {
         src: '/screenshots/main-idle-de.png',
