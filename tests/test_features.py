@@ -3,6 +3,7 @@ Notifications und TTS-Verfuegbarkeit (alle GUI-frei)."""
 import os
 import shutil
 import tempfile
+from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -200,6 +201,16 @@ class TestDictationNotes:
         assert path is not None and os.path.isfile(path)
         content = Path(path).read_text(encoding="utf-8")
         assert "Satz 1" in content and "Satz 2" in content
+
+    def test_merged_dictations_in_same_second_keep_both_notes(self, home_folder):
+        with patch("app.history_panel.datetime") as clock:
+            clock.now.return_value = datetime(2026, 12, 7, 12, 0, 0)
+            first = save_merged_dictation(home_folder, "Erstes Diktat")
+            second = save_merged_dictation(home_folder, "Zweites Diktat")
+
+        assert first is not None and second is not None and first != second
+        assert "Erstes Diktat" in Path(first).read_text(encoding="utf-8")
+        assert "Zweites Diktat" in Path(second).read_text(encoding="utf-8")
 
 
 # ---------------------------------------------------------------------------
