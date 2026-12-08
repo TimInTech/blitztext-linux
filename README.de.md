@@ -339,7 +339,7 @@ sudo apt install pulseaudio-utils wl-clipboard xclip ydotool ffmpeg python3-venv
 | :--- | :--- |
 | `pulseaudio-utils` | `parec` für die Audioaufnahme via PulseAudio/PipeWire |
 | `wl-clipboard` / `xclip` | Zwischenablage unter Wayland (`wl-copy`) bzw. X11-Fallback |
-| `ydotool` | Simuliert automatisches Einfügen. Blitztext verwendet symbolische Tastenkombinationen, die mit Ubuntu 24.04s ydotool 0.1.8 und ydotool ≥ 1.0 funktionieren: `Ctrl+Shift+V` als terminalkompatibler Wayland-Fallback, sonst `Ctrl+V`. |
+| `ydotool` | Simuliert automatisches Einfügen, wenn `ydotoold` läuft. Ubuntu 24.04s apt-Paket für ydotool 0.1.8 enthält nur den Client; ein zusätzlicher Daemon ist nötig. Blitztext nutzt mit 0.1.8 symbolische Tastenkombinationen und mit ydotool ≥ 1.0 rohe Keycodes. |
 | `ffmpeg` | Audio-Konvertierungen |
 | `python3-evdev` | Eingabegeräte-Zugriff für den systemweiten Hotkey-Daemon |
 | `socat` | Optionale Socket-Kommunikation |
@@ -380,7 +380,7 @@ Liefert `apt` nur ydotool 0.1.x (Ubuntu 24.04/22.04), ydotool ≥ 1.0 aus dem Qu
 ```bash
 sudo apt install cmake build-essential scdoc git
 git clone --depth 1 --branch v1.0.4 https://github.com/ReimuNotMoe/ydotool.git
-cd ydotool && cmake -B build -DCMAKE_BUILD_TYPE=Release && make -C build && sudo make -C build install
+(cd ydotool && cmake -B build -DCMAKE_BUILD_TYPE=Release && make -C build && sudo make -C build install)
 systemctl --user enable --now ydotool.service   # nutzt /usr/local/bin/ydotoold
 ```
 
@@ -455,7 +455,7 @@ Der Einstellungs-Dialog enthält Spracherkennung, Text & KI, Allgemein und Updat
   "workflows": {
     "text_improver_tone": "neutral",
     "writing_preset": "standard",
-    "emoji_density": "medium",
+    "emoji_density": "mittel",
     "dampf_system_prompt": ""
   }
 }

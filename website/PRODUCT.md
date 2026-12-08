@@ -31,9 +31,10 @@ den Rechner im Standardfall nicht.
 ## Belegbare Fakten
 
 - Lizenz: MIT, Open Source.
-- Version: 0.9.0 (Release v0.9.0).
+- Version: 0.9.1 (Release v0.9.1).
 - Repository: https://github.com/TimInTech/blitztext-linux
 - Transkription lokal mit openai-whisper oder faster-whisper (Standard).
+- Optionale Cloud-Transkription über OpenAI oder OpenRouter überträgt Audio an den Anbieter.
 - Optional KI-Workflows über OpenRouter oder OpenAI, nur mit eigenem API-Key.
 - Automatisches Einfügen setzt einen laufenden `ydotoold` voraus.
 - Installation über `git clone` und `bash scripts/install.sh`; Flatpak ist noch nicht

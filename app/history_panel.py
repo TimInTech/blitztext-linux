@@ -92,11 +92,21 @@ def save_merged_dictation(folder: str, combined: str) -> Optional[str]:
     try:
         os.makedirs(resolved, exist_ok=True)
         now = datetime.now()
-        filename = t("history.note.merged_filename_prefix") + now.strftime("%Y-%m-%d_%H-%M-%S") + ".md"
+        stem = t("history.note.merged_filename_prefix") + now.strftime("%Y-%m-%d_%H-%M-%S")
         heading = now.strftime("%Y-%m-%d %H:%M:%S")
-        path = os.path.join(resolved, filename)
         content = f"# {t('history.note.merged_heading').format(heading=heading)}\n\n{combined}\n"
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        # A second merge in the same second must never replace an earlier note.
+        for suffix in range(1000):
+            name = f"{stem}{'_' + str(suffix) if suffix else ''}.md"
+            path = os.path.join(resolved, name)
+            try:
+                fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                break
+            except FileExistsError:
+                continue
+        else:
+            logger.warning("Kein freier Dateiname fuer zusammengefuehrtes Diktat")
+            return None
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(content)
         return path
