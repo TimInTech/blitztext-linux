@@ -538,6 +538,16 @@ class TtsWindow(QDialog):
         self._model_edit.setAccessibleName(t("tts.a11y.model"))
         self._model_edit.editingFinished.connect(self._on_model_changed)
         self._model_label.setBuddy(self._model_edit)
+        # Rarely changed settings stay collapsed so the text keeps the space.
+        self._settings_toggle = QPushButton("", self)
+        self._settings_toggle.setObjectName("menuButton")
+        self._settings_toggle.setCheckable(True)
+        self._settings_toggle.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._settings_toggle.setAccessibleName(t("tts.settings.toggle"))
+        self._settings_toggle.setToolTip(t("tts.settings.toggle_tip"))
+        self._settings_toggle.toggled.connect(self._on_settings_toggled)
+        root.addWidget(self._settings_toggle, 0, Qt.AlignmentFlag.AlignLeft)
+        self._settings_frame.setVisible(False)
         root.addWidget(self._settings_frame)
 
         # Reading area: full width, current paragraph is highlighted.
@@ -547,6 +557,8 @@ class TtsWindow(QDialog):
         self._text_edit.setPlaceholderText(t("tts.text.placeholder"))
         self._text_edit.setAccessibleName(t("tts.a11y.text"))
         self._text_edit.textChanged.connect(self._on_text_changed)
+        self._text_edit.textChanged.connect(self._update_word_count)
+        self._text_edit.setMinimumHeight(140)
         root.addWidget(self._text_edit, 1)
 
         # Player.
@@ -646,7 +658,13 @@ class TtsWindow(QDialog):
         self._btn_retry.hide()
         status_row.addWidget(self._status_label, 1)
         status_row.addWidget(self._btn_retry)
+        self._word_count_label = QLabel("")
+        self._word_count_label.setObjectName("timeLabel")
+        self._word_count_label.setAccessibleName(t("tts.a11y.word_count"))
+        status_row.addWidget(self._word_count_label)
         root.addLayout(status_row)
+        self._update_word_count()
+        self._update_settings_summary()
         self._progress = QProgressBar()
         self._progress.setTextVisible(False)
         self._progress.setAccessibleName(t("tts.a11y.generation"))
@@ -862,6 +880,7 @@ class TtsWindow(QDialog):
             _save_config_safely(self._config)
 
     def _on_settings_changed(self) -> None:
+        self._update_settings_summary()
         self._refresh_availability()
         self._rebuild_plan()
 
@@ -904,6 +923,26 @@ class TtsWindow(QDialog):
         self._config.tts_speed = speed
         _save_config_safely(self._config)
         self._on_settings_changed()
+
+    # ------------------------------------------------------------ compact UI
+    def _update_word_count(self) -> None:
+        words = len(self._text_edit.toPlainText().split())
+        self._word_count_label.setText(t("tts.word_count").format(words=words))
+
+    def _update_settings_summary(self) -> None:
+        """One line with the active provider, voice and speed; click to edit."""
+        if not hasattr(self, "_settings_toggle"):
+            return
+        provider = self._provider_combo.currentText()
+        voice = self._voice_combo.currentText()
+        speed = self._speed_combo.currentText() if hasattr(self, "_speed_combo") else ""
+        summary = " · ".join(part for part in (provider, voice, speed) if part)
+        arrow = "▴" if self._settings_toggle.isChecked() else "▾"
+        self._settings_toggle.setText(f"{summary}  {arrow}")
+
+    def _on_settings_toggled(self, checked: bool) -> None:
+        self._settings_frame.setVisible(checked)
+        self._update_settings_summary()
 
     # ------------------------------------------------------------ planning
     def _on_text_changed(self) -> None:
