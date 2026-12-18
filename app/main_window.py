@@ -271,6 +271,7 @@ class MainWindow(QWidget):
     def __init__(self, controller, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self._controller = controller
+        self.setAcceptDrops(True)
         self._state = "IDLE"
         self._rec_start: Optional[float] = None
         self._last_ai_workflow = WorkflowType.TEXT_IMPROVER
@@ -832,6 +833,21 @@ class MainWindow(QWidget):
                 event.accept()
                 return
         super().mousePressEvent(event)
+
+    def dragEnterEvent(self, event) -> None:  # noqa: N802
+        if any(url.isLocalFile() for url in event.mimeData().urls()):
+            event.setDropAction(Qt.DropAction.CopyAction)
+            event.accept()
+
+    def dropEvent(self, event) -> None:  # noqa: N802
+        from app.import_dialog import ImportDialog
+
+        urls = event.mimeData().urls()
+        if any(url.isLocalFile() for url in urls):
+            event.setDropAction(Qt.DropAction.CopyAction)
+            event.accept()
+            self.hide_options_popup()
+            ImportDialog(urls, self._controller, self).show()
 
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
         self._options_popup.hide()
