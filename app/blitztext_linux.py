@@ -497,6 +497,7 @@ class SettingsDialog(QDialog):
         self.update_widget = UpdateWidget(self)
         self.tabs.addTab(self._scrollable(self.update_widget), t("updates.tab"))
 
+        theme.soft_shadow(self.tabs)
         layout.addWidget(self.tabs)
 
         def _target_widgets(item) -> list[QWidget]:
@@ -523,6 +524,9 @@ class SettingsDialog(QDialog):
         # Security notices and the direct prompt-editor link remain visible.
         for form in (form_whisper, form_llm, form_general):
             form.setVerticalSpacing(8)
+            form.setHorizontalSpacing(12)
+            form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
+            form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
             for row in range(form.rowCount()):
                 item = form.itemAt(row, QFormLayout.ItemRole.SpanningRole)
                 help_label = item.widget() if item is not None else None

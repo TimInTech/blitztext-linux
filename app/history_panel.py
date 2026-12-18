@@ -191,7 +191,7 @@ class HistoryEntryWidget(QFrame):
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(8, 6, 8, 6)
-        layout.setSpacing(3)
+        layout.setSpacing(4)
 
         top_row = QHBoxLayout()
         meta_text = t("history.entry.meta").format(timestamp=entry.timestamp, count=entry.word_count)
@@ -208,6 +208,7 @@ class HistoryEntryWidget(QFrame):
         self._btn_copy.setObjectName("iconButton")
         self._btn_copy.setIcon(theme.create_ui_icon("copy"))
         self._btn_copy.setToolTip(t("history.tooltip.copy"))
+        self._btn_copy.setAccessibleName(self._btn_copy.toolTip())
         self._btn_copy.setFixedSize(32, 30)
         self._btn_copy.clicked.connect(self._copy_to_clipboard)
         top_row.addWidget(self._btn_copy)
@@ -217,6 +218,7 @@ class HistoryEntryWidget(QFrame):
         btn_delete.setProperty("danger", True)
         btn_delete.setIcon(theme.create_ui_icon("delete", theme.STATE_ERROR))
         btn_delete.setToolTip(t("history.tooltip.delete"))
+        btn_delete.setAccessibleName(btn_delete.toolTip())
         btn_delete.setFixedSize(32, 30)
         btn_delete.clicked.connect(lambda: self.deleted.emit(self.entry))
         top_row.addWidget(btn_delete)
@@ -224,7 +226,9 @@ class HistoryEntryWidget(QFrame):
         layout.addLayout(top_row)
 
         preview_label = QLabel(entry.preview)
+        preview_label.setTextFormat(Qt.TextFormat.PlainText)
         preview_label.setWordWrap(True)
+        preview_label.setProperty("role", "group")
         layout.addWidget(preview_label)
         actions = QHBoxLayout()
         self.transcribe_button = QPushButton(t("history.transcribe"))
@@ -339,7 +343,7 @@ class HistoryPanel(QWidget):
         self._list_container = QWidget()
         self._list_layout = QVBoxLayout(self._list_container)
         self._list_layout.setContentsMargins(0, 0, 0, 0)
-        self._list_layout.setSpacing(2)
+        self._list_layout.setSpacing(4)
         self._list_layout.addStretch()
 
         self._scroll.setWidget(self._list_container)

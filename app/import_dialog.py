@@ -11,7 +11,7 @@ from PyQt6.QtWidgets import (
     QProgressBar, QPushButton, QVBoxLayout,
 )
 
-from app import audio_import
+from app import audio_import, theme
 from app.i18n import t
 from app.transcribe import transcribe
 
@@ -78,7 +78,11 @@ class ImportDialog(QDialog):
         self.controller = controller
         self.batch = None
         layout = QVBoxLayout(self)
-        layout.addWidget(QLabel(t("import.order")))
+        layout.setContentsMargins(16, 16, 16, 16)
+        layout.setSpacing(8)
+        title = QLabel(t("import.order"))
+        title.setProperty("role", "group")
+        layout.addWidget(title)
         self.files = QListWidget()
         self.files.setAccessibleName(t("import.order"))
         layout.addWidget(self.files, 1)
@@ -113,12 +117,19 @@ class ImportDialog(QDialog):
             button.setToolTip(QKeySequence(key).toString(QKeySequence.SequenceFormat.NativeText))
         self.progress = QProgressBar()
         self.progress.hide()
+        self.progress.setTextVisible(False)
+        self.progress.setAccessibleName(t("import.title"))
         layout.addWidget(self.progress)
+        result_title = QLabel(t("import.result_heading"))
+        result_title.setProperty("role", "group")
+        layout.addWidget(result_title)
         self.result = QPlainTextEdit()
         self.result.setReadOnly(True)
         self.result.setPlaceholderText(t("import.result"))
         self.result.setAccessibleName(t("import.result"))
         layout.addWidget(self.result, 1)
+        theme.soft_shadow(self.files)
+        theme.soft_shadow(self.result)
         actions = QHBoxLayout()
         layout.addLayout(actions)
         self.start = QPushButton(t("import.start"))

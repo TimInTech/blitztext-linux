@@ -498,6 +498,7 @@ class TtsWindow(QDialog):
 
         self._setup_ui()
         self._populate_voices()
+        self._update_settings_summary()
         self._refresh_availability()
         self._rebuild_plan()
 
@@ -514,6 +515,7 @@ class TtsWindow(QDialog):
         # Settings: provider, voice, model (cloud only).
         self._settings_frame = QFrame(self)
         self._settings_frame.setObjectName("sectionSurface")
+        theme.soft_shadow(self._settings_frame)
         self._settings_grid = QGridLayout(self._settings_frame)
         self._settings_grid.setContentsMargins(12, 10, 12, 10)
         self._settings_grid.setHorizontalSpacing(8)
@@ -564,6 +566,7 @@ class TtsWindow(QDialog):
         # Player.
         player = QFrame(self)
         player.setObjectName("sectionSurface")
+        theme.soft_shadow(player)
         player_layout = QVBoxLayout(player)
         player_layout.setContentsMargins(12, 10, 12, 10)
         player_layout.setSpacing(8)
@@ -664,7 +667,6 @@ class TtsWindow(QDialog):
         status_row.addWidget(self._word_count_label)
         root.addLayout(status_row)
         self._update_word_count()
-        self._update_settings_summary()
         self._progress = QProgressBar()
         self._progress.setTextVisible(False)
         self._progress.setAccessibleName(t("tts.a11y.generation"))
@@ -939,6 +941,7 @@ class TtsWindow(QDialog):
         summary = " · ".join(part for part in (provider, voice, speed) if part)
         arrow = "▴" if self._settings_toggle.isChecked() else "▾"
         self._settings_toggle.setText(f"{summary}  {arrow}")
+        self._settings_toggle.setAccessibleName(f"{t('tts.settings.toggle')} · {summary}")
 
     def _on_settings_toggled(self, checked: bool) -> None:
         self._settings_frame.setVisible(checked)

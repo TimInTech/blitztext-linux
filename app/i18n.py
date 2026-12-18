@@ -14,6 +14,7 @@ LANGUAGE_DISPLAY_NAMES: dict[str, str] = {
 
 TRANSLATIONS: dict[str, dict[str, str]] = {
     "de": {
+        "import.result_heading": "Gesamttext",
         "mainwindow.pick_model": "Modell wählen",
         "mainwindow.pick_both": "Anbieter & Modell",
         "mainwindow.tools_editor": "Editor",
@@ -341,6 +342,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "preset.custom.name": "Eigene Anweisung",
     },
     "en": {
+        "import.result_heading": "Combined text",
         "mainwindow.pick_model": "Choose model",
         "mainwindow.pick_both": "Provider & model",
         "mainwindow.tools_editor": "Editor",

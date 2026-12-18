@@ -11,7 +11,7 @@ from PyQt6.QtGui import (QBrush, QCloseEvent, QColor, QConicalGradient,
                          QMouseEvent, QPainter, QPainterPath, QPen,
                          QRadialGradient)
 from PyQt6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, QFrame,
-                             QGraphicsDropShadowEffect, QHBoxLayout, QLabel,
+                             QHBoxLayout, QLabel,
                              QLayout, QListView, QPushButton, QSizePolicy, QStyle, QStyleOptionButton,
                              QVBoxLayout, QWidget)
 
@@ -65,14 +65,6 @@ _MODEL_ORDER = ("tiny", "base", "small", "medium", "large-v3-turbo")
 _PANEL_MIN_WIDTH = 240
 _PANEL_PADDING = (10, 4, 10, 5)
 _TOOL_GAP = 3
-
-
-def _shadow(widget: QWidget, blur: float, y: float, alpha: int) -> None:
-    effect = QGraphicsDropShadowEffect(widget)
-    effect.setBlurRadius(blur)
-    effect.setOffset(0, y)
-    effect.setColor(QColor(5, 6, 8, alpha))
-    widget.setGraphicsEffect(effect)
 
 
 class RecordButton(QPushButton):
@@ -186,6 +178,10 @@ class RecordButton(QPushButton):
             painter.drawArc(QRectF(center.x() - ring_radius, center.y() - ring_radius,
                                    _RING_DIAMETER, _RING_DIAMETER), 0, 360 * 16)
         self._draw_mic(painter, center)
+        if self.hasFocus():
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.setPen(QPen(QColor(theme.BLITZ_300), 2))
+            painter.drawEllipse(circle.adjusted(-3, -3, 3, 3))
 
     def _draw_waves(self, painter: QPainter, center: QPointF) -> None:
         """Mirrored gold level bars rippling outward beside the microphone."""
@@ -325,7 +321,7 @@ class MainWindow(QWidget):
         root.setSizeConstraint(QLayout.SizeConstraint.SetFixedSize)
         self._main_panel = QFrame(self)
         self._main_panel.setObjectName("mainPanel")
-        _shadow(self._main_panel, 14, 4, 150)
+        theme.soft_shadow(self._main_panel, 14, 4, 150)
         panel = QVBoxLayout(self._main_panel)
         panel.setContentsMargins(*_PANEL_PADDING)
         panel.setSpacing(0)
@@ -474,7 +470,7 @@ class MainWindow(QWidget):
         self._btn_tts = self._toolbar_button(
             "speaker", t("mainwindow.tooltip.tts"), self._controller.show_tts_window, t("mainwindow.tools_tts")
         )
-        for button, stretch in ((self._btn_edit_text, 8), (self._btn_history, 11), (self._btn_tts, 11)):
+        for button, stretch in ((self._btn_edit_text, 8), (self._btn_history, 12), (self._btn_tts, 11)):
             tools.addWidget(button, stretch)
         panel.addLayout(tools)
         root.addWidget(self._main_panel)
@@ -518,7 +514,7 @@ class MainWindow(QWidget):
         outer.setContentsMargins(16, 16, 16, 20)
         self._popup_surface = QFrame(self._options_popup)
         self._popup_surface.setObjectName("popupSurface")
-        _shadow(self._popup_surface, 30, 8, 185)
+        theme.soft_shadow(self._popup_surface, 30, 8, 185)
         outer.addWidget(self._popup_surface)
         popup = QVBoxLayout(self._popup_surface)
         popup.setContentsMargins(12, 12, 12, 12)

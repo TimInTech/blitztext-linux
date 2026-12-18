@@ -35,12 +35,12 @@ APP_LINE_STRONG = "rgba(255, 255, 255, 0.14)"
 
 APP_TEXT = "#f2f1ed"
 APP_TEXT_DIM = "#bab8b1"
-APP_TEXT_FAINT = "#8e8d88"
+APP_TEXT_FAINT = "#adb0b3"
 
 STATE_IDLE = "#86c99a"
 STATE_RECORDING = BLITZ_400
 STATE_PROCESSING = BLITZ_300
-STATE_ERROR = "#e88787"
+STATE_ERROR = "#ff9b9b"
 STATE_WARNING = "#e7bd70"
 
 # Record button: round microphone plus room for the recording waves beside it.
@@ -60,10 +60,26 @@ _BRAND_CAPSULE_FALLBACK = (16.0, 6.0, 16.0, 26.0)
 _BRAND_BOLT_FALLBACK = "M26 11l-6 9h4l-2 7 6-9.5h-4z"
 
 
+CARD_FACE = f"""qlineargradient(x1:0, y1:0, x2:0.25, y2:1,
+    stop:0 {APP_SURFACE_RAISED}, stop:0.65 {APP_SURFACE}, stop:1 #212429)"""
+CARD_EDGE = "rgba(255, 255, 255, 0.18)"
+
+
+def soft_shadow(widget, blur=12, y=3, alpha=95):
+    from PyQt6.QtWidgets import QGraphicsDropShadowEffect
+
+    effect = QGraphicsDropShadowEffect(widget)
+    effect.setBlurRadius(blur)
+    effect.setOffset(0, y)
+    effect.setColor(QColor(5, 6, 8, alpha))
+    widget.setGraphicsEffect(effect)
+
+
 APP_QSS = f"""
 * {{
     color: {APP_TEXT};
     font-size: 12px;
+    placeholder-text-color: {APP_TEXT_FAINT};
     selection-background-color: {BLITZ_500};
     selection-color: #19150d;
 }}
@@ -75,6 +91,10 @@ QWidget, QDialog {{
 QLabel {{
     background: transparent;
 }}
+QDialog#appDialog, QWidget#appWindow {{
+    background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #22252a, stop:1 {APP_WINDOW});
+}}
+QLabel[role="group"] {{ font-size: 13px; font-weight: 600; }}
 QLabel[role="secondary"] {{ color: {APP_TEXT_DIM}; }}
 QLabel[role="muted"] {{ color: {APP_TEXT_FAINT}; }}
 QLabel[role="title"] {{ font-size: 16px; font-weight: 650; }}
@@ -82,14 +102,13 @@ QLabel[status="success"] {{ color: {STATE_IDLE}; }}
 QLabel[status="warning"] {{ color: {STATE_WARNING}; }}
 QLabel[status="error"] {{ color: {STATE_ERROR}; }}
 
-QFrame#dialogSurface, QFrame#sectionSurface {{
-    background: {APP_SURFACE};
+QFrame#dialogSurface, QFrame#sectionSurface, QFrame#historyEntry {{
+    background: {CARD_FACE};
     border: 1px solid {APP_LINE_SOFT};
+    border-top-color: {CARD_EDGE};
     border-radius: 14px;
 }}
 QFrame#historyEntry {{
-    background: {APP_SURFACE};
-    border: 1px solid {APP_LINE_SOFT};
     border-radius: 11px;
     margin: 2px;
 }}
@@ -141,8 +160,7 @@ QPushButton:checked {{
     border-color: rgba(214, 178, 96, 0.48);
     color: {BLITZ_300};
 }}
-QPushButton#iconButton, QPushButton#toolbarButton, QPushButton#goldAction,
-QPushButton#panelTrigger {{ padding: 0; min-height: 0; }}
+QPushButton#iconButton, QPushButton#toolbarButton {{ padding: 0; min-height: 0; }}
 QPushButton#recordButton {{
     background: transparent;
     border: none;
@@ -152,7 +170,7 @@ QPushButton#recordButton {{
     min-height: {RECORD_BUTTON_HEIGHT}px;
     max-height: {RECORD_BUTTON_HEIGHT}px;
 }}
-QPushButton#iconButton {{ border-radius: 8px; }}
+QPushButton#iconButton {{ border-radius: 8px; min-height: 26px; }}
 QPushButton[danger="true"] {{ color: {STATE_ERROR}; }}
 QPushButton[success="true"] {{ color: {STATE_IDLE}; }}
 
@@ -362,6 +380,13 @@ QProgressBar {{
     min-height: 4px;
     max-height: 4px;
 }}
+QPushButton:focus, QComboBox:focus, QLineEdit:focus, QTextEdit:focus, QPlainTextEdit:focus,
+QSpinBox:focus, QListWidget:focus, QCheckBox:focus, QSlider:focus, QTabBar:focus::tab:selected {{
+    border-color: {BLITZ_300};
+}}
+QPushButton#primaryAction:focus {{ border: 2px solid #fff3cf; background: #e6c878; }}
+QPushButton#primaryAction:hover:enabled {{ background: {BLITZ_300}; }}
+QPushButton#primaryAction:pressed:enabled {{ background: {BLITZ_500}; }}
 QProgressBar::chunk {{
     background: {BLITZ_500};
     border-radius: 2px;
@@ -376,12 +401,14 @@ QFrame#mainPanel {{
     background: qradialgradient(cx:0.32, cy:0.20, radius:1.05,
         stop:0 #30343a, stop:0.58 {APP_SURFACE}, stop:1 #1e2125);
     border: 1px solid {APP_LINE_SOFT};
+    border-top-color: {CARD_EDGE};
     border-radius: 18px;
 }}
 QFrame#dictationPopup {{ background: transparent; border: none; }}
 QFrame#popupSurface {{
-    background: {APP_SURFACE};
+    background: {CARD_FACE};
     border: 1px solid {APP_LINE_STRONG};
+    border-top-color: {CARD_EDGE};
     border-radius: 14px;
 }}
 QLabel#panelTitle {{ color: {APP_TEXT_DIM}; font-size: 12px; font-weight: 600; padding-left: 2px; }}
@@ -397,9 +424,8 @@ QPushButton#promptButton {{
 QPushButton#promptButton:hover {{ background: {APP_SURFACE_HOVER}; }}
 QComboBox#actionMenu {{ combobox-popup: 0; margin-top: 3px; }}
 QComboBox#actionMenu QListView::item {{ min-height: 24px; padding: 0 4px; }}
-QPushButton#modeLabel:hover, QPushButton#modeLabel:focus,
-QComboBox#actionMenu:hover, QComboBox#actionMenu:focus {{
-    border-color: {BLITZ_300}; color: {BLITZ_300};
+QPushButton#modeLabel:hover, QComboBox#actionMenu:hover {{
+    background: {APP_SURFACE_HOVER}; border-color: {APP_TEXT_DIM};
 }}
 QPushButton#segButton {{
     background: transparent; border: 1px solid {APP_LINE_SOFT}; color: {APP_TEXT_DIM};
@@ -449,6 +475,16 @@ QCheckBox#dictationToggle::indicator {{
 }}
 QCheckBox#dictationToggle::indicator:checked {{ background: {BLITZ_300}; }}
 QPushButton#discardButton {{ color: {STATE_ERROR}; }}
+QPushButton#toolbarButton:pressed, QPushButton#promptButton:pressed,
+QPushButton#modeLabel:pressed, QPushButton#windowControl:pressed {{ background: {APP_SURFACE_SUNK}; }}
+QPushButton#segButton:disabled, QComboBox#actionMenu:disabled, QPushButton#promptButton:disabled {{
+    color: {APP_TEXT_FAINT}; background: {APP_SURFACE_DISABLED}; border-color: {APP_LINE};
+}}
+QPushButton#segButton:checked:disabled {{ color: {BLITZ_300}; background: #433922; }}
+QPushButton#windowControl:focus, QPushButton#toolbarButton:focus, QPushButton#promptButton:focus,
+QPushButton#modeLabel:focus, QPushButton#segButton:focus, QComboBox#actionMenu:focus,
+QCheckBox#dictationToggle:focus {{ border-color: {BLITZ_300}; }}
+QPushButton#segButton:checked:focus {{ background: #433922; color: {BLITZ_300}; }}
 """
 
 
@@ -483,7 +519,9 @@ def create_ui_icon(name: str, color: str = APP_TEXT_DIM, size: int = 22) -> QIco
                Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
     painter.setPen(pen)
     painter.setBrush(Qt.BrushStyle.NoBrush)
-    center = size / 2
+    # All paths use the same 22-unit artboard, including small toolbar icons.
+    painter.scale(size / 22, size / 22)
+    center = 11
 
     if name == "edit":
         painter.drawLine(QPointF(5, 16.5), QPointF(15.8, 5.7))
@@ -505,7 +543,7 @@ def create_ui_icon(name: str, color: str = APP_TEXT_DIM, size: int = 22) -> QIco
         path.closeSubpath()
         painter.drawPath(path)
         painter.drawArc(QRectF(11, 7, 7, 8), -55 * 16, 110 * 16)
-        painter.drawArc(QRectF(10, 4.5, 11, 13), -52 * 16, 104 * 16)
+        painter.drawArc(QRectF(10, 4.5, 10.5, 13), -52 * 16, 104 * 16)
     elif name == "settings":
         painter.drawEllipse(QRectF(center - 2.4, center - 2.4, 4.8, 4.8))
         painter.drawEllipse(QRectF(center - 6, center - 6, 12, 12))
@@ -514,15 +552,10 @@ def create_ui_icon(name: str, color: str = APP_TEXT_DIM, size: int = 22) -> QIco
             start = QPointF(center + dx * .73, center + dy * .73)
             end = QPointF(center + dx, center + dy)
             painter.drawLine(start, end)
-    elif name == "more":
-        painter.setBrush(QColor(color))
-        painter.setPen(Qt.PenStyle.NoPen)
-        for x in (6, center, size - 6):
-            painter.drawEllipse(QPointF(x, center), 1.4, 1.4)
     elif name == "minimize":
-        painter.drawLine(QPointF(size * .28, center), QPointF(size * .72, center))
+        painter.drawLine(QPointF(22 * .28, center), QPointF(22 * .72, center))
     elif name == "close":
-        near, far = size * .3, size * .7
+        near, far = 22 * .3, 22 * .7
         painter.drawLine(QPointF(near, near), QPointF(far, far))
         painter.drawLine(QPointF(near, far), QPointF(far, near))
     elif name == "copy":
@@ -538,7 +571,7 @@ def create_ui_icon(name: str, color: str = APP_TEXT_DIM, size: int = 22) -> QIco
         painter.drawLine(QPointF(5, 11), QPointF(9, 15))
         painter.drawLine(QPointF(9, 15), QPointF(17, 7))
     elif name in {"previous", "next"}:
-        direction = -1 if name == "previous" else 1
+        direction = 1 if name == "previous" else -1
         painter.drawLine(
             QPointF(center + direction * 3, 6),
             QPointF(center - direction * 3, center),
