@@ -4,7 +4,7 @@ How the **Read aloud…** window works, where its audio is stored, and what to e
 
 ## Using the window
 
-- Paste or type text, choose provider (Piper locally, or OpenAI Cloud TTS), voice, and speed, then press **Read aloud**.
+- Paste or type text, then press **Read aloud**. Provider (Piper locally, or OpenAI Cloud TTS), voice, and model are behind the collapsed **Read-aloud settings** toggle; speed is chosen next to the player.
 - The player shows play/pause, ±10 s, a seekable progress bar, and highlights the paragraph being read.
 - Shortcuts: <kbd>Ctrl</kbd>+<kbd>Space</kbd> play/pause, <kbd>Alt</kbd>+<kbd>←</kbd>/<kbd>→</kbd> skip, <kbd>Ctrl</kbd>+<kbd>E</kbd> export.
 - **Export** saves WAV directly; MP3 and Ogg Opus need `ffmpeg` (otherwise those entries are disabled).
@@ -12,6 +12,8 @@ How the **Read aloud…** window works, where its audio is stored, and what to e
 - Jumping (seek bar, skip) only moves within audio that already exists. If the target paragraph is not generated yet, the player waits for it; seeking itself never starts a synthesis.
 
 ## Audio cache
+
+This cache holds generated speech only. It is separate from the dictation cache (see [dictation-cache.md](dictation-cache.md)).
 
 | Aspect | Behaviour |
 | :--- | :--- |
