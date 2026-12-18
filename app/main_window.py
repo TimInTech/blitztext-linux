@@ -75,6 +75,9 @@ class RecordButton(QPushButton):
         super().__init__(parent)
         self._mode = "IDLE"
         self._phase = 0.0
+        self.level_source = None
+        self._level = 0.0
+        self._trail = [0.0] * _WAVE_BARS
         self._lift = 0.0
         self._accent = 0.0
         self._motion_visible = True
@@ -139,14 +142,21 @@ class RecordButton(QPushButton):
         previous = self._mode
         self._mode = mode if mode in ("IDLE", "RECORDING", "PROCESSING") else "IDLE"
         if previous != self._mode:
-            self._phase = 0.0
+            self._phase = self._level = 0.0
+            self._trail = [0.0] * _WAVE_BARS
             self.accent = 1.0
             self._transition(self._status_animation, 0.0, 240 if mode == "RECORDING" else 150)
         self.sync_motion(self._motion_visible)
 
     def _tick(self) -> None:
-        # 0.03 per 40 ms: one calm cycle every ~1.3 s.
-        self._phase = (self._phase + 0.03) % 1.0
+        if self._mode == "RECORDING":
+            sample = self.level_source() if self.level_source else 0.0
+            target = sample if isinstance(sample, (float, int)) else 0.0
+            self._level += (target - self._level) * (0.62 if target > self._level else 0.20)
+            self._trail = [self._level, *self._trail[:-1]]
+            self._phase = (self._phase + 0.0125) % 1.0
+        else:
+            self._phase = (self._phase + 0.03) % 1.0
         self.update()
 
     def _center(self) -> QPointF:
@@ -209,6 +219,12 @@ class RecordButton(QPushButton):
         painter.setPen(QPen(QColor(255, 255, 255, 20), 1))
         painter.drawEllipse(circle.adjusted(3, 3, -3, -3))
 
+        if self._mode == "RECORDING":
+            breath = 0.5 + 0.5 * math.sin(self._phase * math.tau)
+            glow = min(1.0, self._level + 0.12 * breath + 0.3 * self.accent)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.setPen(QPen(QColor(246, 202, 105, round(75 + 180 * glow)), 1.4 + 2.4 * glow))
+            painter.drawEllipse(center, 45 + glow, 45 + glow)
         if self._mode == "PROCESSING":
             progress = QConicalGradient(center, -90 - self._phase * 360)
             progress.setColorAt(0, QColor("#ffe6a1"))
@@ -235,7 +251,8 @@ class RecordButton(QPushButton):
             offset = _WAVE_CLEARANCE + index * _WAVE_PITCH
             envelope = 1.0 - index / _WAVE_BARS
             swing = 0.5 + 0.5 * math.sin(self._phase * math.tau - index * 0.85)
-            height = 4 + (_WAVE_MAX_HEIGHT - 4) * envelope * (0.35 + 0.65 * swing)
+            rest = 5 + 5 * swing * envelope
+            height = rest + self._trail[index] * (_WAVE_MAX_HEIGHT - rest) * (0.45 + 0.55 * envelope)
             painter.setBrush(QColor(240, 199, 105, 235 - index * 18))
             for x in (center.x() - offset, center.x() + offset):
                 painter.drawRoundedRect(
@@ -399,6 +416,8 @@ class MainWindow(QWidget):
 
         self._btn_toggle = RecordButton(self._main_panel)
         self._btn_toggle.clicked.connect(self._on_toggle_clicked)
+        recorder = getattr(self._controller, "audio_recorder", None)
+        self._btn_toggle.level_source = getattr(recorder, "input_level", None)
         panel.addWidget(self._btn_toggle, 0, Qt.AlignmentFlag.AlignHCenter)
         status = QHBoxLayout()
         status.setSpacing(6)
