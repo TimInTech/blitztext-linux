@@ -116,7 +116,7 @@ def test_state_line_names_local_or_ai_and_opens_the_popup(qapp):
     window.set_llm_provider("openai")
     assert window._mode_label.text() == "Lokal · Whisper base"
     window._seg_ai.click()
-    assert window._mode_label.text() == "Mit KI · OpenAI · Verbessern"
+    assert window._mode_label.text() == "Cloud · OpenAI"
     assert "base" not in window._mode_label.text()
     window._mode_label.click()
     assert window._options_popup.isVisible()
@@ -134,7 +134,7 @@ def test_popup_shows_only_fields_that_apply(qapp):
     def shown():
         return {name for name, w in {
             "action": window._action_combo, "preset": window._preset_combo,
-            "provider": window._provider_combo, "model": window._model_combo,
+            "provider": window._providers.button(0), "model": window._model_combo,
             "prompt": window._btn_prompt,
         }.items() if w.isVisible()}
 
