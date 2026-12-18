@@ -488,9 +488,43 @@ QPushButton#segButton:checked:focus {{ background: #433922; color: {BLITZ_300}; 
 """
 
 
+def reduced_motion() -> bool:
+    from PyQt6.QtWidgets import QApplication, QStyle
+
+    app = QApplication.instance()
+    return bool(app.property("reduceMotion")) or not app.style().styleHint(
+        QStyle.StyleHint.SH_Widget_Animation_Duration
+    )
+
+
 def apply_theme(app) -> None:
     """Apply the shared dark-neumorphic theme to the QApplication."""
     app.setStyleSheet(APP_QSS)
+    if app.platformName() == "offscreen" or app.property("motionChecked"):
+        return
+    app.setProperty("motionChecked", True)
+    # Respect the desktop preference without blocking startup or polling.
+    import os
+    from PyQt6.QtCore import QProcess, QSettings
+
+    desktop = os.environ.get("XDG_CURRENT_DESKTOP", "").lower()
+    if "kde" in desktop:
+        config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+        settings = QSettings(str(config / "kdeglobals"), QSettings.Format.IniFormat)
+        app.setProperty("reduceMotion", settings.value("KDE/AnimationDurationFactor", 1.0, float) == 0)
+    elif "gnome" in desktop:
+        probe = QProcess(app)
+
+        def finish():
+            if bytes(probe.readAllStandardOutput()).strip() == b"false":
+                app.setProperty("reduceMotion", True)
+                for widget in app.topLevelWidgets():
+                    if widget.objectName() == "mainWidgetWindow":
+                        widget._sync_visibility()
+            probe.deleteLater()
+
+        probe.finished.connect(finish)
+        probe.start("gsettings", ["get", "org.gnome.desktop.interface", "enable-animations"])
 
 
 def repolish(widget) -> None:

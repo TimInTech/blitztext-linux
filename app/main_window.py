@@ -5,7 +5,8 @@ import math
 import time
 from typing import Optional
 
-from PyQt6.QtCore import QPoint, QPointF, QRectF, QSize, Qt, QTimer, pyqtSlot
+from PyQt6.QtCore import (QEasingCurve, QEvent, QPoint, QPointF, QPropertyAnimation,
+                          QRectF, QSize, Qt, QTimer, pyqtProperty, pyqtSlot)
 from PyQt6.QtGui import (QBrush, QCloseEvent, QColor, QConicalGradient,
                          QEnterEvent, QIcon, QKeySequence, QLinearGradient,
                          QMouseEvent, QPainter, QPainterPath, QPen,
@@ -74,8 +75,11 @@ class RecordButton(QPushButton):
         super().__init__(parent)
         self._mode = "IDLE"
         self._phase = 0.0
-        self._hovered = False
-        self._pressed = False
+        self._lift = 0.0
+        self._accent = 0.0
+        self._motion_visible = True
+        self._hover_animation = QPropertyAnimation(self, b"lift", self)
+        self._status_animation = QPropertyAnimation(self, b"accent", self)
         self.setObjectName("recordButton")
         self.setFixedSize(theme.RECORD_BUTTON_WIDTH, theme.RECORD_BUTTON_HEIGHT)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -88,15 +92,57 @@ class RecordButton(QPushButton):
     def mode(self) -> str:
         return self._mode
 
-    def set_mode(self, mode: str) -> None:
-        self._mode = mode if mode in ("IDLE", "RECORDING", "PROCESSING") else "IDLE"
-        if self._mode in ("RECORDING", "PROCESSING"):
+    @pyqtProperty(float)
+    def lift(self):
+        return self._lift
+
+    @lift.setter
+    def lift(self, value):
+        self._lift = value
+        self.update()
+
+    @pyqtProperty(float)
+    def accent(self):
+        return self._accent
+
+    @accent.setter
+    def accent(self, value):
+        self._accent = value
+        self.update()
+
+    def _transition(self, animation, value, duration):
+        animation.stop()
+        if not self._motion_visible or not self.isVisible() or theme.reduced_motion():
+            self.setProperty(bytes(animation.propertyName()).decode(), value)
+            return
+        animation.setStartValue(self.property(bytes(animation.propertyName()).decode()))
+        animation.setEndValue(value)
+        animation.setDuration(duration)
+        animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+        animation.start()
+
+    def sync_motion(self, visible):
+        self._motion_visible = visible
+        if not visible or theme.reduced_motion():
+            self._hover_animation.stop()
+            self._status_animation.stop()
+            self._lift = self._accent = 0.0
+            self._anim.stop()
+        elif self._mode != "IDLE" and self.isVisible():
             if not self._anim.isActive():
                 self._anim.start()
         else:
             self._anim.stop()
-            self._phase = 0.0
         self.update()
+
+    def set_mode(self, mode: str) -> None:
+        previous = self._mode
+        self._mode = mode if mode in ("IDLE", "RECORDING", "PROCESSING") else "IDLE"
+        if previous != self._mode:
+            self._phase = 0.0
+            self.accent = 1.0
+            self._transition(self._status_animation, 0.0, 240 if mode == "RECORDING" else 150)
+        self.sync_motion(self._motion_visible)
 
     def _tick(self) -> None:
         # 0.03 per 40 ms: one calm cycle every ~1.3 s.
@@ -112,26 +158,28 @@ class RecordButton(QPushButton):
         return math.hypot(pos.x() - center.x(), pos.y() - center.y()) <= _RING_DIAMETER / 2
 
     def enterEvent(self, event: QEnterEvent) -> None:  # noqa: N802
-        self._hovered = True
-        self.update()
+        self._transition(self._hover_animation, 1.0, 90)
         super().enterEvent(event)
 
     def leaveEvent(self, event) -> None:  # noqa: N802
-        self._hovered = False
-        self._pressed = False
-        self.update()
+        self._transition(self._hover_animation, 0.0, 90)
         super().leaveEvent(event)
 
     def mousePressEvent(self, event) -> None:  # noqa: N802
-        # Presses beside the microphone are ignored by Qt and move the window.
-        self._pressed = self.hitButton(event.position().toPoint())
-        self.update()
+        if self.hitButton(event.position().toPoint()):
+            self._hover_animation.stop()
+            self.lift = -1.0
         super().mousePressEvent(event)
 
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802
-        self._pressed = False
-        self.update()
+        self._transition(self._hover_animation, float(self.underMouse()), 110)
         super().mouseReleaseEvent(event)
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and not event.isAutoRepeat():
+            self.click()
+            return
+        super().keyPressEvent(event)
 
     def paintEvent(self, _event) -> None:  # noqa: N802
         painter = QPainter(self)
@@ -143,7 +191,7 @@ class RecordButton(QPushButton):
 
         radius = _FACE_DIAMETER / 2
         circle = QRectF(center.x() - radius, center.y() - radius, _FACE_DIAMETER, _FACE_DIAMETER)
-        shadow_offset = 2 if self._pressed else 5
+        shadow_offset = 5 + min(0, self.lift) * 3
         painter.setPen(QPen(QColor(4, 5, 6, 165), 5))
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.drawEllipse(circle.translated(2, shadow_offset))
@@ -153,13 +201,9 @@ class RecordButton(QPushButton):
         painter.setPen(QPen(QBrush(rim), 2))
         face = QRadialGradient(center.x() - 13 * _ART_SCALE, center.y() - 25 * _ART_SCALE,
                                83 * _ART_SCALE)
-        face_colors = (
-            ((0, "#474a4e"), (.52, "#303338"), (1, "#1a1c1f"))
-            if self._hovered
-            else ((0, "#3b3e43"), (.52, "#282b2f"), (1, "#17191b"))
-        )
-        for stop, color in face_colors:
-            face.setColorAt(stop, QColor(color))
+        light = round(14 * max(0, self.lift) + 10 * self.accent)
+        for stop, color in ((0, "#3b3e43"), (.52, "#282b2f"), (1, "#17191b")):
+            face.setColorAt(stop, QColor(color).lighter(100 + light))
         painter.setBrush(QBrush(face))
         painter.drawEllipse(circle)
         painter.setPen(QPen(QColor(255, 255, 255, 20), 1))
@@ -306,6 +350,8 @@ class MainWindow(QWidget):
         self._timer.setInterval(1000)
         self._timer.timeout.connect(self._update_timer_label)
         self._setup_ui()
+        self._inactive = False
+        self._exposed = True
         self.update_state("IDLE", None, None)
         self._refresh_mode_summary()
 
@@ -812,8 +858,7 @@ class MainWindow(QWidget):
         if recording:
             if self._rec_start is None:
                 self._rec_start = time.monotonic()
-                self._update_timer_label()
-                self._timer.start()
+                self._sync_visibility()
         else:
             self._timer.stop()
             self._rec_start = None
@@ -854,6 +899,41 @@ class MainWindow(QWidget):
                 self._preset_combo.setCurrentIndex(index)
                 break
         self._preset_combo.blockSignals(False)
+
+    def showEvent(self, event):  # noqa: N802
+        super().showEvent(event)
+        handle = self.windowHandle()
+        if handle:
+            handle.installEventFilter(self)
+        self._sync_visibility()
+
+    def hideEvent(self, event):  # noqa: N802
+        self._btn_toggle.sync_motion(False)
+        self._timer.stop()
+        super().hideEvent(event)
+
+    def eventFilter(self, obj, event):  # noqa: N802
+        if event.type() == QEvent.Type.Expose:
+            self._exposed = obj.isExposed()
+            self._sync_visibility()
+        return super().eventFilter(obj, event)
+
+    def changeEvent(self, event):  # noqa: N802
+        super().changeEvent(event)
+        if hasattr(self, "_inactive") and event.type() == QEvent.Type.ActivationChange:
+            self._inactive = not self.isActiveWindow()
+            self._sync_visibility()
+
+    def _sync_visibility(self):
+        # Some compositors do not signal occlusion. Pause background decoration too.
+        visible = self.isVisible() and not self.isMinimized() and self._exposed and not self._inactive
+        self._btn_toggle.sync_motion(visible)
+        if visible and self._rec_start is not None:
+            self._update_timer_label()
+            if not self._timer.isActive():
+                self._timer.start()
+        else:
+            self._timer.stop()
 
     def _update_timer_label(self) -> None:
         if self._rec_start is not None:
