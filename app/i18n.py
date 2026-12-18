@@ -14,6 +14,11 @@ LANGUAGE_DISPLAY_NAMES: dict[str, str] = {
 
 TRANSLATIONS: dict[str, dict[str, str]] = {
     "de": {
+        "cli.file": "DATEI",
+        "cli.transcribe": "Audiodateien in der angegebenen Reihenfolge lokal transkribieren und den Gesamttext ausgeben.",
+        "cli.read": "Gesamttext zusätzlich im Vorlesefenster öffnen.",
+        "cli.error": "Transkription fehlgeschlagen: {file}",
+        "cli.limit": "Maximal {limit} Dateien pro Aufruf.",
         "updates.tab": "Updates",
         "updates.help": "Öffentliche Releases ohne GitHub-Konto laden. Die neue Version wird beim nächsten App-Start verwendet. Einstellungen und Modelle bleiben erhalten.",
         "updates.check": "Nach Updates suchen",
@@ -330,6 +335,11 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "preset.custom.name": "Eigene Anweisung",
     },
     "en": {
+        "cli.file": "FILE",
+        "cli.transcribe": "Transcribe audio files locally in argument order and print the combined text.",
+        "cli.read": "Also open the combined text in the read-aloud window.",
+        "cli.error": "Transcription failed: {file}",
+        "cli.limit": "At most {limit} files per invocation.",
         "updates.tab": "Updates",
         "updates.help": "Download public releases without a GitHub account. The new version is used the next time the app starts. Settings and models are preserved.",
         "updates.check": "Check for updates",
