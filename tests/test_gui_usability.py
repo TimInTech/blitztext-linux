@@ -46,7 +46,8 @@ def test_every_task_reached_its_goal(report):
 @gui_only
 def test_switching_provider_or_model_stays_cheap(report):
     by_id = {t["id"]: t for t in report["tasks"]}
-    assert by_id["A_provider"]["clicks"] <= 4
+    assert by_id["A_provider"]["clicks"] <= 3
+    assert by_id["A_action"]["clicks"] <= 2
     assert by_id["C_dictate"]["clicks"] <= 3
     assert by_id["D_model"]["clicks"] <= 3
     assert by_id["E_settings"]["clicks"] == 1
@@ -74,3 +75,89 @@ def test_discard_is_a_one_click_usability_task():
     tasks = {task[0]: task for task in _load().TASKS}
     assert 'F_discard' in tasks
     assert tasks['F_discard'][2] == 1
+
+
+@gui_only
+def test_ai_controls_and_keyboard():
+    from PyQt6.QtCore import Qt
+    from PyQt6.QtTest import QTest
+    from PyQt6.QtWidgets import QApplication
+    from app.main_window import MainWindow
+
+    app = QApplication.instance() or QApplication([])
+    window = MainWindow(_load()._Recorder())
+    window.show()
+    window._seg_ai.click()
+    app.processEvents()
+    assert window._action_combo.isVisible()
+    assert window._preset_combo.isVisible()
+    assert not window._options_popup.isVisible()
+    button = window._mode_label
+    assert "Cloud" in button.text() and not button.icon().isNull()
+    window._seg_ai.setFocus()
+    QTest.keyClick(window._seg_ai, Qt.Key.Key_Tab)
+    assert button.hasFocus()
+    QTest.keyClick(button, Qt.Key.Key_Return)
+    assert window._options_popup.isVisible()
+    assert window._providers.button(1).isVisible()
+    assert "Whisper" in window._caption_model.toolTip()
+    QTest.keyClick(window._options_popup, Qt.Key.Key_Escape)
+    assert not window._options_popup.isVisible()
+    switch = window._btn_dictation
+    label = switch.text()
+    QTest.keyClick(switch, Qt.Key.Key_Space)
+    assert switch.isChecked() and switch.text() == label
+    window.close()
+
+
+@gui_only
+def test_mode_button_contrast():
+    from PyQt6.QtGui import QColor
+    from app import theme
+
+    def linear(channel):
+        if channel <= 0.04045:
+            return channel / 12.92
+        return ((channel + 0.055) / 1.055) ** 2.4
+
+    def luminance(color):
+        r, g, b, _ = QColor(color).getRgbF()
+        return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+
+    for color in (theme.APP_TEXT, theme.BLITZ_300):
+        ratio = (luminance(color) + 0.05) / (luminance(theme.APP_SURFACE_HOVER) + 0.05)
+        assert ratio >= 5
+
+
+@gui_only
+def test_provider_and_action_by_mouse():
+    from PyQt6.QtCore import Qt
+    from PyQt6.QtTest import QTest
+    from PyQt6.QtWidgets import QApplication
+    from app.main_window import MainWindow
+    from app.workflows import WorkflowType
+
+    app = QApplication.instance() or QApplication([])
+    controller = _load()._Recorder()
+    window = MainWindow(controller)
+    window.show()
+    app.processEvents()
+    left = Qt.MouseButton.LeftButton
+    for target in (window._seg_ai, window._mode_label, window._providers.button(1)):
+        assert target.isVisible()
+        QTest.mouseClick(target, left)
+        app.processEvents()
+    assert ("main_window_provider_changed", "openrouter") in controller.calls
+    window.hide_options_popup()
+
+    combo = window._action_combo
+    QTest.mouseClick(combo, left)
+    app.processEvents()
+    view = combo.view()
+    assert view.isVisible()
+    index = combo.model().index(combo.findData(WorkflowType.EMOJI_TEXT), 0)
+    assert view.viewport().rect().contains(view.visualRect(index))
+    QTest.mouseMove(view.viewport(), view.visualRect(index).center())
+    QTest.mouseClick(view.viewport(), left, pos=view.visualRect(index).center())
+    assert window._selected_workflow() == WorkflowType.EMOJI_TEXT
+    window.close()

@@ -73,7 +73,7 @@ def test_main_widget_keeps_only_core_controls_permanently_visible(qapp):
     assert window._options_popup.isVisible() is False
     assert window._workflow_combo.isVisible() is False
     assert window._btn_discard.isVisible() is False
-    assert window._btn_dictation.isVisible() is False
+    assert window._btn_dictation.isVisible()
     assert not hasattr(window, "_presentation_header")
 
 
@@ -251,7 +251,7 @@ def test_dictation_popup_reflects_active_state(qapp):
     window.set_dictation_checked(True)
 
     assert window._btn_dictation.isChecked()
-    assert window._btn_dictation.text() == t("mainwindow.button.dictation_active")
+    assert window._btn_dictation.text() == t("mainwindow.button.dictation")
 
 
 @gui_only
@@ -748,7 +748,7 @@ def test_every_popup_combo_has_a_visible_caption_naming_its_job(qapp):
 
     captions = {w.text() for w in window._popup_surface.findChildren(QLabel)
                 if w.objectName() == "popupCaption" and w.isVisible()}
-    assert {"Aktion", "KI-Anbieter (Cloud)", "Whisper-Modell (lokal)"} <= captions
+    assert {"KI-Anbieter (Cloud)", "Spracherkennung (lokal)"} <= captions
     # Entries show only the value; the caption says what it is.
     assert window._provider_combo.currentText() == "OpenAI"
     assert window._model_combo.currentText() == "tiny"
@@ -771,7 +771,7 @@ def test_main_window_shows_the_active_mode_without_opening_the_popup(qapp):
 
     window.set_llm_provider("openrouter")
     window.update_state("IDLE", WorkflowType.TEXT_IMPROVER, None)
-    assert window._mode_label.text() == "Mit KI · OpenRouter · Verbessern"
+    assert window._mode_label.text() == "Cloud · OpenRouter"
 
     window.update_state("IDLE", WorkflowType.TRANSCRIPTION, None)
     window.set_model("tiny")
@@ -816,7 +816,11 @@ def test_wide_status_text_never_widens_the_window(qapp):
     window = MainWindow(_Controller())
     window.show()
     qapp.processEvents()
+    local_width = window.width()
+    window._seg_ai.click()
+    qapp.processEvents()
     size = window.size()
+    assert size.width() == local_width
     font = window.font()
     font.setPointSize(font.pointSize() + 4)
     window.setFont(font)

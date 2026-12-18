@@ -385,11 +385,18 @@ QFrame#popupSurface {{
     border-radius: 14px;
 }}
 QLabel#panelTitle {{ color: {APP_TEXT_DIM}; font-size: 12px; font-weight: 600; padding-left: 2px; }}
-QPushButton#modeLabel {{
-    background: transparent; border: none; color: {APP_TEXT_DIM};
-    font-size: 11px; padding: 0; min-height: 22px; max-height: 22px;
+QPushButton#modeLabel, QComboBox#actionMenu {{
+    background: {APP_SURFACE_HOVER}; border: 1px solid #838991;
+    border-radius: 7px; color: {APP_TEXT}; font-size: 12px;
+    padding: 0 6px; min-height: 22px; max-height: 22px;
 }}
-QPushButton#modeLabel:hover {{ color: {APP_TEXT}; }}
+QPushButton#modeLabel {{ min-height: 20px; max-height: 20px; }}
+QComboBox#actionMenu {{ combobox-popup: 0; margin-top: 3px; }}
+QComboBox#actionMenu QListView::item {{ min-height: 24px; padding: 0 4px; }}
+QPushButton#modeLabel:hover, QPushButton#modeLabel:focus,
+QComboBox#actionMenu:hover, QComboBox#actionMenu:focus {{
+    border-color: {BLITZ_300}; color: {BLITZ_300};
+}}
 QPushButton#segButton {{
     background: transparent; border: 1px solid {APP_LINE_SOFT}; color: {APP_TEXT_DIM};
     font-weight: 600; padding: 0; min-height: 24px; max-height: 24px; min-width: 76px;
@@ -446,7 +453,16 @@ QPushButton#goldAction:hover {{
 }}
 QComboBox#popupCombo {{ min-height: 22px; }}
 QLabel#popupCaption {{ color: {APP_TEXT_DIM}; font-size: 11px; margin-top: 4px; }}
-QPushButton#dictationToggle {{ color: {BLITZ_300}; }}
+QCheckBox#dictationToggle {{
+    color: {APP_TEXT}; font-size: 12px; padding: 0; spacing: 7px;
+    border: 1px solid transparent; min-height: 22px;
+}}
+QCheckBox#dictationToggle:focus {{ border-color: {BLITZ_300}; }}
+QCheckBox#dictationToggle::indicator {{
+    width: 30px; height: 16px; border-radius: 9px;
+    border: 1px solid #838991; background: {APP_SURFACE_HOVER};
+}}
+QCheckBox#dictationToggle::indicator:checked {{ background: {BLITZ_300}; }}
 QPushButton#discardButton {{ color: {STATE_ERROR}; }}
 """
 

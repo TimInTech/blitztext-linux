@@ -18,8 +18,9 @@ MIN_TARGET = 22  # px, the smallest allowed clickable control (header buttons)
 
 # id, title, click budget
 TASKS = (
-    ("A_provider", "Switch the AI provider to OpenRouter", 4),
-    ("B_preset", "Pick the writing style 'Kürzen' for text improvement", 4),
+    ("A_provider", "Switch the AI provider to OpenRouter", 3),
+    ("A_action", "Change the active AI action to emojis", 2),
+    ("B_preset", "Pick the writing style 'Kürzen' for text improvement", 3),
     ("C_dictate", "Dictate with text improvement (start and stop)", 3),
     ("D_model", "Switch the Whisper model to 'tiny'", 3),
     ("E_settings", "Open the settings dialog", 1),
@@ -71,12 +72,15 @@ def _controller_task(task_id, window, app, outdir, recorder):
 
     if task_id == "A_provider":
         s.click(window._seg_ai, "Mit KI")
-        s.click(window._mode_label, "Zustandszeile (Details)")
-        s.choose(window._provider_combo, "openrouter", "KI-Anbieter")
+        s.click(window._mode_label, "Modell und Anbieter")
+        s.click(window._providers.button(1), "OpenRouter")
         goal = ("provider", "openrouter") in recorder.calls
+    elif task_id == "A_action":
+        window._seg_ai.click()  # Start in AI mode.
+        s.choose(window._action_combo, WorkflowType.EMOJI_TEXT, "Aktion")
+        goal = window._selected_workflow() == WorkflowType.EMOJI_TEXT
     elif task_id == "B_preset":
         s.click(window._seg_ai, "Mit KI")
-        s.click(window._mode_label, "Zustandszeile (Details)")
         s.choose(window._preset_combo, "shorten", "Vorlage")
         goal = ("main_window_preset_changed", "shorten") in recorder.calls
         goal = goal or ("preset", "shorten") in recorder.calls
@@ -94,7 +98,7 @@ def _controller_task(task_id, window, app, outdir, recorder):
         goal = len(toggles) == 2 and toggles[0][1] == WorkflowType.TEXT_IMPROVER
     elif task_id == "D_model":
         window.set_model("base")
-        s.click(window._mode_label, "Zustandszeile (Details)")
+        s.click(window._mode_label, "Modell und Anbieter")
         s.choose(window._model_combo, "tiny", "Whisper-Modell")
         goal = ("model", "tiny") in recorder.calls
     elif task_id == "F_discard":
@@ -163,9 +167,11 @@ def run_checks(outdir: Path) -> dict:
     from PyQt6.QtWidgets import QApplication
 
     from app.main_window import MainWindow
+    from app import theme
 
     outdir.mkdir(parents=True, exist_ok=True)
     app = QApplication.instance() or QApplication([])
+    theme.apply_theme(app)
     tasks = []
     for task_id, title, budget in TASKS:
         recorder = _Recorder()
