@@ -538,6 +538,21 @@ class MainWindow(QWidget):
         for button, stretch in ((self._btn_edit_text, 8), (self._btn_history, 12), (self._btn_tts, 11)):
             tools.addWidget(button, stretch)
         panel.addLayout(tools)
+        self._hint = QFrame(self._main_panel)
+        self._hint.setObjectName("hintCard")
+        hint_layout = QVBoxLayout(self._hint)
+        hint_layout.setContentsMargins(10, 8, 10, 8)
+        hint_layout.setSpacing(6)
+        hint = QLabel(t("mainwindow.hint"))
+        hint.setWordWrap(True)
+        hint.setFixedWidth(_PANEL_MIN_WIDTH - sum(_PANEL_PADDING[::2]) - 24)
+        hint_layout.addWidget(hint)
+        self._understood = PanelButton(t("mainwindow.understood"))
+        self._understood.setObjectName("promptButton")
+        self._understood.clicked.connect(self._hint.hide)
+        hint_layout.addWidget(self._understood, 0, Qt.AlignmentFlag.AlignRight)
+        panel.addWidget(self._hint)
+        self._hint.hide()
         root.addWidget(self._main_panel)
         self._setup_options_popup()
         self._setup_result(discard_container)
@@ -548,6 +563,11 @@ class MainWindow(QWidget):
         for first, second in zip(order, order[1:]):
             self.setTabOrder(first, second)
         self._btn_toggle.setFocus()
+
+    def show_upgrade_hint(self, config):
+        if not config.ui_upgrade_hint_seen and self.isVisible() and self._state == "IDLE":
+            self._hint.show()
+            config.mark_ui_upgrade_hint_seen()
 
     def _setup_result(self, discard_container):
         self._result_entry = None
@@ -960,6 +980,8 @@ class MainWindow(QWidget):
     def update_state(self, state: str, workflow: Optional[WorkflowType], error: Optional[str]) -> None:
         self.dismiss_result()
         self._state = state
+        if state != "IDLE":
+            self._hint.hide()
         recording = state == "RECORDING"
         busy = state in ("TRANSCRIBING", "LLM_REWRITING")
         self._btn_toggle.setText(t("mainwindow.stop" if recording else "mainwindow.start"))
@@ -1046,6 +1068,7 @@ class MainWindow(QWidget):
 
     def hideEvent(self, event):  # noqa: N802
         self.dismiss_result()
+        self._hint.hide()
         self._btn_toggle.sync_motion(False)
         self._timer.stop()
         super().hideEvent(event)
@@ -1100,6 +1123,7 @@ class MainWindow(QWidget):
         if any(url.isLocalFile() for url in urls):
             event.setDropAction(Qt.DropAction.CopyAction)
             event.accept()
+            self._hint.hide()
             self.dismiss_result()
             self.hide_options_popup()
             ImportDialog(urls, self._controller, self).show()

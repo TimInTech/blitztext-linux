@@ -14,6 +14,8 @@ LANGUAGE_DISPLAY_NAMES: dict[str, str] = {
 
 TRANSLATIONS: dict[str, dict[str, str]] = {
     "de": {
+        "mainwindow.hint": "Unter „Lokal“ oder „Mit KI“ wählst du Modell und Anbieter. Ziehe Audiodateien zum Import direkt ins Fenster.",
+        "mainwindow.understood": "Verstanden",
         "button.dismiss": "Ausblenden",
         "result.copied": "Kopiert",
         "result.editor": "Im Editor",
@@ -348,6 +350,8 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "preset.custom.name": "Eigene Anweisung",
     },
     "en": {
+        "mainwindow.hint": "Choose the model or provider below Local or With AI. Drop audio files on this window to import them.",
+        "mainwindow.understood": "Got it",
         "button.dismiss": "Dismiss",
         "result.copied": "Copied",
         "result.editor": "In editor",

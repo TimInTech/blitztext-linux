@@ -475,7 +475,7 @@ QCheckBox#dictationToggle::indicator {{
 }}
 QCheckBox#dictationToggle::indicator:checked {{ background: {BLITZ_300}; }}
 QPushButton#discardButton {{ color: {STATE_ERROR}; }}
-QFrame#resultCard {{
+QFrame#resultCard, QFrame#hintCard {{
     background: {CARD_FACE}; border: 1px solid #62563d; border-top-color: #b89a5c; border-radius: 12px;
 }}
 QFrame#resultCard QPushButton {{

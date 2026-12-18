@@ -2073,6 +2073,7 @@ def main() -> int:
 
     blitztext = BlitztextApp(app)
     blitztext.show_main_window()
+    blitztext._ensure_main_window().show_upgrade_hint(blitztext.config)
 
     exit_code = app.exec()
 

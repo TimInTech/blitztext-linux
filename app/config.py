@@ -47,6 +47,7 @@ DEFAULTS: dict[str, Any] = {
     "llm_model": "gpt-4o-mini",
     "dictation_cache_enabled": True,
     "pause_media": True,
+    "ui_upgrade_hint_seen": False,
     "autopaste": True,
     "paste_key_delay_ms": 80,
     "audio_device": "@DEFAULT_SOURCE@",
@@ -130,6 +131,7 @@ class BlitztextConfig:
         # True once tts_openai_api_key_env was stored in the file or set explicitly.
         self._tts_env_explicit = False
 
+        self._loaded_valid_config = False
         self._data = self._load()
         self._validate_and_sanitize()
 
@@ -157,6 +159,7 @@ class BlitztextConfig:
             sanitized = dict(data)
             sanitized.pop("openai_api_key", None)
             self._tts_env_explicit = "tts_openai_api_key_env" in data
+            self._loaded_valid_config = True
             return _deep_merge(DEFAULTS, sanitized)
         except (json.JSONDecodeError, UnicodeDecodeError):
             logger.warning("Config file is not valid JSON, using defaults", exc_info=True)
@@ -199,6 +202,22 @@ class BlitztextConfig:
             self._has_unsafe_llm_base_url = False
         except (OSError, TypeError, ValueError) as exc:
             raise ConfigError(f"Config konnte nicht gespeichert werden: {exc}") from exc
+
+    @property
+    def ui_upgrade_hint_seen(self) -> bool:
+        return self._data.get("ui_upgrade_hint_seen") is True
+
+    def mark_ui_upgrade_hint_seen(self) -> None:
+        """Avoid rewriting unreadable or migration-sensitive settings at startup."""
+        self._data["ui_upgrade_hint_seen"] = True
+        if self.has_legacy_openai_api_key or self.has_unsafe_llm_base_url:
+            return
+        if self.config_file.exists() and not self._loaded_valid_config:
+            return
+        try:
+            self.save()
+        except ConfigError:
+            logger.warning("Could not save the UI hint preference")
 
     def has_api_key(self) -> bool:
         return bool(self.resolve_openai_api_key())
