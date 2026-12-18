@@ -415,6 +415,10 @@ class HistoryPanel(QWidget):
             widget.reason.setText(reason)
             widget.reason.setVisible(bool(reason))
 
+    def can_rewrite(self, entry):
+        return any(widget.entry is entry and widget.rewrite_button.isEnabled()
+                   for widget in self._entry_widgets)
+
     def _rewrite(self, entry):
         if not self._controller or self._controller.rerun_busy():
             return
@@ -453,7 +457,7 @@ class HistoryPanel(QWidget):
         dialog.deleteLater()
 
     def add_entry(self, text: str, is_dictation: bool = False, source: Optional[str] = None,
-                  *, cache_key=None, raw_override=None, preserve=None) -> None:
+                  *, cache_key=None, raw_override=None, preserve=None) -> Optional[HistoryEntry]:
         if not text or not text.strip():
             return
         if source is None:
@@ -484,6 +488,7 @@ class HistoryPanel(QWidget):
         self._update_header()
         self._update_merge_button()
         self._empty_label.setVisible(not self._entries)
+        return entry
 
     def _on_entry_deleted(self, entry: HistoryEntry) -> None:
         try:

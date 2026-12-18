@@ -475,6 +475,15 @@ QCheckBox#dictationToggle::indicator {{
 }}
 QCheckBox#dictationToggle::indicator:checked {{ background: {BLITZ_300}; }}
 QPushButton#discardButton {{ color: {STATE_ERROR}; }}
+QFrame#resultCard {{
+    background: {CARD_FACE}; border: 1px solid #62563d; border-top-color: #b89a5c; border-radius: 12px;
+}}
+QFrame#resultCard QPushButton {{
+    padding: 0 7px; min-height: 24px; border-radius: 7px; font-size: 12px;
+}}
+QFrame#resultCard QPushButton#windowControl {{ padding: 0; min-height: 20px; }}
+QFrame#resultCard QPushButton#copyResult {{ color: {STATE_IDLE}; background: #20352c; }}
+QFrame#resultCard QPushButton:focus {{ border-color: {BLITZ_300}; }}
 QPushButton#toolbarButton:pressed, QPushButton#promptButton:pressed,
 QPushButton#modeLabel:pressed, QPushButton#windowControl:pressed {{ background: {APP_SURFACE_SUNK}; }}
 QPushButton#segButton:disabled, QComboBox#actionMenu:disabled, QPushButton#promptButton:disabled {{

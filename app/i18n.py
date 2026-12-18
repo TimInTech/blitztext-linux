@@ -14,6 +14,12 @@ LANGUAGE_DISPLAY_NAMES: dict[str, str] = {
 
 TRANSLATIONS: dict[str, dict[str, str]] = {
     "de": {
+        "button.dismiss": "Ausblenden",
+        "result.copied": "Kopiert",
+        "result.editor": "Im Editor",
+        "result.history": "Verlauf",
+        "result.copy_again": "Erneut kopieren. Nach automatischem Einfügen kann die vorherige Zwischenablage wiederhergestellt sein.",
+        "result.unavailable": "Für diesen Eintrag ist kein Rohtext im Cache verfügbar.",
         "import.result_heading": "Gesamttext",
         "mainwindow.pick_model": "Modell wählen",
         "mainwindow.pick_both": "Anbieter & Modell",
@@ -342,6 +348,12 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "preset.custom.name": "Eigene Anweisung",
     },
     "en": {
+        "button.dismiss": "Dismiss",
+        "result.copied": "Copied",
+        "result.editor": "In editor",
+        "result.history": "History",
+        "result.copy_again": "Copy again. Auto-paste may have restored your previous clipboard.",
+        "result.unavailable": "No cached source text for this entry.",
         "import.result_heading": "Combined text",
         "mainwindow.pick_model": "Choose model",
         "mainwindow.pick_both": "Provider & model",

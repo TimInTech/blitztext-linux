@@ -9,7 +9,7 @@ from PyQt6.QtCore import (QEasingCurve, QEvent, QPoint, QPointF, QPropertyAnimat
                           QRectF, QSize, Qt, QTimer, pyqtProperty, pyqtSlot)
 from PyQt6.QtGui import (QBrush, QCloseEvent, QColor, QConicalGradient,
                          QEnterEvent, QIcon, QKeySequence, QLinearGradient,
-                         QMouseEvent, QPainter, QPainterPath, QPen,
+                         QMouseEvent, QPainter, QPainterPath, QPen, QShortcut,
                          QRadialGradient)
 from PyQt6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, QFrame,
                              QHBoxLayout, QLabel,
@@ -540,6 +540,7 @@ class MainWindow(QWidget):
         panel.addLayout(tools)
         root.addWidget(self._main_panel)
         self._setup_options_popup()
+        self._setup_result(discard_container)
         order = (self._btn_toggle, self._seg_local, self._seg_ai, self._mode_label,
                  self._action_combo, self._preset_combo, self._btn_prompt, self._btn_dictation,
                  self._btn_discard, self._btn_edit_text, self._btn_history, self._btn_tts,
@@ -547,6 +548,122 @@ class MainWindow(QWidget):
         for first, second in zip(order, order[1:]):
             self.setTabOrder(first, second)
         self._btn_toggle.setFocus()
+
+    def _setup_result(self, discard_container):
+        self._result_entry = None
+        self._result_controls = (self._seg_local, self._seg_ai, self._mode_label, self._action_combo,
+                                 self._preset_combo, self._btn_prompt, discard_container,
+                                 self._btn_edit_text, self._btn_history, self._btn_tts)
+        self._result_card = QFrame(self._main_panel)
+        self._result_card.setObjectName("resultCard")
+        self._result_card.hide()
+        layout = QVBoxLayout(self._result_card)
+        layout.setContentsMargins(8, 6, 8, 6)
+        layout.setSpacing(4)
+        head = QHBoxLayout()
+        self._copy_result = PanelButton(t("result.copied"))
+        self._copy_result.setObjectName("copyResult")
+        self._copy_result.setIcon(theme.create_ui_icon("check", theme.STATE_IDLE, 14))
+        self._copy_result.setToolTip(t("result.copy_again"))
+        self._copy_result.clicked.connect(self._recopy_result)
+        head.addWidget(self._copy_result)
+        head.addStretch()
+        close = self._window_button("close", t("button.dismiss"), self.dismiss_result)
+        head.addWidget(close)
+        layout.addLayout(head)
+        self._preview = QLabel()
+        self._preview.setTextFormat(Qt.TextFormat.PlainText)
+        self._preview.setWordWrap(True)
+        self._preview.setAlignment(Qt.AlignmentFlag.AlignVCenter)
+        self._preview.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
+        layout.addWidget(self._preview, 1)
+        actions = QHBoxLayout()
+        actions.setSpacing(6)
+        self._result_history = PanelButton(t("result.history"))
+        self._result_history.clicked.connect(self._open_result_history)
+        self._result_rewrite = PanelButton(t("history.rewrite"))
+        self._result_rewrite.clicked.connect(self._rewrite_result)
+        actions.addWidget(self._result_history)
+        actions.addWidget(self._result_rewrite)
+        layout.addLayout(actions)
+        self._result_timer = QTimer(self)
+        self._result_timer.setSingleShot(True)
+        self._result_timer.timeout.connect(self.dismiss_result)
+        shortcut = QShortcut(QKeySequence("Ctrl+E"), self._result_card)
+        shortcut.activated.connect(self._controller.show_compose_window)
+
+    def show_result(self, entry, can_rewrite, in_editor=False):
+        if not self.isVisible() or self.isMinimized() or self._state != "IDLE":
+            return
+        self.dismiss_result()
+        self.hide_options_popup()
+        self._result_entry = entry
+        self._copy_result.setText(t("result.editor" if in_editor else "result.copied"))
+        self._result_rewrite.setEnabled(can_rewrite)
+        self._result_rewrite.setToolTip("" if can_rewrite else t("result.unavailable"))
+        # Keep the microphone and the window geometry stable. Hidden controls
+        # reserve their space but cannot receive keyboard or pointer input.
+        self.layout().activate()
+        self._main_panel.layout().activate()
+        rect = self._seg_local.geometry().united(self._btn_tts.geometry())
+        self._result_card.setGeometry(rect)
+        self._replaced = [w for w in self._result_controls if not w.isHidden()]
+        for widget in self._replaced:
+            policy = widget.sizePolicy()
+            policy.setRetainSizeWhenHidden(True)
+            widget.setSizePolicy(policy)
+            widget.hide()
+        self._result_card.show()
+        self._result_card.raise_()
+        self._result_card.layout().activate()
+        preview = " ".join(entry.text[:256].split())
+        if len(entry.text) > 256:
+            preview += "…"
+        self._preview.setText(self._preview.fontMetrics().elidedText(
+            preview, Qt.TextElideMode.ElideRight, self._preview.width() - 3))
+        self._result_timer.start(2700)
+
+    def refresh_result(self, can_rewrite):
+        if self._result_entry is not None:
+            enabled = can_rewrite(self._result_entry)
+            self._result_rewrite.setEnabled(enabled)
+            self._result_rewrite.setToolTip("" if enabled else t("result.unavailable"))
+
+    def dismiss_result(self):
+        if self._result_entry is None:
+            return
+        self._result_timer.stop()
+        self._result_entry = None
+        self._preview.clear()
+        if self.focusWidget() and self._result_card.isAncestorOf(self.focusWidget()):
+            self._btn_toggle.setFocus()
+        self._result_card.hide()
+        for widget in self._replaced:
+            policy = widget.sizePolicy()
+            policy.setRetainSizeWhenHidden(False)
+            widget.setSizePolicy(policy)
+            widget.show()
+
+    def _recopy_result(self):
+        if self._result_entry is not None:
+            QApplication.clipboard().setText(self._result_entry.text)
+            self._copy_result.setText(t("result.copied"))
+
+    def _open_result_history(self):
+        self.dismiss_result()
+        self._controller.show_history_panel()
+
+    def _rewrite_result(self):
+        entry = self._result_entry
+        self.dismiss_result()
+        if entry is not None:
+            self._controller.rewrite_result(entry)
+
+    def keyPressEvent(self, event):  # noqa: N802
+        if event.key() == Qt.Key.Key_Escape and self._result_entry is not None:
+            self.dismiss_result()
+            return
+        super().keyPressEvent(event)
 
     def _toolbar_button(self, icon_name, tooltip, callback, text) -> QPushButton:
         button = PanelButton(text, self._main_panel)
@@ -841,6 +958,7 @@ class MainWindow(QWidget):
         self._options_popup.hide()
 
     def update_state(self, state: str, workflow: Optional[WorkflowType], error: Optional[str]) -> None:
+        self.dismiss_result()
         self._state = state
         recording = state == "RECORDING"
         busy = state in ("TRANSCRIBING", "LLM_REWRITING")
@@ -927,6 +1045,7 @@ class MainWindow(QWidget):
         self._sync_visibility()
 
     def hideEvent(self, event):  # noqa: N802
+        self.dismiss_result()
         self._btn_toggle.sync_motion(False)
         self._timer.stop()
         super().hideEvent(event)
@@ -981,6 +1100,7 @@ class MainWindow(QWidget):
         if any(url.isLocalFile() for url in urls):
             event.setDropAction(Qt.DropAction.CopyAction)
             event.accept()
+            self.dismiss_result()
             self.hide_options_popup()
             ImportDialog(urls, self._controller, self).show()
 

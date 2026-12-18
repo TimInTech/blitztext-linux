@@ -1656,15 +1656,17 @@ class BlitztextApp(QObject):
 
     def _on_worker_result(self, result_text: str, route_to_compose: bool = False) -> None:
         logger.info("Transcription/Rewrite success. Result length: %d chars", len(result_text))
+        in_editor = False
         if route_to_compose:
             window = self._compose_window
             if window is not None and window.isVisible():
                 window.append_input_text(result_text)
+                in_editor = True
             elif self.config.autopaste:
                 self.paste_service.paste(result_text)
             else:
                 self.paste_service.clipboard_only(result_text)
-        self._add_to_history(result_text, is_dictation=self._dictation_mode)
+        entry = self._add_to_history(result_text, is_dictation=self._dictation_mode)
         if self._dictation_mode:
             notify_service.notify(
                 t("notify.dictation.title"),
@@ -1672,6 +1674,17 @@ class BlitztextApp(QObject):
             )
         self.current_workflow = None
         self._set_state("IDLE", "worker result")
+        if entry and self._main_window:
+            self._main_window.show_result(entry, self._history_panel.can_rewrite(entry), in_editor)
+
+    def rewrite_result(self, entry):
+        panel = self._history_panel
+        if panel:
+            panel.refresh_actions()
+            if panel.can_rewrite(entry):
+                panel._rewrite(entry)
+            else:
+                self.show_history_panel()
 
     @pyqtSlot()
     def _on_no_speech(self) -> None:
@@ -1704,6 +1717,8 @@ class BlitztextApp(QObject):
     def _refresh_history_actions(self, worker):
         if self._history_panel is not None:
             self._history_panel.refresh_actions()
+            if self._main_window:
+                self._main_window.refresh_result(self._history_panel.can_rewrite)
 
     @pyqtSlot(str, str)
     def _recording_cached(self, key, failed_raw):
@@ -1765,7 +1780,7 @@ class BlitztextApp(QObject):
     @pyqtSlot(object, str)
     def _rerun_result(self, worker, text):
         if self._history_panel is not None:
-            self._history_panel.add_entry(text, cache_key=worker.entry.cache_key,
+            worker.result_entry = self._history_panel.add_entry(text, cache_key=worker.entry.cache_key,
                                           raw_override=worker.raw, preserve=worker.entry)
             self._history_panel.show_status(t("history.status.copied"))
 
@@ -1775,6 +1790,9 @@ class BlitztextApp(QObject):
         self._set_state("IDLE", "history rerun finished")
         if self._history_panel is not None:
             self._history_panel.refresh_actions()
+            entry = getattr(worker, "result_entry", None)
+            if entry and self._main_window:
+                self._main_window.show_result(entry, self._history_panel.can_rewrite(entry))
 
     def _ensure_history_panel(self) -> HistoryPanel:
         if self._history_panel is None:
@@ -1794,11 +1812,11 @@ class BlitztextApp(QObject):
             self._history_panel.set_max_entries(self.config.history_size)
         return self._history_panel
 
-    def _add_to_history(self, text: str, is_dictation: bool) -> None:
+    def _add_to_history(self, text: str, is_dictation: bool):
         if not text or not text.strip():
             return
         panel = self._ensure_history_panel()
-        panel.add_entry(text, is_dictation=is_dictation)
+        return panel.add_entry(text, is_dictation=is_dictation)
 
     def show_history_panel(self) -> None:
         panel = self._ensure_history_panel()
