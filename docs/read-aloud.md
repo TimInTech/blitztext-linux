@@ -19,18 +19,22 @@ This cache holds generated speech only. It is separate from the dictation cache 
 | :--- | :--- |
 | Unit | One WAV file per paragraph (long paragraphs are split at sentence boundaries, at most 1200 characters per piece). |
 | Key | Normalized text plus provider, voice, speed, model, and engine version. Changing any of these produces new audio; whitespace-only edits keep the key. Editing one paragraph regenerates only that paragraph. A replaced Piper model file invalidates its audio. |
-| Location | `/run/user/<uid>/blitztext-linux/tts-cache/` (the per-user runtime tmpfs). If that directory is not private to you, a private folder `blitztext-linux-<uid>` in the system temp directory is used instead. |
+| Location | `/run/user/<uid>/blitztext-linux/tts-cache/` (the per-user runtime tmpfs). Fallback (only if that directory is missing or not private to you): `<system temp dir>/blitztext-linux-<uid>/blitztext-linux/tts-cache/`, usually `/tmp/...`. |
 | Permissions | Directory `0700`, files `0600`. |
-| Lifetime | Not persistent: the tmpfs is cleared at logout or reboot. Nothing is written to your home directory by the cache. |
+| Lifetime | In the normal case (`/run/user/<uid>`) the tmpfs is cleared at logout or reboot. The temp-directory fallback is **not guaranteed** to be cleared at logout (it may live on disk and survive until reboot or the system's temp cleanup), so clear it yourself if the text is sensitive. Nothing is written to your home directory by the cache. |
 | Size limit | **256 MiB**. When a new paragraph pushes the total over the limit, the least recently used files are deleted first (by modification time; playing or exporting a paragraph refreshes it). |
 
 ### Clearing the cache
 
-There is no button. Either log out or reboot, or delete the files while no Read aloud window is generating audio:
+There is no button. Delete the files while no Read aloud window is generating audio:
 
 ```bash
 rm -f "/run/user/$(id -u)/blitztext-linux/tts-cache/"*.wav
+# only if the temp-directory fallback is in use:
+rm -f "${TMPDIR:-/tmp}/blitztext-linux-$(id -u)/blitztext-linux/tts-cache/"*.wav
 ```
+
+Logging out or rebooting also clears the `/run/user` location.
 
 Open windows notice missing files and regenerate only those paragraphs the next time you play or export.
 
@@ -41,6 +45,6 @@ Audio belonging to the text currently open in a Read aloud window is **protected
 ## Known limits
 
 - Protected audio can temporarily push the cache above 256 MiB; very long texts in open windows are not evicted to make room.
-- Because the cache is cleared at logout and reboot, previously read texts are generated again in the next session. For Cloud TTS this means the text is sent to the provider again (see [privacy](privacy.md)).
+- Because the default cache is cleared at logout and reboot, previously read texts are generated again in the next session. For Cloud TTS this means the text is sent to the provider again (see [privacy](privacy.md)).
 - A synthesis that finishes after you pressed stop is still stored (the audio is valid and a cloud request was already made).
-- The cache is not shared between different users and not cleaned up by the app on exit; leftovers are removed by the tmpfs lifecycle or by the command above.
+- The cache is private to each user and not cleaned up by the app on exit; leftovers are removed by the tmpfs lifecycle (`/run/user` case) or by the commands above.
