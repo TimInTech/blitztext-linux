@@ -351,6 +351,8 @@ def test_export_first_then_read_aloud_plays_from_cache(env, qapp):
     target = env.tmp / "first.wav"
     export(window, target)
     assert wait_until(qapp, lambda: target.exists() and not window._synth_running())
+    # The thread reference is cleared by the queued finished signal, not by isRunning().
+    assert wait_until(qapp, lambda: window._synth_thread is None)
     assert len(env.piper.texts) == 3
 
     window._clear_status()

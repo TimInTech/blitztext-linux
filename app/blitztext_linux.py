@@ -49,6 +49,8 @@ from app.audio_recorder import AudioRecorder, AudioRecorderError
 from app.transcribe import transcribe
 from app.transcript_cleanup import clean_transcript
 from app.paste_service import PasteService
+from app import focus_service, media_control
+from app.dictation_cache import DictationCache
 from app.history_panel import HistoryPanel
 from app.compose_window import ComposeWindow
 from app.tts_window import TtsWindow
@@ -713,6 +715,14 @@ class SettingsDialog(QDialog):
             )
 
 
+def _resume_media(app) -> None:
+    """Resume exactly the players paused at recording start (works on partial test doubles)."""
+    players = getattr(app, "_paused_players", None) or []
+    app._paused_players = []
+    if players:
+        media_control.resume(players)
+
+
 class _WorkerSignals(QObject):
     """Signals for background transcription/rewrite tasks."""
     status_changed = pyqtSignal(str)  # "transcribing" | "rewriting"
@@ -741,9 +751,13 @@ class _TranscribeWorker(QRunnable):
         replacements: Optional[list[dict[str, str]]] = None,
         cleanup_wav: Callable[[], None] | None = None,
         transcription_api_key: str = "",
+        dictation_cache: Optional[DictationCache] = None,
+        focus_before: Optional[str] = None,
     ) -> None:
         super().__init__()
         self.signals = _WorkerSignals()
+        self.dictation_cache = dictation_cache
+        self.focus_before = focus_before
         self.wav_file = wav_file
         self._cleanup_wav = cleanup_wav
         self.model = model
@@ -765,8 +779,42 @@ class _TranscribeWorker(QRunnable):
         except RuntimeError as exc:
             logger.debug("Skipping worker signal %s after Qt object cleanup: %s", signal_name, exc)
 
-    def run(self) -> None:
+    def _cache_call(self, name: str, *args, **kwargs):
+        """Cache failures must never break dictation."""
+        if self.dictation_cache is None:
+            return None
         try:
+            return getattr(self.dictation_cache, name)(*args, **kwargs)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Dictation cache %s failed: %s", name, exc)
+            return None
+
+    def _deliver(self, text: str) -> None:
+        """Paste into the focused window, unless the focus is known to have changed."""
+        if self.autopaste:
+            now = focus_service.active_window_id()
+            if self.focus_before and now and not focus_service.same_target(self.focus_before, now):
+                logger.info("Focus changed since recording started; copying only")
+                self.paste_service.clipboard_only(text)
+                notify_service.notify(t("notify.focus_changed.title"), t("notify.focus_changed.message"))
+                return
+            self.paste_service.paste(text)
+        else:
+            self.paste_service.clipboard_only(text)
+
+    def run(self) -> None:
+        cache_key = None
+        try:
+            if self.dictation_cache is not None:
+                try:
+                    wav_bytes = self.wav_file.read_bytes()
+                except OSError:
+                    wav_bytes = b""
+                if wav_bytes:
+                    cache_key = self._cache_call(
+                        "put", wav_bytes, mode=self.workflow.value, language=self.language,
+                        backend=self.backend,
+                    )
             self._emit("status_changed", "transcribing")
             transcript = transcribe(
                 wav_file=self.wav_file,
@@ -779,8 +827,12 @@ class _TranscribeWorker(QRunnable):
             transcript = clean_transcript(transcript, self.custom_terms, self.replacements, self.language)
 
             if not transcript or not transcript.strip():
+                if cache_key:
+                    self._cache_call("delete", cache_key)
                 self._emit("no_speech")
                 return
+            if cache_key:
+                self._cache_call("update", cache_key, status="transcribed", raw_transcript=transcript)
 
             # Compose routing always receives the raw recognized text; the
             # compose window owns any later rewrite workflow selected there. A recording
@@ -789,20 +841,33 @@ class _TranscribeWorker(QRunnable):
             # rewrite() reports a missing API key as LLMServiceError itself.
             if self.workflow in LLM_WORKFLOWS and not self.skip_llm:
                 self._emit("status_changed", "rewriting")
-                result_text = self.llm_service.rewrite(self.workflow, transcript)
+                try:
+                    result_text = self.llm_service.rewrite(self.workflow, transcript)
+                except Exception as exc:
+                    # Never lose what was said: keep the raw text on the clipboard.
+                    if cache_key:
+                        self._cache_call("update", cache_key, status="rewrite_failed")
+                    try:
+                        self.paste_service.clipboard_only(transcript)
+                        hint = t("error.rewrite_failed.saved")
+                    except Exception:  # noqa: BLE001
+                        hint = t("error.rewrite_failed.not_saved")
+                    self._emit("error", f"{exc}\n{hint}")
+                    return
             else:
                 result_text = transcript
 
             # Compose routing is delivered by the GUI coordinator. Keeping it
             # out of PasteService preserves the focused application's contents.
             if not self.route_to_compose:
-                if self.autopaste:
-                    self.paste_service.paste(result_text)
-                else:
-                    self.paste_service.clipboard_only(result_text)
+                self._deliver(result_text)
 
+            if cache_key:
+                self._cache_call("update", cache_key, status="done", result=result_text)
             self._emit("result", result_text)
         except Exception as e:
+            if cache_key:
+                self._cache_call("update", cache_key, status="failed")
             self._emit("error", str(e))
         finally:
             # Clean up WAV file
@@ -840,6 +905,8 @@ class BlitztextApp(QObject):
         # Diktat-/Verlauf-/TTS-Zustand
         self._dictation_mode = False
         self._history_panel: Optional[HistoryPanel] = None
+        self._focus_before: Optional[str] = None
+        self._paused_players: list[str] = []
         self._compose_window: Optional[ComposeWindow] = None
         self._tts_window: Optional[TtsWindow] = None
         self._main_window: Optional[MainWindow] = None
@@ -1372,8 +1439,10 @@ class BlitztextApp(QObject):
             had_tray_error,
         )
         self._recording_routes_to_compose = False
+        self._focus_before = focus_service.active_window_id()
         try:
             self.audio_recorder.start(device=self.config.audio_device)
+            self._paused_players = media_control.pause_playing() if self.config.pause_media else []
             self._recording_routes_to_compose = self._compose_voice_routing_enabled()
             self.current_workflow = workflow
             self._set_state("RECORDING", f"workflow {workflow.value} started")
@@ -1410,6 +1479,7 @@ class BlitztextApp(QObject):
                 ))
                 return
             self._recording_routes_to_compose = False
+            _resume_media(self)
             self.current_workflow = None
             self._set_state("IDLE", "discarded via gui")
 
@@ -1430,6 +1500,7 @@ class BlitztextApp(QObject):
             skip_llm = self._recording_routes_to_compose
             route_to_compose = skip_llm and self._compose_voice_routing_enabled()
             wav_path = self.audio_recorder.stop()
+            _resume_media(self)
             # A previous stop attempt may have failed while leaving the owned recorder
             # alive for retry. Once stop() succeeds, that stale error no longer applies.
             self._tray_error_message = None
@@ -1474,6 +1545,8 @@ class BlitztextApp(QObject):
                 skip_llm=skip_llm,
                 cleanup_wav=lambda: AudioRecorder.cleanup_recording(wav_path),
                 transcription_api_key=transcription_api_key,
+                dictation_cache=DictationCache(self.config),
+                focus_before=getattr(self, "_focus_before", None),
             )
 
             worker.signals.status_changed.connect(self._on_worker_status_changed)

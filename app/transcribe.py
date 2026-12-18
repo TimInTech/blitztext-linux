@@ -435,6 +435,12 @@ def _transcribe_openai_cloud(
         kwargs["prompt"] = hint
 
     with open(wav_file, "rb") as audio_file:
+        # 16 kHz mono WAV is about 1.9 MB/min, so roughly 13 minutes fit the upload limit.
+        if os.fstat(audio_file.fileno()).st_size > 25 * 1024 * 1024:
+            raise TranscribeError(
+                "Die Aufnahme ist für die Cloud-Transkription zu lang (Limit 25 MB, ca. 13 Minuten). "
+                "Lokales Whisper hat dieses Limit nicht."
+            )
         response = client.audio.transcriptions.create(file=audio_file, **kwargs)
     text = getattr(response, "text", None)
     if isinstance(text, str):
