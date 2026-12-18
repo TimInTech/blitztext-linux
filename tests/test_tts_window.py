@@ -603,3 +603,69 @@ def test_word_count_follows_the_text(env, qapp):
     window = env.make()
     window.set_text("eins zwei drei")
     assert window._word_count_label.text() == t("tts.word_count").format(words=3)
+
+
+def _generate(window, qapp, target):
+    export(window, target)
+    assert wait_until(qapp, lambda: target.exists() and not window._synth_running())
+
+
+def test_two_windows_share_audio_and_protect_it_until_both_are_closed(env, qapp):
+    env.cache.max_bytes = 1
+    first = env.make()
+    first.set_text(TEXT)
+    _generate(first, qapp, env.tmp / "a.wav")
+    second = env.make()
+    second.set_text(TEXT)
+    assert second._cached_count() == 3
+    keys = list(first._keys)
+
+    first.close()
+    env.cache.prune()
+    assert all(env.cache.contains(key) for key in keys), "second window still shows this audio"
+    assert len(env.piper.texts) == 3
+
+    second.close()
+    env.cache.prune()
+    assert not any(env.cache.contains(key) for key in keys)
+
+
+def test_reject_releases_pinned_audio_like_close(env, qapp):
+    env.cache.max_bytes = 1
+    window = env.make()
+    window.set_text(TEXT)
+    _generate(window, qapp, env.tmp / "a.wav")
+    keys = list(window._keys)
+    window.reject()  # Esc / close button
+    env.cache.prune()
+    assert not any(env.cache.contains(key) for key in keys)
+
+
+def test_editing_the_text_releases_audio_of_the_old_plan(env, qapp):
+    env.cache.max_bytes = 1
+    window = env.make()
+    window.set_text("Alter Text.")
+    _generate(window, qapp, env.tmp / "a.wav")
+    old_keys = list(window._keys)
+    window.set_text("Neuer Text.")
+    env.cache.prune()
+    assert not any(env.cache.contains(key) for key in old_keys)
+
+
+def test_playback_after_eviction_synthesizes_only_the_missing_paragraph(env, qapp):
+    window = env.make()
+    window.set_text(TEXT)
+    _generate(window, qapp, env.tmp / "a.wav")
+    window.close()
+    env.cache.path_for(window._keys[1]).unlink()
+    calls = len(env.piper.texts)
+
+    reopened = env.make()
+    reopened.set_text(TEXT)
+    assert reopened._cached_count() == 2
+    reopened._on_speak_clicked()
+    assert wait_until(qapp, lambda: reopened._synth_running() or reopened._player.all_ready())
+    assert wait_until(qapp, lambda: not reopened._synth_running())
+    # Starting playback fills only the evicted paragraph, nothing else.
+    assert len(env.piper.texts) == calls + 1
+    assert env.piper.texts[-1] == "Zweiter Absatz mit mehr Text."

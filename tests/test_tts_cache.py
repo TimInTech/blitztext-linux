@@ -245,6 +245,60 @@ class TestCache:
         cache.prune()
         assert not cache.contains(keys[0])
 
+    def test_default_limit_is_256_mib_for_the_shared_cache(self, tmp_path, monkeypatch):
+        assert tts_cache.DEFAULT_MAX_BYTES == 256 * 1024 * 1024
+        assert TtsAudioCache(tmp_path / "cache").max_bytes == 256 * 1024 * 1024
+        monkeypatch.setattr(tts_cache, "_shared_cache", None)
+        monkeypatch.setattr(tts_cache, "default_cache_root", lambda: tmp_path / "shared")
+        shared = tts_cache.shared_cache()
+        assert shared.max_bytes == 256 * 1024 * 1024
+        assert tts_cache.shared_cache() is shared
+
+    def test_put_evicts_least_recently_used_without_explicit_prune(self, tmp_path):
+        probe = TtsAudioCache(tmp_path / "probe")
+        probe.put(segment_key("x", PARAMS), make_wav(tmp_path / "p.wav", 1000))
+        one = probe.size_bytes()
+        cache = TtsAudioCache(tmp_path / "cache", max_bytes=one * 2 + one // 2)
+        keys = [segment_key(f"Text {i}", PARAMS) for i in range(4)]
+        for offset, key in enumerate(keys):
+            cache.put(key, make_wav(tmp_path / f"s{offset}.wav", 1000))
+            os.utime(cache.path_for(key), ns=((offset + 1) * 10**9,) * 2)
+        assert cache.size_bytes() <= cache.max_bytes
+        assert cache.contains(keys[3])
+        assert not cache.contains(keys[0])
+
+    def test_entry_just_stored_survives_even_above_the_limit(self, tmp_path):
+        cache = TtsAudioCache(tmp_path / "cache", max_bytes=1)
+        key = segment_key("Gross", PARAMS)
+        cache.put(key, make_wav(tmp_path / "a.wav", 500))
+        assert cache.contains(key)
+        other = segment_key("Naechster", PARAMS)
+        cache.put(other, make_wav(tmp_path / "b.wav", 500))
+        assert cache.contains(other) and not cache.contains(key)
+
+    def test_unpin_never_goes_below_zero(self, tmp_path):
+        cache = TtsAudioCache(tmp_path / "cache", max_bytes=1)
+        key = segment_key("Absatz", PARAMS)
+        cache.unpin([key])  # closing a window that never pinned anything
+        cache.pin([key])
+        cache.unpin([key])
+        cache.unpin([key])
+        cache.pin([key])
+        cache.put(key, make_wav(tmp_path / "a.wav", 500))
+        cache.unpin([key])
+        cache.prune()
+        assert not cache.contains(key)
+
+    def test_clear_empties_the_cache_and_it_stays_usable(self, tmp_path):
+        cache = TtsAudioCache(tmp_path / "cache")
+        create, calls = writer_for()
+        key = segment_key("Absatz", PARAMS)
+        cache.get_or_create(key, create)
+        cache.clear()
+        assert cache.size_bytes() == 0 and not cache.contains(key)
+        _, from_cache = cache.get_or_create(key, create)
+        assert not from_cache and len(calls) == 2
+
     def test_rejects_keys_that_are_not_hashes(self, tmp_path):
         cache = TtsAudioCache(tmp_path / "cache")
         with pytest.raises(ValueError):
