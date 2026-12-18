@@ -245,7 +245,7 @@ In addition to the workflows, the tool offers three convenience functions:
 | :--- | :--- |
 | **Dictation mode** | Toggle. When active, all transcripts are collected as dictation entries and each saved as a Markdown file. The history then shows a **Merge** button that combines all entries and copies them to the clipboard. |
 | **History…** | Opens a window with the most recent transcripts. Per entry: copy to clipboard or delete. A **Close** button or <kbd>Esc</kbd> closes the window. |
-| **Read aloud…** | Reads any text aloud to you — locally via **Piper TTS** (default) or optionally via **OpenAI Cloud TTS** (including provider, voice, and model selection). The player offers play/pause, ±10 s, a seekable progress bar, speed, and highlights the paragraph being read. **Export** (MP3, Ogg Opus, WAV) reuses the audio that was already generated: each paragraph is synthesized only once per voice, speed, and model, also for replay. Shortcuts: <kbd>Ctrl</kbd>+<kbd>Space</kbd> play/pause, <kbd>Alt</kbd>+<kbd>←</kbd>/<kbd>→</kbd> skip, <kbd>Ctrl</kbd>+<kbd>E</kbd> export. |
+| **Read aloud…** | Reads any text aloud to you — locally via **Piper TTS** (default) or optionally via **OpenAI Cloud TTS** (including provider, voice, and model selection). The player offers play/pause, ±10 s, a seekable progress bar, speed, and highlights the paragraph being read. **Export** (MP3, Ogg Opus, WAV) reuses the audio that was already generated: each paragraph is synthesized only once per voice, speed, and model, also for replay; seeking only moves within generated audio. Audio is cached in the per-user runtime directory (limit 256 MiB, cleared at logout; details in [docs/read-aloud.md](docs/read-aloud.md)). Shortcuts: <kbd>Ctrl</kbd>+<kbd>Space</kbd> play/pause, <kbd>Alt</kbd>+<kbd>←</kbd>/<kbd>→</kbd> skip, <kbd>Ctrl</kbd>+<kbd>E</kbd> export. |
 
 > [!NOTE]
 > **Dictation notes** are written exclusively into a folder **inside the home directory** (protection against path traversal), with permissions `0o600`.
@@ -582,6 +582,7 @@ This project was designed with the support of artificial intelligence (AI-assist
 │   ├── tts_player.py       # Paragraph playback with seeking
 │   ├── workflows.py        # Workflow definitions
 │   └── writing_presets.py  # Text action definitions and legacy preset migration
+├── docs/                   # Setup, privacy, read-aloud and release documentation
 ├── packaging/flatpak/      # Experimental Flatpak MVP spike (see above)
 ├── tests/                  # Test suite
 └── README.md               # This document (German version: README.de.md)
