@@ -478,7 +478,7 @@ def _render_language_set(out_dir: Path, lang: str) -> None:
 
         # 5. TTS Window
         tts = TtsWindow(config)
-        tts.resize(520, 360)
+        tts.resize(720, 560)
         tts.set_text(copy["tts_text"])
         # The build host has no Piper voices installed; show a representative
         # entry instead of the empty-state label.

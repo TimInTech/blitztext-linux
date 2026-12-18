@@ -40,7 +40,7 @@ Blitztext Linux is a hotkey-driven voice assistant that turns speech into text a
 - **Multilingual interface (EN/DE):** Switch the app interface between German and English under **Settings → General → "Interface language"** (takes effect after restarting the app).
 - **Compose window:** Type, paste, or dictate any text, pick a text action, and let the AI rewrite it — no microphone needed. Includes tone selector, custom instruction with prompt inspection, variant navigation, and signature support.
 - **OpenRouter & custom LLM endpoints:** Use OpenRouter or any OpenAI-compatible API as an alternative to OpenAI for all AI workflows.
-- **Audio export:** Save read-aloud output as an audio file directly from the Read Aloud window.
+- **Audio export:** Save read-aloud output as MP3, Ogg Opus, or WAV directly from the player; already generated audio is reused instead of being synthesized again.
 - **Custom names / terms:** Extend the AI's vocabulary with your own terms, names, or technical words for perfect transcriptions.
 - **Local transcript cleanup:** Before pasting or rewriting, hesitation sounds („äh“) and stutters are removed, words that spell one of your terms with the same letters get your spelling („Blitz Text“ → „Blitztext“), and optional fixed rules from `workflows.replacements` in `config.json` (`{"spoken": "n acht n", "written": "n8n"}`) are applied. No AI involved, nothing else is changed.
 - **Global hotkeys:** Record from anywhere in the system at any time.
@@ -245,7 +245,7 @@ In addition to the workflows, the tool offers three convenience functions:
 | :--- | :--- |
 | **Dictation mode** | Toggle. When active, all transcripts are collected as dictation entries and each saved as a Markdown file. The history then shows a **Merge** button that combines all entries and copies them to the clipboard. |
 | **History…** | Opens a window with the most recent transcripts. Per entry: copy to clipboard or delete. A **Close** button or <kbd>Esc</kbd> closes the window. |
-| **Read aloud…** | Reads any text aloud to you — locally via **Piper TTS** (default) or optionally via **OpenAI Cloud TTS** (including provider, voice, and model selection). Use the **Export** button to save the audio as a file. |
+| **Read aloud…** | Reads any text aloud to you — locally via **Piper TTS** (default) or optionally via **OpenAI Cloud TTS** (including provider, voice, and model selection). The player offers play/pause, ±10 s, a seekable progress bar, speed, and highlights the paragraph being read. **Export** (MP3, Ogg Opus, WAV) reuses the audio that was already generated: each paragraph is synthesized only once per voice, speed, and model, also for replay. Shortcuts: <kbd>Ctrl</kbd>+<kbd>Space</kbd> play/pause, <kbd>Alt</kbd>+<kbd>←</kbd>/<kbd>→</kbd> skip, <kbd>Ctrl</kbd>+<kbd>E</kbd> export. |
 
 > [!NOTE]
 > **Dictation notes** are written exclusively into a folder **inside the home directory** (protection against path traversal), with permissions `0o600`.
@@ -577,7 +577,9 @@ This project was designed with the support of artificial intelligence (AI-assist
 │   ├── main_window.py      # Main application window
 │   ├── paste_service.py    # Wayland clipboard integration
 │   ├── transcribe.py       # Whisper transcription
-│   ├── tts_window.py       # Read Aloud window with audio export
+│   ├── tts_window.py       # Read Aloud window with player and audio export
+│   ├── tts_cache.py        # Audio cache shared by read aloud and export
+│   ├── tts_player.py       # Paragraph playback with seeking
 │   ├── workflows.py        # Workflow definitions
 │   └── writing_presets.py  # Text action definitions and legacy preset migration
 ├── packaging/flatpak/      # Experimental Flatpak MVP spike (see above)
