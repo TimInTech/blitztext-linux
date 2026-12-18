@@ -14,6 +14,7 @@ from typing import List, Optional
 
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal
 from PyQt6.QtWidgets import (
+    QComboBox, QDialog, QDialogButtonBox, QFormLayout,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -25,6 +26,9 @@ from PyQt6.QtWidgets import (
 
 from app.i18n import t
 from app import theme
+from app.dictation_cache import DictationCache
+from app.llm_service import LLM_WORKFLOWS, WorkflowType
+from app.writing_presets import WRITING_PRESET_KEYS
 
 logger = logging.getLogger("blitztext.history")
 
@@ -146,6 +150,8 @@ class HistoryEntry:
     text: str
     timestamp: str = field(default_factory=lambda: datetime.now().strftime("%H:%M:%S"))
     source: str = "clipboard"
+    cache_key: Optional[str] = None
+    raw_override: Optional[str] = field(default=None, repr=False)
 
     @property
     def is_dictation(self) -> bool:
@@ -191,7 +197,10 @@ class HistoryEntryWidget(QFrame):
         meta_text = t("history.entry.meta").format(timestamp=entry.timestamp, count=entry.word_count)
         if entry.is_dictation:
             meta_text = t("history.entry.dictation").format(meta=meta_text)
+        if entry.source == "rewrite_failed":
+            meta_text = t("history.failed_raw").format(meta=meta_text)
         meta_label = QLabel(meta_text)
+        meta_label.setWordWrap(True)
         meta_label.setProperty("role", "muted")
         top_row.addWidget(meta_label, 1)
 
@@ -217,6 +226,17 @@ class HistoryEntryWidget(QFrame):
         preview_label = QLabel(entry.preview)
         preview_label.setWordWrap(True)
         layout.addWidget(preview_label)
+        actions = QHBoxLayout()
+        self.transcribe_button = QPushButton(t("history.transcribe"))
+        self.rewrite_button = QPushButton(t("history.rewrite"))
+        for button in (self.transcribe_button, self.rewrite_button):
+            button.setEnabled(False)
+            actions.addWidget(button)
+        layout.addLayout(actions)
+        self.reason = QLabel(t("history.cache_missing"))
+        self.reason.setWordWrap(True)
+        self.reason.setProperty("role", "muted")
+        layout.addWidget(self.reason)
 
     def _copy_to_clipboard(self) -> None:
         _clipboard_write(self.entry.text)
@@ -259,6 +279,10 @@ class HistoryPanel(QWidget):
         self._entries: List[HistoryEntry] = []
         self._entry_widgets: List[HistoryEntryWidget] = []
         self._clear_armed = False
+        self._controller = None
+        self.next_recording_key = None
+        self._refresh_timer = QTimer(self)
+        self._refresh_timer.timeout.connect(self.refresh_actions)
         self._setup_ui()
         self._scroll_reset_timer = QTimer(self)
         self._scroll_reset_timer.setSingleShot(True)
@@ -297,6 +321,11 @@ class HistoryPanel(QWidget):
         header_row.addWidget(self._btn_close)
 
         layout.addLayout(header_row)
+        self._status = QLabel()
+        self._status.setTextFormat(Qt.TextFormat.PlainText)
+        self._status.setWordWrap(True)
+        self._status.hide()
+        layout.addWidget(self._status)
 
         self._scroll = QScrollArea()
         self._scroll.setWidgetResizable(True)
@@ -325,19 +354,110 @@ class HistoryPanel(QWidget):
             return
         super().keyPressEvent(event)
 
-    def add_entry(self, text: str, is_dictation: bool = False, source: Optional[str] = None) -> None:
+    def bind_reruns(self, controller):
+        self._controller = controller
+        try:
+            records = DictationCache(controller.config).list()
+        except OSError as exc:
+            self.show_status(str(exc))
+            return
+        for record in reversed(records):
+            if record["status"] == "rewrite_failed" and record.get("raw_transcript"):
+                self.recover_failed(record["id"], record["raw_transcript"])
+
+    def recover_failed(self, key, raw):
+        if not any(item.cache_key == key for item in self._entries):
+            self.add_entry(raw, cache_key=key, source="rewrite_failed")
+
+    def show_status(self, message):
+        self._status.setText(message)
+        self._status.setVisible(bool(message))
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.refresh_actions()
+        self._refresh_timer.start(2000)
+
+    def hideEvent(self, event):
+        self._refresh_timer.stop()
+        super().hideEvent(event)
+
+    def refresh_actions(self):
+        controller = self._controller
+        items = {}
+        busy = False
+        if controller:
+            busy = controller.rerun_busy()
+            try:
+                items = {m["id"]: m for m in DictationCache(controller.config).list()}
+            except OSError as exc:
+                self.show_status(str(exc))
+        for widget in self._entry_widgets:
+            entry = widget.entry
+            meta = items.get(entry.cache_key)
+            reason = t("history.cache_missing") if not meta else t("history.busy") if busy else ""
+            widget.transcribe_button.setEnabled(not reason)
+            widget.transcribe_button.setToolTip(reason)
+            if meta and not (entry.raw_override or meta.get("raw_transcript")):
+                reason = t("history.raw_missing")
+            widget.rewrite_button.setEnabled(not reason)
+            widget.rewrite_button.setToolTip(reason)
+            widget.reason.setText(reason)
+            widget.reason.setVisible(bool(reason))
+
+    def _rewrite(self, entry):
+        if not self._controller or self._controller.rerun_busy():
+            return
+        cfg = self._controller.config
+        dialog = QDialog(self)
+        dialog.setWindowTitle(t("history.rewrite"))
+        form = QFormLayout(dialog)
+        mode = QComboBox()
+        for workflow in WorkflowType:
+            if workflow in LLM_WORKFLOWS:
+                mode.addItem(t(f"workflow.{workflow.value}.name"), workflow.value)
+        form.addRow(t("compose.workflow.label"), mode)
+        preset = QComboBox()
+        for key in WRITING_PRESET_KEYS:
+            preset.addItem(t(f"preset.{key}.name"), key)
+        preset.setCurrentIndex(max(0, preset.findData(cfg.writing_preset)))
+        mode.currentIndexChanged.connect(
+            lambda: preset.setEnabled(mode.currentData() == WorkflowType.TEXT_IMPROVER.value)
+        )
+        form.addRow(t("compose.preset.label"), preset)
+        provider = QComboBox()
+        providers = ("custom",) if cfg.llm_provider == "custom" else ("openai", "openrouter")
+        for key in providers:
+            provider.addItem(t(f"mainwindow.provider.{key}"), key)
+        provider.setCurrentIndex(provider.findData(cfg.llm_provider))
+        form.addRow(t("settings.llm_provider.label"), provider)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
+        buttons.button(QDialogButtonBox.StandardButton.Cancel).setText(t("history.cancel"))
+        buttons.addButton(t("history.rewrite"), QDialogButtonBox.ButtonRole.AcceptRole)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        form.addRow(buttons)
+        if dialog.exec():
+            self._controller.start_rerun(entry, WorkflowType(mode.currentData()),
+                                         preset.currentData(), provider.currentData())
+        dialog.deleteLater()
+
+    def add_entry(self, text: str, is_dictation: bool = False, source: Optional[str] = None,
+                  *, cache_key=None, raw_override=None, preserve=None) -> None:
         if not text or not text.strip():
             return
         if source is None:
             source = "dictation" if is_dictation else "clipboard"
-        entry = HistoryEntry(text=text, source=source)
+        if cache_key is None:
+            cache_key, self.next_recording_key = self.next_recording_key, None
+        entry = HistoryEntry(text=text, source=source, cache_key=cache_key, raw_override=raw_override)
         if source == "dictation":
             save_dictation_note(self.notes_folder, entry.text)
         self._entries.insert(0, entry)
         self._empty_label.hide()
 
         while len(self._entries) > self._max_entries:
-            removed = self._entries.pop()
+            removed = self._entries.pop(-2 if self._entries[-1] is preserve else -1)
             self._remove_widget_for_entry(removed)
 
         widget = HistoryEntryWidget(entry)
@@ -345,6 +465,9 @@ class HistoryPanel(QWidget):
         self._entry_widgets.insert(0, widget)
         self._list_layout.insertWidget(0, widget)
 
+        widget.transcribe_button.clicked.connect(lambda: self._controller.start_rerun(entry))
+        widget.rewrite_button.clicked.connect(lambda: self._rewrite(entry))
+        self.refresh_actions()
         widget.highlight()
         self._scroll_reset_timer.start(50)
 
@@ -354,8 +477,9 @@ class HistoryPanel(QWidget):
 
     def _on_entry_deleted(self, entry: HistoryEntry) -> None:
         try:
-            self._entries.remove(entry)
-        except ValueError:
+            index = next(i for i, item in enumerate(self._entries) if item is entry)
+            self._entries.pop(index)
+        except StopIteration:
             pass
         self._remove_widget_for_entry(entry)
         self._update_header()
