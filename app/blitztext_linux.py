@@ -907,6 +907,7 @@ class _RerunWorker(QRunnable):
         self.preset = preset
         self.llm = llm
         self.raw = None
+        self.result_entry = None
 
     def _transcribe(self, meta, audio):
         from tempfile import NamedTemporaryFile
@@ -1717,8 +1718,8 @@ class BlitztextApp(QObject):
     def _refresh_history_actions(self, worker):
         if self._history_panel is not None:
             self._history_panel.refresh_actions()
-            if self._main_window:
-                self._main_window.refresh_result(self._history_panel.can_rewrite)
+            if self._main_window and self._main_window.result_entry:
+                self._main_window.refresh_result(self._history_panel.can_rewrite(self._main_window.result_entry))
 
     @pyqtSlot(str, str)
     def _recording_cached(self, key, failed_raw):
@@ -1780,8 +1781,9 @@ class BlitztextApp(QObject):
     @pyqtSlot(object, str)
     def _rerun_result(self, worker, text):
         if self._history_panel is not None:
-            worker.result_entry = self._history_panel.add_entry(text, cache_key=worker.entry.cache_key,
-                                          raw_override=worker.raw, preserve=worker.entry)
+            worker.result_entry = self._history_panel.add_entry(
+                text, cache_key=worker.entry.cache_key, raw_override=worker.raw, preserve=worker.entry
+            )
             self._history_panel.show_status(t("history.status.copied"))
 
     @pyqtSlot(object)
@@ -1790,7 +1792,7 @@ class BlitztextApp(QObject):
         self._set_state("IDLE", "history rerun finished")
         if self._history_panel is not None:
             self._history_panel.refresh_actions()
-            entry = getattr(worker, "result_entry", None)
+            entry = worker.result_entry
             if entry and self._main_window:
                 self._main_window.show_result(entry, self._history_panel.can_rewrite(entry))
 

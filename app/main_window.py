@@ -64,7 +64,7 @@ _MODEL_ORDER = ("tiny", "base", "small", "medium", "large-v3-turbo")
 # The status row ("Recording: 00:00") and the state line must never widen the window on
 # fonts that are wider than the development machine's; the tool row stays centred.
 _PANEL_MIN_WIDTH = 240
-_PANEL_PADDING = (10, 4, 10, 5)
+_PANEL_PADDING = (10, 4, 10, 4)
 _TOOL_GAP = 3
 
 
@@ -78,11 +78,17 @@ class RecordButton(QPushButton):
         self.level_source = None
         self._level = 0.0
         self._trail = [0.0] * _WAVE_BARS
+        self._pressed = False
         self._lift = 0.0
         self._accent = 0.0
         self._motion_visible = True
         self._hover_animation = QPropertyAnimation(self, b"lift", self)
         self._status_animation = QPropertyAnimation(self, b"accent", self)
+        # One slow breath on return to rest, no periodic work while idle.
+        self._breath = QPropertyAnimation(self, b"accent", self)
+        self._breath.setDuration(3000)
+        self._breath.setKeyValues([(0.0, 0.0), (0.5, 1.0), (1.0, 0.0)])
+        self._breath.setEasingCurve(QEasingCurve.Type.InOutSine)
         self.setObjectName("recordButton")
         self.setFixedSize(theme.RECORD_BUTTON_WIDTH, theme.RECORD_BUTTON_HEIGHT)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -129,6 +135,7 @@ class RecordButton(QPushButton):
         if not visible or theme.reduced_motion():
             self._hover_animation.stop()
             self._status_animation.stop()
+            self._breath.stop()
             self._lift = self._accent = 0.0
             self._anim.stop()
         elif self._mode != "IDLE" and self.isVisible():
@@ -144,9 +151,18 @@ class RecordButton(QPushButton):
         if previous != self._mode:
             self._phase = self._level = 0.0
             self._trail = [0.0] * _WAVE_BARS
-            self.accent = 1.0
-            self._transition(self._status_animation, 0.0, 240 if mode == "RECORDING" else 150)
+            self._breath.stop()
+            self._status_animation.stop()
+            if mode == "IDLE":
+                self.breathe()
+            else:
+                self.accent = 1.0
+                self._transition(self._status_animation, 0.0, 240 if mode == "RECORDING" else 150)
         self.sync_motion(self._motion_visible)
+
+    def breathe(self):
+        if self._mode == "IDLE" and self._motion_visible and self.isVisible() and not theme.reduced_motion():
+            self._breath.start()
 
     def _tick(self) -> None:
         if self._mode == "RECORDING":
@@ -172,16 +188,19 @@ class RecordButton(QPushButton):
         super().enterEvent(event)
 
     def leaveEvent(self, event) -> None:  # noqa: N802
+        self._pressed = False
         self._transition(self._hover_animation, 0.0, 90)
         super().leaveEvent(event)
 
     def mousePressEvent(self, event) -> None:  # noqa: N802
-        if self.hitButton(event.position().toPoint()):
+        self._pressed = event.button() == Qt.MouseButton.LeftButton and self.hitButton(event.position().toPoint())
+        if self._pressed:
             self._hover_animation.stop()
             self.lift = -1.0
         super().mousePressEvent(event)
 
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802
+        self._pressed = False
         self._transition(self._hover_animation, float(self.underMouse()), 110)
         super().mouseReleaseEvent(event)
 
@@ -208,7 +227,8 @@ class RecordButton(QPushButton):
         rim = QLinearGradient(circle.topLeft(), circle.bottomRight())
         for stop, color in ((0, "#fff0bd"), (.24, "#c8aa68"), (.62, "#625337"), (1, "#e0c17e")):
             rim.setColorAt(stop, QColor(color))
-        painter.setPen(QPen(QBrush(rim), 2))
+        rim_width = 2 + self.accent if self._mode == "IDLE" else 2
+        painter.setPen(QPen(QBrush(rim), rim_width))
         face = QRadialGradient(center.x() - 13 * _ART_SCALE, center.y() - 25 * _ART_SCALE,
                                83 * _ART_SCALE)
         light = round(14 * max(0, self.lift) + 10 * self.accent)
@@ -431,17 +451,15 @@ class MainWindow(QWidget):
         self._timer_label.setObjectName("timerLabel")
         status.addWidget(self._timer_label)
         panel.addLayout(status)
-        panel.addSpacing(3)
+        panel.addSpacing(2)
         switch = QHBoxLayout()
         switch.setSpacing(0)
         self._seg_local = self._segment_button(t("mainwindow.mode.switch.local"), "left")
         self._seg_ai = self._segment_button(t("mainwindow.mode.switch.ai"), "right")
         self._seg_local.setToolTip(t("mainwindow.mode.switch.local.tip"))
         self._seg_ai.setToolTip(t("mainwindow.mode.switch.ai.tip"))
-        self._modes = group = QButtonGroup(self)
-        group.setExclusive(True)
+        # Each segment is a tab stop. The workflow owns the checked states.
         for button in (self._seg_local, self._seg_ai):
-            group.addButton(button)
             switch.addWidget(button)
         self._seg_local.setChecked(True)
         self._seg_local.clicked.connect(lambda _c=False: self._set_ai_mode(False))
@@ -456,7 +474,6 @@ class MainWindow(QWidget):
         self._mode_label.setFixedHeight(theme.TOOL_BUTTON_SIZE)
         self._mode_label.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self._mode_label.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._mode_label.setToolTip(t("mainwindow.tooltip.mode_details"))
         self._mode_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self._mode_label.clicked.connect(self._show_options_popup)
         panel.addWidget(self._mode_label)
@@ -535,7 +552,8 @@ class MainWindow(QWidget):
         self._btn_tts = self._toolbar_button(
             "speaker", t("mainwindow.tooltip.tts"), self._controller.show_tts_window, t("mainwindow.tools_tts")
         )
-        for button, stretch in ((self._btn_edit_text, 8), (self._btn_history, 12), (self._btn_tts, 11)):
+        # Leave space for both "History 999" and "Read aloud" at the same time.
+        for button, stretch in ((self._btn_edit_text, 52), (self._btn_history, 81), (self._btn_tts, 79)):
             tools.addWidget(button, stretch)
         panel.addLayout(tools)
         self._hint = QFrame(self._main_panel)
@@ -593,7 +611,7 @@ class MainWindow(QWidget):
         layout.addLayout(head)
         self._preview = QLabel()
         self._preview.setTextFormat(Qt.TextFormat.PlainText)
-        self._preview.setWordWrap(True)
+        self._preview.setWordWrap(False)
         self._preview.setAlignment(Qt.AlignmentFlag.AlignVCenter)
         self._preview.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
         layout.addWidget(self._preview, 1)
@@ -619,8 +637,7 @@ class MainWindow(QWidget):
         self.hide_options_popup()
         self._result_entry = entry
         self._copy_result.setText(t("result.editor" if in_editor else "result.copied"))
-        self._result_rewrite.setEnabled(can_rewrite)
-        self._result_rewrite.setToolTip("" if can_rewrite else t("result.unavailable"))
+        self.refresh_result(can_rewrite)
         # Keep the microphone and the window geometry stable. Hidden controls
         # reserve their space but cannot receive keyboard or pointer input.
         self.layout().activate()
@@ -636,18 +653,36 @@ class MainWindow(QWidget):
         self._result_card.show()
         self._result_card.raise_()
         self._result_card.layout().activate()
-        preview = " ".join(entry.text[:256].split())
-        if len(entry.text) > 256:
-            preview += "…"
-        self._preview.setText(self._preview.fontMetrics().elidedText(
-            preview, Qt.TextElideMode.ElideRight, self._preview.width() - 3))
+        words = entry.text.strip()[:256].split() or [""]
+        metrics = self._preview.fontMetrics()
+        width = self._preview.width() - 3
+        lines = []
+        line = ""
+        for word in words:
+            candidate = f"{line} {word}".strip()
+            if metrics.horizontalAdvance(candidate) <= width:
+                line = candidate
+            elif not lines and line:
+                lines.append(line)
+                line = word
+            else:
+                break
+        else:
+            if len(entry.text) <= 256:
+                lines.append(line)
+                line = ""
+        if line or not lines:
+            lines.append(metrics.elidedText((line or words[0]) + "…", Qt.TextElideMode.ElideRight, width))
+        self._preview.setText("\n".join(lines))
         self._result_timer.start(2700)
 
-    def refresh_result(self, can_rewrite):
-        if self._result_entry is not None:
-            enabled = can_rewrite(self._result_entry)
-            self._result_rewrite.setEnabled(enabled)
-            self._result_rewrite.setToolTip("" if enabled else t("result.unavailable"))
+    def refresh_result(self, enabled):
+        self._result_rewrite.setEnabled(enabled)
+        self._result_rewrite.setToolTip("" if enabled else t("result.unavailable"))
+
+    @property
+    def result_entry(self):
+        return self._result_entry
 
     def dismiss_result(self):
         if self._result_entry is None:
@@ -842,10 +877,8 @@ class MainWindow(QWidget):
         improver = workflow == WorkflowType.TEXT_IMPROVER
         if ai:
             self._last_ai_workflow = workflow
-        self._modes.setExclusive(False)
         self._seg_ai.setChecked(ai)
         self._seg_local.setChecked(not ai and not self._cloud_audio())
-        self._modes.setExclusive(True)
         self._action_combo.blockSignals(True)
         index = self._action_combo.findData(workflow)
         if index >= 0:
@@ -897,10 +930,10 @@ class MainWindow(QWidget):
         self._caption_model.setText(t("mainwindow.local_model" if cloud else "mainwindow.caption.model"))
         self._popup_title.setText(audio if cloud else t("mainwindow.mode.switch.ai" if ai else "mainwindow.mode.switch.local"))
         self._mode_label.setText(" · ".join(p for p in parts if p))
-        self._mode_label.setToolTip(t("mainwindow.tooltip.more"))
+        self._mode_label.setToolTip(t("mainwindow.tooltip.more" if ai else "mainwindow.local_tip"))
         self._mode_label.update()
         self._mode_label.setAccessibleName(
-            f"{self._mode_label.caption} · {self._mode_label.text()} · {self._mode_label.toolTip()}"
+            f"{self._mode_label.caption} · {self._mode_label.text()} · {t('mainwindow.tooltip.more')}"
         )
 
     def _caption(self, key: str) -> QLabel:
@@ -985,7 +1018,6 @@ class MainWindow(QWidget):
         recording = state == "RECORDING"
         busy = state in ("TRANSCRIBING", "LLM_REWRITING")
         self._btn_toggle.setText(t("mainwindow.stop" if recording else "mainwindow.start"))
-
         self._btn_toggle.setEnabled(state in ("IDLE", "RECORDING"))
         self._btn_toggle.set_mode("RECORDING" if recording else "PROCESSING" if busy else "IDLE")
         self._btn_discard.setEnabled(recording)
@@ -1038,6 +1070,7 @@ class MainWindow(QWidget):
 
     def _set_status(self, text: str, color: str) -> None:
         self._status_label.setText(text)
+        self._rec_indicator.setText("!" if color == theme.STATE_ERROR else "●")
         self._rec_indicator.setStyleSheet(f"color: {color}; font-size: 11px;")
 
     def set_history_count(self, count: int) -> None:
@@ -1065,6 +1098,7 @@ class MainWindow(QWidget):
         if handle:
             handle.installEventFilter(self)
         self._sync_visibility()
+        self._btn_toggle.breathe()
 
     def hideEvent(self, event):  # noqa: N802
         self.dismiss_result()

@@ -448,6 +448,7 @@ QPushButton#windowControl {{
     border: 1px solid transparent;
     border-radius: 7px;
     padding: 0;
+    min-width: {WINDOW_BUTTON_SIZE - 2}px;
     min-height: {WINDOW_BUTTON_SIZE - 2}px;
     max-height: {WINDOW_BUTTON_SIZE - 2}px;
 }}
@@ -481,9 +482,15 @@ QFrame#resultCard, QFrame#hintCard {{
 QFrame#resultCard QPushButton {{
     padding: 0 7px; min-height: 24px; border-radius: 7px; font-size: 12px;
 }}
-QFrame#resultCard QPushButton#windowControl {{ padding: 0; min-height: 20px; }}
+QFrame#resultCard QPushButton#windowControl {{ padding: 0; min-width: 20px; min-height: 20px; }}
 QFrame#resultCard QPushButton#copyResult {{ color: {STATE_IDLE}; background: #20352c; }}
 QFrame#resultCard QPushButton:focus {{ border-color: {BLITZ_300}; }}
+QFrame#hintCard {{ margin-top: 6px; }}
+QFrame#hintCard QPushButton#promptButton {{
+    padding: 0 10px; min-height: 24px; background: #433922; border-color: #867149;
+}}
+QFrame#hintCard QPushButton#promptButton:hover {{ background: #524327; }}
+QFrame#hintCard QPushButton#promptButton:focus {{ border-color: {BLITZ_300}; }}
 QPushButton#toolbarButton:pressed, QPushButton#promptButton:pressed,
 QPushButton#modeLabel:pressed, QPushButton#windowControl:pressed {{ background: {APP_SURFACE_SUNK}; }}
 QPushButton#segButton:disabled, QComboBox#actionMenu:disabled, QPushButton#promptButton:disabled {{
@@ -501,9 +508,8 @@ def reduced_motion() -> bool:
     from PyQt6.QtWidgets import QApplication, QStyle
 
     app = QApplication.instance()
-    return bool(app.property("reduceMotion")) or not app.style().styleHint(
-        QStyle.StyleHint.SH_Widget_Animation_Duration
-    )
+    return (bool(app.property("reduceMotion"))
+            or not app.style().styleHint(QStyle.StyleHint.SH_Widget_Animation_Duration))
 
 
 def apply_theme(app) -> None:
@@ -520,7 +526,11 @@ def apply_theme(app) -> None:
     if "kde" in desktop:
         config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
         settings = QSettings(str(config / "kdeglobals"), QSettings.Format.IniFormat)
-        app.setProperty("reduceMotion", settings.value("KDE/AnimationDurationFactor", 1.0, float) == 0)
+        try:
+            factor = float(settings.value("KDE/AnimationDurationFactor", 1.0))
+        except (ValueError, TypeError):
+            return
+        app.setProperty("reduceMotion", factor == 0)
     elif "gnome" in desktop:
         probe = QProcess(app)
 

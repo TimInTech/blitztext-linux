@@ -747,6 +747,7 @@ class TtsWindow(QDialog):
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)
         self._apply_responsive_layout(event.size().width() < NARROW_BREAKPOINT)
+        self._update_settings_summary()
 
     def _apply_responsive_layout(self, narrow: bool) -> None:
         if narrow == self._narrow:
@@ -940,7 +941,11 @@ class TtsWindow(QDialog):
         speed = self._speed_combo.currentText() if hasattr(self, "_speed_combo") else ""
         summary = " · ".join(part for part in (provider, voice, speed) if part)
         arrow = "▴" if self._settings_toggle.isChecked() else "▾"
-        self._settings_toggle.setText(f"{summary}  {arrow}")
+        label = self._settings_toggle.fontMetrics().elidedText(
+            summary, Qt.TextElideMode.ElideMiddle, max(100, self.width() - 112)
+        )
+        self._settings_toggle.setText(f"{label}  {arrow}")
+        self._settings_toggle.setToolTip(f"{summary}\n{t('tts.settings.toggle_tip')}")
         self._settings_toggle.setAccessibleName(f"{t('tts.settings.toggle')} · {summary}")
 
     def _on_settings_toggled(self, checked: bool) -> None:
