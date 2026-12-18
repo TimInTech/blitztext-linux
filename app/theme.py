@@ -46,8 +46,8 @@ STATE_WARNING = "#e7bd70"
 # Record button: round microphone plus room for the recording waves beside it.
 RECORD_BUTTON_WIDTH = 160
 RECORD_BUTTON_HEIGHT = 98
-TOOL_BUTTON_SIZE = 32
-TOOL_ICON_SIZE = 18
+TOOL_BUTTON_SIZE = 30
+TOOL_ICON_SIZE = 14
 WINDOW_BUTTON_SIZE = 22
 
 ASSETS_DIR = Path(__file__).resolve().parent / "assets"
@@ -390,7 +390,11 @@ QPushButton#modeLabel, QComboBox#actionMenu {{
     border-radius: 7px; color: {APP_TEXT}; font-size: 12px;
     padding: 0 6px; min-height: 22px; max-height: 22px;
 }}
-QPushButton#modeLabel {{ min-height: 20px; max-height: 20px; }}
+QPushButton#modeLabel {{ min-height: 28px; max-height: 28px; background: {APP_SURFACE_SUNK}; }}
+QPushButton#promptButton {{
+    color: {BLITZ_300}; background: transparent; padding: 0; min-height: 21px;
+}}
+QPushButton#promptButton:hover {{ background: {APP_SURFACE_HOVER}; }}
 QComboBox#actionMenu {{ combobox-popup: 0; margin-top: 3px; }}
 QComboBox#actionMenu QListView::item {{ min-height: 24px; padding: 0 4px; }}
 QPushButton#modeLabel:hover, QPushButton#modeLabel:focus,
@@ -399,7 +403,7 @@ QComboBox#actionMenu:hover, QComboBox#actionMenu:focus {{
 }}
 QPushButton#segButton {{
     background: transparent; border: 1px solid {APP_LINE_SOFT}; color: {APP_TEXT_DIM};
-    font-weight: 600; padding: 0; min-height: 24px; max-height: 24px; min-width: 76px;
+    font-weight: 600; padding: 0; min-height: 22px; max-height: 22px; min-width: 76px;
 }}
 QPushButton#segButton[side="left"] {{ border-top-left-radius: 9px; border-bottom-left-radius: 9px; }}
 QPushButton#segButton[side="right"] {{ border-top-right-radius: 9px; border-bottom-right-radius: 9px; }}
@@ -426,31 +430,12 @@ QPushButton#windowControl[role="close"]:hover {{
     background: rgba(232, 135, 135, 0.22);
     border-color: rgba(232, 135, 135, 0.36);
 }}
-QPushButton#toolbarButton, QPushButton#panelTrigger, QPushButton#goldAction {{
-    /* QSS min-height would otherwise reset the fixed Python size to 0. */
-    min-height: {TOOL_BUTTON_SIZE - 2}px;
-    max-height: {TOOL_BUTTON_SIZE - 2}px;
+QPushButton#toolbarButton {{
+    background: {APP_SURFACE_RAISED}; color: {APP_TEXT}; font-size: 11px;
+    min-height: {TOOL_BUTTON_SIZE - 2}px; max-height: {TOOL_BUTTON_SIZE - 2}px;
+    border-radius: 7px; padding: 0;
 }}
-QPushButton#toolbarButton, QPushButton#panelTrigger {{
-    background: transparent;
-    border: 1px solid transparent;
-    border-radius: 9px;
-    color: {APP_TEXT_DIM};
-}}
-QPushButton#toolbarButton:hover, QPushButton#panelTrigger:hover {{
-    background: {APP_SURFACE_HOVER};
-    border-color: {APP_LINE_SOFT};
-}}
-QPushButton#goldAction {{
-    background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
-        stop:0 {BLITZ_300}, stop:0.50 {BLITZ_500}, stop:1 #a57c35);
-    border: 1px solid rgba(255, 236, 177, 0.62);
-    border-radius: 9px;
-}}
-QPushButton#goldAction:hover {{
-    background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
-        stop:0 #fff0bd, stop:0.50 {BLITZ_400}, stop:1 #bb9145);
-}}
+QPushButton#toolbarButton:hover {{ background: {APP_SURFACE_HOVER}; }}
 QComboBox#popupCombo {{ min-height: 22px; }}
 QLabel#popupCaption {{ color: {APP_TEXT_DIM}; font-size: 11px; margin-top: 4px; }}
 QCheckBox#dictationToggle {{

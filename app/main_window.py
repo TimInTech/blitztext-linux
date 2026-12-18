@@ -12,7 +12,8 @@ from PyQt6.QtGui import (QBrush, QCloseEvent, QColor, QConicalGradient,
                          QRadialGradient)
 from PyQt6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, QFrame,
                              QGraphicsDropShadowEffect, QHBoxLayout, QLabel,
-                             QLayout, QListView, QPushButton, QSizePolicy, QVBoxLayout, QWidget)
+                             QLayout, QListView, QPushButton, QSizePolicy, QStyle, QStyleOptionButton,
+                             QVBoxLayout, QWidget)
 
 from app import theme
 from app.i18n import t
@@ -61,11 +62,9 @@ _PROVIDER_ORDER = ("openai", "openrouter")  # "custom" is added while it is acti
 _MODEL_ORDER = ("tiny", "base", "small", "medium", "large-v3-turbo")
 # The status row ("Recording: 00:00") and the state line must never widen the window on
 # fonts that are wider than the development machine's; the tool row stays centred.
-_PANEL_MIN_WIDTH = 212
-_PANEL_PADDING = (10, 6, 10, 10)  # plus the 1 px QSS border
-_TOOL_GAP = 6
-_TOOLBAR_TOP_GAP = 0  # Keep the always-reserved discard row within the compact window height
-_HISTORY_BUTTON_WIDTH = 48
+_PANEL_MIN_WIDTH = 240
+_PANEL_PADDING = (10, 4, 10, 5)
+_TOOL_GAP = 3
 
 
 def _shadow(widget: QWidget, blur: float, y: float, alpha: int) -> None:
@@ -225,12 +224,37 @@ class RecordButton(QPushButton):
         painter.restore()
 
 
-class ModeButton(QPushButton):
+class PanelButton(QPushButton):
     def keyPressEvent(self, event) -> None:  # noqa: N802
         if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
             self.click()
             return
         super().keyPressEvent(event)
+
+
+class ModeButton(PanelButton):
+    """One native focus target with a persistent caption above its value."""
+
+    caption = ""
+
+    def paintEvent(self, event):  # noqa: N802
+        option = QStyleOptionButton()
+        self.initStyleOption(option)
+        option.text = ""
+        option.icon = QIcon()
+        painter = QPainter(self)
+        self.style().drawControl(QStyle.ControlElement.CE_PushButton, option, painter, self)
+        font = painter.font()
+        area = self.rect().adjusted(9, 0, -26, 0)
+        for row, text in enumerate((self.caption, self.text())):
+            font.setPixelSize(11 if not row else 12)
+            font.setBold(not row)
+            painter.setFont(font)
+            painter.setPen(QColor(theme.BLITZ_300 if not row else theme.APP_TEXT))
+            rect = area.adjusted(0, 0 if not row else 13, 0, -14 if not row else 0)
+            painter.drawText(rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, text)
+        self.icon().paint(painter, self.width() - 21, (self.height() - 14) // 2, 14, 14)
+        painter.end()
 
 
 class DictationSwitch(QCheckBox):
@@ -331,8 +355,6 @@ class MainWindow(QWidget):
         header.addWidget(self._btn_close)
         panel.addLayout(header)
 
-        capture_controls = QHBoxLayout()
-        capture_controls.setSpacing(8)
         self._btn_toggle = RecordButton(self._main_panel)
         self._btn_toggle.clicked.connect(self._on_toggle_clicked)
         panel.addWidget(self._btn_toggle, 0, Qt.AlignmentFlag.AlignHCenter)
@@ -348,13 +370,14 @@ class MainWindow(QWidget):
         self._timer_label.setObjectName("timerLabel")
         status.addWidget(self._timer_label)
         panel.addLayout(status)
+        panel.addSpacing(3)
         switch = QHBoxLayout()
         switch.setSpacing(0)
         self._seg_local = self._segment_button(t("mainwindow.mode.switch.local"), "left")
         self._seg_ai = self._segment_button(t("mainwindow.mode.switch.ai"), "right")
         self._seg_local.setToolTip(t("mainwindow.mode.switch.local.tip"))
         self._seg_ai.setToolTip(t("mainwindow.mode.switch.ai.tip"))
-        group = QButtonGroup(self)
+        self._modes = group = QButtonGroup(self)
         group.setExclusive(True)
         for button in (self._seg_local, self._seg_ai):
             group.addButton(button)
@@ -363,11 +386,13 @@ class MainWindow(QWidget):
         self._seg_local.clicked.connect(lambda _c=False: self._set_ai_mode(False))
         self._seg_ai.clicked.connect(lambda _c=False: self._set_ai_mode(True))
         panel.addLayout(switch)
+        panel.addSpacing(2)
         # The state line is a button: it opens the details for the chosen side.
         self._mode_label = ModeButton("", self._main_panel)
         self._mode_label.setObjectName("modeLabel")
         self._mode_label.setIcon(QIcon(str(theme.ASSETS_DIR / "chevron-down.svg")))
-        self._mode_label.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+        self._btn_options = self._mode_label
+        self._mode_label.setFixedHeight(theme.TOOL_BUTTON_SIZE)
         self._mode_label.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self._mode_label.setCursor(Qt.CursorShape.PointingHandCursor)
         self._mode_label.setToolTip(t("mainwindow.tooltip.mode_details"))
@@ -397,7 +422,11 @@ class MainWindow(QWidget):
             menu.view().setMinimumHeight(menu.count() * 24 + 10)
             menu.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
             panel.addWidget(menu)
-        self._btn_discard = QPushButton(t("mainwindow.button.discard"), self._main_panel)
+        self._btn_prompt = PanelButton(t("compose.custom.edit"), self._main_panel)
+        self._btn_prompt.setObjectName("promptButton")
+        self._btn_prompt.clicked.connect(self._edit_prompt)
+        panel.addWidget(self._btn_prompt)
+        self._btn_discard = PanelButton(t("mainwindow.button.discard"), self._main_panel)
         self._btn_discard.setObjectName("discardButton")
         # Fit the existing 22px summary row, keeping the recording controls stationary.
         self._btn_discard.setStyleSheet(
@@ -430,50 +459,41 @@ class MainWindow(QWidget):
         discard_row.addStretch(1)
         discard_row.addWidget(self._btn_discard)
         panel.addWidget(discard_container)
-        panel.addSpacing(_TOOLBAR_TOP_GAP)
-
-        # The tool row is part of the same surface; its width sets the panel width.
         tools = QHBoxLayout()
         tools.setSpacing(_TOOL_GAP)
-        tools.addStretch(1)
         self._btn_edit_text = self._toolbar_button(
-            "edit", t("mainwindow.tooltip.edit_text"),
-            self._controller.show_compose_window, accent=True,
+            "edit", t("mainwindow.tooltip.edit_text"), self._controller.show_compose_window,
+            t("mainwindow.tools_editor"),
         )
         self._btn_edit_text.setAccessibleName(t("mainwindow.button.edit_text"))
         self._btn_edit_text.setShortcut(QKeySequence("Ctrl+E"))
         self._btn_history = self._toolbar_button(
-            "history", t("mainwindow.button.history").format(count=0),
-            self._controller.show_history_panel, width=_HISTORY_BUTTON_WIDTH,
-            text="0",
+            "history", t("mainwindow.button.history").format(count=0), self._controller.show_history_panel,
+            t("mainwindow.tools_history").format(count=0),
         )
         self._btn_tts = self._toolbar_button(
-            "speaker", t("mainwindow.tooltip.tts"), self._controller.show_tts_window
+            "speaker", t("mainwindow.tooltip.tts"), self._controller.show_tts_window, t("mainwindow.tools_tts")
         )
-        self._btn_options = self._toolbar_button(
-            "more", t("mainwindow.tooltip.more"), self._show_options_popup
-        )
-        self._btn_options.setObjectName("panelTrigger")
-        for button in (
-            self._btn_edit_text, self._btn_history, self._btn_tts,
-            self._btn_options,
-        ):
-            tools.addWidget(button)
-        tools.addStretch(1)
+        for button, stretch in ((self._btn_edit_text, 8), (self._btn_history, 11), (self._btn_tts, 11)):
+            tools.addWidget(button, stretch)
         panel.addLayout(tools)
         root.addWidget(self._main_panel)
         self._setup_options_popup()
+        order = (self._btn_toggle, self._seg_local, self._seg_ai, self._mode_label,
+                 self._action_combo, self._preset_combo, self._btn_prompt, self._btn_dictation,
+                 self._btn_discard, self._btn_edit_text, self._btn_history, self._btn_tts,
+                 self._btn_settings, self._btn_minimize, self._btn_close)
+        for first, second in zip(order, order[1:]):
+            self.setTabOrder(first, second)
+        self._btn_toggle.setFocus()
 
-    def _toolbar_button(
-        self, icon_name: str, tooltip: str, callback, *, width: int = theme.TOOL_BUTTON_SIZE,
-        accent: bool = False, text: str = "",
-    ) -> QPushButton:
-        button = QPushButton(text, self._main_panel)
-        button.setObjectName("goldAction" if accent else "toolbarButton")
-        icon_color = "#2b210e" if accent else theme.APP_TEXT_DIM
-        button.setIcon(theme.create_ui_icon(icon_name, icon_color, theme.TOOL_ICON_SIZE))
+    def _toolbar_button(self, icon_name, tooltip, callback, text) -> QPushButton:
+        button = PanelButton(text, self._main_panel)
+        button.setObjectName("toolbarButton")
+        button.setIcon(theme.create_ui_icon(icon_name, theme.BLITZ_300, theme.TOOL_ICON_SIZE))
         button.setIconSize(QSize(theme.TOOL_ICON_SIZE, theme.TOOL_ICON_SIZE))
-        button.setFixedSize(width, theme.TOOL_BUTTON_SIZE)
+        button.setFixedHeight(theme.TOOL_BUTTON_SIZE)
+        button.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         button.setToolTip(tooltip)
         button.setAccessibleName(tooltip)
         button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -481,7 +501,7 @@ class MainWindow(QWidget):
         return button
 
     def _window_button(self, icon_name: str, tooltip: str, callback) -> QPushButton:
-        button = QPushButton(self._main_panel)
+        button = PanelButton(self._main_panel)
         button.setObjectName("windowControl")
         button.setIcon(theme.create_ui_icon(icon_name, theme.APP_TEXT_DIM, 14))
         button.setIconSize(QSize(14, 14))
@@ -547,12 +567,7 @@ class MainWindow(QWidget):
         self._caption_model.setToolTip(self._model_combo.toolTip())
         popup.addWidget(self._caption_model)
         popup.addWidget(self._model_combo)
-        self._btn_prompt = QPushButton(t("compose.custom.edit"), self._popup_surface)
-        self._btn_prompt.setObjectName("promptButton")
-        self._btn_prompt.clicked.connect(self._edit_prompt)
-        self._btn_prompt.hide()
-        popup.addWidget(self._btn_prompt)
-        self._btn_done = QPushButton(t("mainwindow.button.done"), self._popup_surface)
+        self._btn_done = PanelButton(t("mainwindow.button.done"), self._popup_surface)
         self._btn_done.setObjectName("doneButton")
         self._btn_done.clicked.connect(self._options_popup.hide)
         popup.addWidget(self._btn_done)
@@ -561,25 +576,29 @@ class MainWindow(QWidget):
         self._options_popup.hide()
 
     def _place_options_popup(self) -> None:
-        """Anchor the popup's bottom edge above the options button, inside the screen."""
-        # The main panel can grow when the action menus appear.
-        anchor = self._btn_options.mapToGlobal(QPoint(self._btn_options.width(), 0))
-        if not self._options_popup.isVisible():
-            self._popup_bottom = anchor.y() - 4
+        """Open adjacent to the selection, keeping the popup on its screen."""
+        button = self._mode_label
+        anchor = button.mapToGlobal(QPoint(button.width() // 2, button.height()))
         self._options_popup.adjustSize()
-        position = QPoint(anchor.x() - self._options_popup.width(),
-                          self._popup_bottom - self._options_popup.height())
+        width, height = self._options_popup.width(), self._options_popup.height()
+        position = QPoint(anchor.x() - width // 2, anchor.y() + 2)
         screen = QApplication.screenAt(anchor) or QApplication.primaryScreen()
         if screen:
-            area = screen.availableGeometry()
-            position.setX(max(area.left() + 6, min(position.x(), area.right() - self._options_popup.width() - 6)))
-            position.setY(max(area.top() + 6, min(position.y(), area.bottom() - self._options_popup.height() - 6)))
+            area = screen.availableGeometry().adjusted(4, 4, -4, -4)
+            if anchor.y() - button.height() - height - 2 >= area.top() or position.y() + height > area.bottom():
+                position.setY(anchor.y() - button.height() - height - 2)
+            position.setX(max(area.left(), min(position.x(), area.right() - width)))
+            position.setY(max(area.top(), min(position.y(), area.bottom() - height)))
         self._options_popup.move(position)
 
     def _show_options_popup(self) -> None:
         self._place_options_popup()
         self._options_popup.show()
         self._options_popup.raise_()
+        target = self._providers.checkedButton()
+        if not target or not target.isVisible():
+            target = self._model_combo
+        (target if target.isEnabled() else self._btn_done).setFocus(Qt.FocusReason.PopupFocusReason)
 
     def _selected_workflow(self) -> WorkflowType:
         workflow = self._workflow_combo.currentData()
@@ -591,7 +610,7 @@ class MainWindow(QWidget):
         self._sync_mode_widgets()
 
     def _segment_button(self, text: str, side: str) -> QPushButton:
-        button = QPushButton(text, self._main_panel)
+        button = PanelButton(text, self._main_panel)
         button.setObjectName("segButton")
         button.setProperty("side", side)
         button.setCheckable(True)
@@ -625,14 +644,15 @@ class MainWindow(QWidget):
         improver = workflow == WorkflowType.TEXT_IMPROVER
         if ai:
             self._last_ai_workflow = workflow
+        self._modes.setExclusive(False)
         self._seg_ai.setChecked(ai)
-        self._seg_local.setChecked(not ai)
+        self._seg_local.setChecked(not ai and not self._cloud_audio())
+        self._modes.setExclusive(True)
         self._action_combo.blockSignals(True)
         index = self._action_combo.findData(workflow)
         if index >= 0:
             self._action_combo.setCurrentIndex(index)
         self._action_combo.blockSignals(False)
-        self._popup_title.setText(t("mainwindow.mode.switch.ai" if ai else "mainwindow.mode.switch.local"))
         # Fields that do not apply disappear instead of being greyed out.
         for widget in (self._action_combo, self._caption_provider, *self._providers.buttons()):
             widget.setVisible(ai)
@@ -648,6 +668,13 @@ class MainWindow(QWidget):
         self._options_popup.hide()
         self._controller.show_custom_prompt()
 
+    def _cloud_audio(self) -> str:
+        workflow = self._selected_workflow()
+        if workflow == WorkflowType.LOCAL or (workflow == WorkflowType.TRANSCRIPTION and self._state == "IDLE"):
+            return ""
+        config = getattr(self._controller, "config", None)
+        return {"openrouter": "OpenRouter", "openai-cloud": "OpenAI"}.get(getattr(config, "backend", ""), "")
+
     def _refresh_mode_summary(self) -> None:
         """One line under the status: what the next recording will do."""
         if not hasattr(self, "_mode_label") or not hasattr(self, "_model_combo"):
@@ -662,9 +689,20 @@ class MainWindow(QWidget):
             self._providers.setExclusive(True)
         else:
             parts = [t("mainwindow.mode.switch.local"), f"Whisper {model}".strip()]
+        ai = workflow in LLM_WORKFLOWS
+        self._mode_label.caption = t("mainwindow.pick_both" if ai else "mainwindow.pick_model")
+        cloud = self._cloud_audio()
+        if cloud:
+            audio = t("mainwindow.cloud_audio").format(provider=cloud)
+            self._mode_label.caption = audio if ai else t("mainwindow.pick_model")
+            parts = [t("mainwindow.cloud_text").format(provider=self._provider_combo.currentText()) if ai else audio]
+        self._caption_model.setText(t("mainwindow.local_model" if cloud else "mainwindow.caption.model"))
+        self._popup_title.setText(audio if cloud else t("mainwindow.mode.switch.ai" if ai else "mainwindow.mode.switch.local"))
         self._mode_label.setText(" · ".join(p for p in parts if p))
+        self._mode_label.setToolTip(t("mainwindow.tooltip.more"))
+        self._mode_label.update()
         self._mode_label.setAccessibleName(
-            f"{self._mode_label.text()} · {t('mainwindow.tooltip.mode_details')}"
+            f"{self._mode_label.caption} · {self._mode_label.text()} · {self._mode_label.toolTip()}"
         )
 
     def _caption(self, key: str) -> QLabel:
@@ -745,7 +783,8 @@ class MainWindow(QWidget):
         self._state = state
         recording = state == "RECORDING"
         busy = state in ("TRANSCRIBING", "LLM_REWRITING")
-        self._btn_toggle.setText("Stopp" if recording else "Start")
+        self._btn_toggle.setText(t("mainwindow.stop" if recording else "mainwindow.start"))
+
         self._btn_toggle.setEnabled(state in ("IDLE", "RECORDING"))
         self._btn_toggle.set_mode("RECORDING" if recording else "PROCESSING" if busy else "IDLE")
         self._btn_discard.setEnabled(recording)
@@ -763,7 +802,7 @@ class MainWindow(QWidget):
         ):
             control.setEnabled(state == "IDLE")
         if error:
-            self._set_status(t("mainwindow.status.error"), theme.STATE_ERROR)
+            self._set_status(t("mainwindow.status.recording" if recording else "mainwindow.retry"), theme.STATE_ERROR)
         elif recording:
             self._set_status(t("mainwindow.status.recording"), theme.STATE_RECORDING)
         elif state == "TRANSCRIBING":
@@ -772,7 +811,8 @@ class MainWindow(QWidget):
             self._set_status(t("mainwindow.status.processing"), theme.STATE_PROCESSING)
         else:
             self._set_status(t("mainwindow.status.ready"), theme.STATE_IDLE)
-        self._timer_label.setVisible(not busy and not error)
+        self._btn_toggle.setAccessibleName(self._status_label.text() if busy else self._btn_toggle.text())
+        self._timer_label.setVisible(not busy and (not error or recording))
         if recording:
             if self._rec_start is None:
                 self._rec_start = time.monotonic()
@@ -802,7 +842,7 @@ class MainWindow(QWidget):
 
     def set_history_count(self, count: int) -> None:
         label = t("mainwindow.button.history").format(count=count)
-        self._btn_history.setText(str(count))
+        self._btn_history.setText(t("mainwindow.tools_history").format(count=count))
         self._btn_history.setToolTip(label)
         self._btn_history.setAccessibleName(label)
 
