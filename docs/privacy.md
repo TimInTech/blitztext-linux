@@ -17,7 +17,7 @@ That file is written with restrictive permissions (`0600`) so only the current u
 - LLM workflows optionally send the transcribed text to OpenAI, OpenRouter, or a configured custom endpoint for rewriting.
 - Temporary audio files are created during processing and are removed when the workflow finishes or is cancelled.
 - Workflow output may be placed on the clipboard so you can paste it into another app.
-- Read aloud keeps generated speech per paragraph in `$XDG_RUNTIME_DIR/blitztext-linux/tts-cache/` (directory `0700`, files `0600`, at most 256 MB, oldest entries removed first) so replay and export do not synthesize the same text again. File names are SHA-256 hashes; the text itself is not stored. `$XDG_RUNTIME_DIR` is a per-user tmpfs that is cleared on logout. With OpenAI Cloud TTS, only paragraphs that are not cached yet are sent to OpenAI.
+- Read aloud keeps generated speech per paragraph in `/run/user/<UID>/blitztext-linux/tts-cache/` (directory `0700`, files `0600`, at most 256 MB, oldest entries removed first) so replay and export do not synthesize the same text again. File names are SHA-256 hashes; the text itself is not stored. `/run/user/<UID>` (the usual `$XDG_RUNTIME_DIR`) is a per-user tmpfs that is cleared on logout; it is only used after checking owner and mode, otherwise a private `0700` folder in the system temp directory is used. With OpenAI Cloud TTS, only paragraphs that are not cached yet are sent to OpenAI.
 
 ## Sensitive content
 

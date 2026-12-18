@@ -72,7 +72,7 @@ def _collect_leaked_qobjects():
 
 @pytest.fixture(autouse=True)
 def _isolated_tts_cache(tmp_path, monkeypatch):
-    """Read-aloud audio never lands in the real ``$XDG_RUNTIME_DIR`` during tests."""
+    """Read-aloud audio never lands in the real runtime directory during tests."""
     from app import tts_cache
 
     monkeypatch.setattr(tts_cache, "_shared_cache", tts_cache.TtsAudioCache(tmp_path / "tts-cache"))

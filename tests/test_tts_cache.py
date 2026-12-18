@@ -231,9 +231,31 @@ class TestCache:
         with pytest.raises(ValueError):
             cache.path_for("../etc/passwd")
 
-    def test_default_root_uses_runtime_dir(self, tmp_path, monkeypatch):
-        monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
-        assert tts_cache.default_cache_root() == tmp_path / "blitztext-linux" / "tts-cache"
+    def test_default_root_uses_private_user_runtime_dir(self, tmp_path, monkeypatch):
+        user_dir = tmp_path / str(os.getuid())
+        user_dir.mkdir(mode=0o700)
+        monkeypatch.setattr(tts_cache, "USER_RUNTIME_BASE", tmp_path)
+        assert tts_cache.default_cache_root() == user_dir / "blitztext-linux" / "tts-cache"
+
+    def test_runtime_dir_ignores_shared_directory(self, tmp_path, monkeypatch):
+        user_dir = tmp_path / "run" / str(os.getuid())
+        user_dir.mkdir(parents=True)
+        user_dir.chmod(0o755)  # readable by others: not private
+        monkeypatch.setattr(tts_cache, "USER_RUNTIME_BASE", tmp_path / "run")
+        monkeypatch.setattr(tts_cache.tempfile, "tempdir", str(tmp_path))
+        result = Path(tts_cache.runtime_dir())
+        assert result == tmp_path / f"blitztext-linux-{os.getuid()}"
+        assert (result.stat().st_mode & 0o777) == 0o700
+
+    def test_runtime_dir_does_not_reuse_foreign_or_open_folder(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(tts_cache, "USER_RUNTIME_BASE", tmp_path / "missing")
+        monkeypatch.setattr(tts_cache.tempfile, "tempdir", str(tmp_path))
+        shared = tmp_path / f"blitztext-linux-{os.getuid()}"
+        shared.mkdir()
+        shared.chmod(0o777)
+        result = Path(tts_cache.runtime_dir())
+        assert result != shared
+        assert (result.stat().st_mode & 0o777) == 0o700
 
 
 # ------------------------------------------------------------- wav helpers

@@ -56,6 +56,7 @@ from app.tts_cache import (
     TtsParams,
     concat_wavs,
     piper_engine_id,
+    runtime_dir,
     segment_key,
     shared_cache,
     split_segments,
@@ -67,7 +68,7 @@ log = logging.getLogger(__name__)
 
 PIPER_VENV_PATH = str(Path(__file__).resolve().parents[1] / ".venv" / "bin" / "piper")
 VOICES_DIR = Path.home() / ".local" / "share" / "piper-voices"
-TTS_RUNTIME_DIR = os.environ.get("XDG_RUNTIME_DIR", tempfile.gettempdir())
+TTS_RUNTIME_DIR = runtime_dir()
 OPENAI_TTS_MODEL_DEFAULT = "gpt-4o-mini-tts"
 OPENAI_TTS_VOICE_DEFAULT = "marin"
 OPENAI_TTS_VOICES = [

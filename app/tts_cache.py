@@ -6,8 +6,9 @@ parameters (provider, voice, speed, model, engine version). A segment is only
 synthesized when its key is missing; concurrent requests for the same key wait
 for the single in-flight synthesis instead of starting a second one.
 
-The cache lives in ``$XDG_RUNTIME_DIR`` (a per-user tmpfs that is cleared on
-logout), is private to the user (0700/0600) and is size-limited (LRU by mtime).
+The cache lives in the user's runtime directory (``/run/user/<uid>``, the
+usual ``$XDG_RUNTIME_DIR``: a per-user tmpfs that is cleared on logout), is
+private to the user (0700/0600) and is size-limited (LRU by mtime).
 This module is Qt-free so it can be tested without a display.
 """
 from __future__ import annotations
@@ -18,6 +19,7 @@ import logging
 import os
 import re
 import shutil
+import stat
 import tempfile
 import threading
 import wave
@@ -254,13 +256,42 @@ def trim_wav(src: str | Path, offset_ms: int, dst: str | Path) -> None:
 # Cache
 # ---------------------------------------------------------------------------
 
+USER_RUNTIME_BASE = Path("/run/user")
+
+
+def _is_private_dir(path: Path) -> bool:
+    """True for a real directory (no symlink) owned by us without group/other access."""
+    try:
+        info = os.lstat(path)
+    except OSError:
+        return False
+    return stat.S_ISDIR(info.st_mode) and info.st_uid == os.getuid() and not info.st_mode & 0o077
+
+
+def runtime_dir() -> str:
+    """Private per-user directory for temporary speech audio.
+
+    Uses the systemd user runtime directory (``/run/user/<uid>``, which is what
+    ``$XDG_RUNTIME_DIR`` points to on desktop sessions) after checking owner and
+    mode. The environment value itself is not used as a path. Without such a
+    directory a private folder in the system temp directory is used.
+    """
+    candidate = USER_RUNTIME_BASE / str(os.getuid())
+    if _is_private_dir(candidate):
+        return str(candidate)
+    fallback = Path(tempfile.gettempdir()) / f"blitztext-linux-{os.getuid()}"
+    try:
+        fallback.mkdir(mode=0o700, exist_ok=True)
+    except OSError:
+        pass
+    if _is_private_dir(fallback):
+        return str(fallback)
+    # Someone else owns or opened up the shared name: use a fresh private folder.
+    return tempfile.mkdtemp(prefix="blitztext-linux-")
+
+
 def default_cache_root() -> Path:
-    runtime = os.environ.get("XDG_RUNTIME_DIR", "")
-    if runtime and os.path.isdir(runtime):
-        base = Path(runtime) / "blitztext-linux"
-    else:
-        base = Path(tempfile.gettempdir()) / f"blitztext-linux-{os.getuid()}"
-    return base / "tts-cache"
+    return Path(runtime_dir()) / "blitztext-linux" / "tts-cache"
 
 
 @dataclass
@@ -404,22 +435,22 @@ class TtsAudioCache:
         return entries
 
     def size_bytes(self) -> int:
-        return sum(stat.st_size for _, stat in self._entries())
+        return sum(info.st_size for _, info in self._entries())
 
     def prune(self, keep: frozenset[str] | set[str] = frozenset()) -> None:
         entries = self._entries()
-        total = sum(stat.st_size for _, stat in entries)
+        total = sum(info.st_size for _, info in entries)
         if total <= self.max_bytes:
             return
         protected = set(keep) | set(self._inflight)
-        for path, stat in sorted(entries, key=lambda item: item[1].st_mtime_ns):
+        for path, info in sorted(entries, key=lambda item: item[1].st_mtime_ns):
             if total <= self.max_bytes:
                 break
             if path.stem in protected:
                 continue
             try:
                 path.unlink()
-                total -= stat.st_size
+                total -= info.st_size
             except OSError:
                 pass
 
