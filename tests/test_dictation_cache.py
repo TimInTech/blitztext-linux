@@ -67,3 +67,25 @@ def test_disabled(cache, tmp_path):
     cache.config.dictation_cache_enabled = False
     assert put(cache) is None
     assert not (tmp_path / "dictation-cache").exists()
+
+
+def test_prune_removes_orphans_and_enforces_byte_cap(tmp_path, monkeypatch):
+    import app.dictation_cache as dc
+    monkeypatch.setattr(dc, "runtime_dir", lambda: str(tmp_path))
+    cache = dc.DictationCache(type("C", (), {"dictation_cache_enabled": True})())
+    import io, wave
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000); w.writeframes(b"\0\0" * 8000)
+    wav = buf.getvalue()
+    monkeypatch.setattr(dc, "MAX_BYTES", len(wav) * 2 + 10)
+    keys = [cache.put(wav, mode="m", language="de", backend="b") for _ in range(4)]
+    assert len(cache.list()) == 2
+    folder = tmp_path / "dictation-cache"
+    (folder / ("f" * 32 + ".wav")).write_bytes(b"orphan")
+    (folder / "x.tmp").write_bytes(b"junk")
+    cache.prune()
+    assert not (folder / "x.tmp").exists()
+    assert not (folder / ("f" * 32 + ".wav")).exists()
+    assert len(cache.list()) == 2
+    assert keys[-1] in {e["id"] for e in cache.list()}

@@ -77,7 +77,8 @@ def _encode(meta):
     return json.dumps(meta).encode()
 
 
-def _load(fd, key):
+def _load_meta(fd, key):
+    """Metadata only: listing and pruning must not read every WAV into memory."""
     if not isinstance(key, str) or not re.fullmatch("[0-9a-f]{32}", key):
         return None
     try:
@@ -85,6 +86,26 @@ def _load(fd, key):
         if meta["id"] != key:
             return None
         _encode(meta)
+        info = os.stat(key + ".wav", dir_fd=fd, follow_symlinks=False)
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
+                or info.st_nlink != 1 or stat.S_IMODE(info.st_mode) != 0o600):
+            return None
+        # Cheap header check; the full validation happens when the audio is read.
+        with os.fdopen(os.open(key + ".wav", os.O_RDONLY | os.O_NOFOLLOW, dir_fd=fd), "rb") as stream:
+            head = stream.read(12)
+        if len(head) < 12 or head[:4] != b"RIFF" or head[8:12] != b"WAVE":
+            return None
+        return meta, info.st_size
+    except (OSError, ValueError, TypeError, KeyError, RecursionError):
+        return None
+
+
+def _load(fd, key):
+    entry = _load_meta(fd, key)
+    if entry is None:
+        return None
+    try:
+        meta = entry[0]
         data = _read(fd, key + ".wav")
         _validate_wav(data)
         return meta, data
@@ -96,21 +117,58 @@ def _load(fd, key):
 def _entries(fd):
     items = []
     for name in os.listdir(fd):
-        if name.endswith(".json") and (entry := _load(fd, name[:-5])):
-            items.append(entry[0])
+        if name.endswith(".json") and (entry := _load_meta(fd, name[:-5])):
+            items.append({**entry[0], "_size": entry[1]})
     return sorted(items, key=lambda item: item["time"], reverse=True)
+
+
+def _public(items):
+    return [{k: v for k, v in item.items() if k != "_size"} for item in items]
 
 
 def _remove(fd, key):
     for suffix in (".json", ".wav"):
-        os.unlink(key + suffix, dir_fd=fd)
+        try:
+            os.unlink(key + suffix, dir_fd=fd)
+        except FileNotFoundError:
+            pass
+
+
+MAX_ENTRIES = 20
+MAX_AGE_SECONDS = 24 * 3600
+# The cache lives on tmpfs (RAM): bound it so long recordings cannot fill memory.
+MAX_BYTES = 256 * 1024 * 1024
+
+
+def _remove_orphans(fd, keep):
+    """Drop leftovers of interrupted writes: temp files and WAV data without JSON.
+
+    Only regular files are touched; anything else is left alone.
+    """
+    names = set(os.listdir(fd))
+    for name in names:
+        stem, _, suffix = name.rpartition(".")
+        orphan = suffix == "tmp" or (suffix == "wav" and stem + ".json" not in names)
+        if not orphan:
+            continue
+        try:
+            if stat.S_ISREG(os.stat(name, dir_fd=fd, follow_symlinks=False).st_mode):
+                os.unlink(name, dir_fd=fd)
+        except OSError:
+            pass
 
 
 def _prune(fd):
-    cutoff = time.time() - 86400
+    cutoff = time.time() - MAX_AGE_SECONDS
+    total = 0
+    keep = set()
     for index, item in enumerate(_entries(fd)):
-        if index >= 20 or item["time"] <= cutoff:
+        total += item["_size"]
+        if index >= MAX_ENTRIES or item["time"] <= cutoff or total > MAX_BYTES:
             _remove(fd, item["id"])
+        else:
+            keep.add(item["id"])
+    _remove_orphans(fd, keep)
 
 
 class DictationCache:
@@ -151,7 +209,7 @@ class DictationCache:
             return []
         with _locked() as fd:
             _prune(fd)
-            return _entries(fd)
+            return _public(_entries(fd))
 
     def update(self, key, **changes):
         if not self.config.dictation_cache_enabled or changes.keys() - {
@@ -159,7 +217,7 @@ class DictationCache:
             return False
         with _locked() as fd:
             _prune(fd)
-            if entry := _load(fd, key):
+            if entry := _load_meta(fd, key):
                 _write(fd, key + ".json", _encode({**entry[0], **changes}))
                 return True
             return False
@@ -179,3 +237,4 @@ class DictationCache:
         with _locked() as fd:
             for item in _entries(fd):
                 _remove(fd, item["id"])
+            _remove_orphans(fd, set())

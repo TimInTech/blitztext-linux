@@ -60,3 +60,15 @@ def test_limits(tmp_path, monkeypatch):
     monkeypatch.setattr(ai, "MAX_BYTES", 1)
     with pytest.raises(ValueError):
         ai.sort_inputs([path])
+
+
+def test_natural_order_and_symlinked_parent(tmp_path):
+    real = tmp_path / "real"
+    real.mkdir()
+    (tmp_path / "link").symlink_to(real)
+    paths = []
+    for name in ("Audio 10.ogg", "Audio 2.ogg", "Audio 1.ogg"):
+        (real / name).write_bytes(b"x")
+        paths.append(tmp_path / "link" / name)
+    ordered = ai.sort_inputs(paths)
+    assert [p.name for p in ordered] == ["Audio 1.ogg", "Audio 2.ogg", "Audio 10.ogg"]

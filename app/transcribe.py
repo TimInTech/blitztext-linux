@@ -58,6 +58,9 @@ class TranscribeError(Exception):
 # Public API
 # ---------------------------------------------------------------------------
 
+_OPENAI_UPLOAD_LIMIT_BYTES = 25 * 1024 * 1024
+
+
 def transcribe(
     wav_file: Path | str,
     model: str = "base",
@@ -97,6 +100,12 @@ def transcribe(
         raise TranscribeError(f"WAV-Datei nicht gefunden: {wav_file}")
     if wav_file.stat().st_size <= _WAV_HEADER_BYTES:
         raise TranscribeError(f"WAV-Datei enthält keine Audiodaten: {wav_file}")
+    if backend == "openai-cloud" and wav_file.stat().st_size > _OPENAI_UPLOAD_LIMIT_BYTES:
+        # 16 kHz mono WAV is about 1.9 MB/min, so roughly 13 minutes fit.
+        raise TranscribeError(
+            "Die Aufnahme ist für die Cloud-Transkription zu lang (Limit 25 MB, ca. 13 Minuten). "
+            "Lokales Whisper hat dieses Limit nicht."
+        )
 
     if custom_terms and _wav_duration_seconds(wav_file) < _HINT_MIN_SECONDS:
         logger.debug("Recording shorter than %.1fs; transcribing without vocabulary hint", _HINT_MIN_SECONDS)

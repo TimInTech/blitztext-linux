@@ -1,5 +1,6 @@
 """Local audio import. Converted paths are valid only inside the context."""
 import os
+import re
 import stat
 import subprocess
 import tempfile
@@ -22,11 +23,16 @@ def _check(path, info):
 
 
 def _inspect(path):
-    if path.resolve(strict=True) != path.absolute():
-        raise ValueError("Indirect path")
+    # Only the file itself must not be a symlink; parent directories may be links.
     info = path.lstat()
     _check(path, info)
     return info
+
+
+def _natural(name):
+    """Natural order: "Audio 2" before "Audio 10"."""
+    return [(0, int(part), "") if part.isdigit() else (1, 0, part.lower())
+            for part in re.split(r"(\d+)", name)]
 
 
 def _ordered(paths, errors):
@@ -40,7 +46,7 @@ def _ordered(paths, errors):
             items.append((path, _inspect(path).st_mtime_ns))
         except (OSError, ValueError, RuntimeError) as exc:
             errors.append((path, str(exc)))
-    items.sort(key=lambda pair: (pair[0].name, pair[1]))
+    items.sort(key=lambda pair: (_natural(pair[0].name), pair[1]))
     return [path for path, _ in items]
 
 

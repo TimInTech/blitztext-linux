@@ -46,6 +46,7 @@ DEFAULTS: dict[str, Any] = {
     "llm_base_url": "",
     "llm_model": "gpt-4o-mini",
     "dictation_cache_enabled": True,
+    "pause_media": True,
     "autopaste": True,
     "paste_key_delay_ms": 80,
     "audio_device": "@DEFAULT_SOURCE@",
@@ -411,6 +412,14 @@ class BlitztextConfig:
         if value not in VALID_HOTKEY_KEYS:
             raise ValueError(f"Ungueltige Hotkey-Taste: {value!r}. Gueltig: {sorted(VALID_HOTKEY_KEYS)}")
         self._data["transcription_hotkey"] = value
+
+    @property
+    def pause_media(self) -> bool:
+        return self._data["pause_media"] is True
+
+    @pause_media.setter
+    def pause_media(self, value: bool) -> None:
+        self._data["pause_media"] = bool(value)
 
     @property
     def dictation_cache_enabled(self) -> bool:
