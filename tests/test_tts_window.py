@@ -520,3 +520,65 @@ def test_detach_keeps_hanging_thread_referenced(env, qapp):
     window._on_detached_thread_finished(thread)
     assert thread not in window._detached_threads
     window._detached_threads.clear()
+
+
+def test_playlist_audio_is_not_evicted_while_the_window_uses_it(env, qapp):
+    env.cache.max_bytes = 1  # every new segment would evict the previous one
+    window = env.make()
+    window.set_text(TEXT)
+    target = env.tmp / "big.wav"
+    export(window, target)
+    assert wait_until(qapp, lambda: target.exists() and not window._synth_running())
+    assert all(Path(p).is_file() for p in window._player.paths())
+    assert len(env.piper.texts) == 3
+
+    window.close()  # unpinned: the limit applies again
+    env.cache.prune()
+    assert not any(env.cache.contains(key) for key in window._keys)
+
+
+def test_vanished_cache_file_is_generated_again_for_export(env, qapp):
+    window = env.make()
+    window.set_text(TEXT)
+    export(window, env.tmp / "a.wav")
+    assert wait_until(qapp, lambda: (env.tmp / "a.wav").exists() and not window._synth_running())
+    Path(window._player.paths()[1]).unlink()  # e.g. removed by a cleanup tool
+
+    target = env.tmp / "b.wav"
+    export(window, target)
+    assert wait_until(qapp, lambda: target.exists() and not window._synth_running())
+    assert len(env.piper.texts) == 4
+    assert env.piper.texts[-1] == "Zweiter Absatz mit mehr Text."
+
+
+def test_stop_does_not_block_when_synthesis_cancels_promptly(env, qapp, monkeypatch):
+    def cancellable_piper(piper_path, model_path, speed, text, output_path, cancelled):
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline:
+            if cancelled():
+                raise tts_window.SynthesisCancelled()
+            time.sleep(0.01)
+        raise AssertionError("synthesis was not cancelled")
+
+    monkeypatch.setattr(tts_window, "synthesize_piper", cancellable_piper)
+    window = env.make()
+    window.set_text("Abbrechen.")
+    window._on_speak_clicked()
+    assert wait_until(qapp, window._synth_running)
+
+    started = time.monotonic()
+    window._on_stop_clicked()
+    elapsed = time.monotonic() - started
+
+    assert elapsed < tts_window.DETACH_WAIT_MS / 1000 * 0.8
+    assert window._detached_threads == []
+
+
+def test_detach_requests_quit_before_waiting(env, qapp):
+    window = env.make()
+    thread = MagicMock()
+    thread.wait.return_value = True
+    window._synth_worker, window._synth_thread = MagicMock(), thread
+    window._detach_synth_thread()
+    names = [call[0] for call in thread.method_calls]
+    assert names.index("quit") < names.index("wait")

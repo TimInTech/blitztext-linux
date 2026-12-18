@@ -311,6 +311,8 @@ class TtsAudioCache:
         self.stats = CacheStats()
         self._lock = threading.Lock()
         self._inflight: dict[str, threading.Event] = {}
+        # Keys referenced by an open playlist; never evicted while pinned.
+        self._pins: dict[str, int] = {}
 
     # -- paths ------------------------------------------------------------
     def _ensure_root(self) -> None:
@@ -437,12 +439,28 @@ class TtsAudioCache:
     def size_bytes(self) -> int:
         return sum(info.st_size for _, info in self._entries())
 
+    def pin(self, keys: list[str] | set[str]) -> None:
+        """Protect keys of an open playlist from eviction (reference counted)."""
+        with self._lock:
+            for key in keys:
+                self._pins[key] = self._pins.get(key, 0) + 1
+
+    def unpin(self, keys: list[str] | set[str]) -> None:
+        with self._lock:
+            for key in keys:
+                count = self._pins.get(key, 0) - 1
+                if count > 0:
+                    self._pins[key] = count
+                else:
+                    self._pins.pop(key, None)
+
     def prune(self, keep: frozenset[str] | set[str] = frozenset()) -> None:
         entries = self._entries()
         total = sum(info.st_size for _, info in entries)
         if total <= self.max_bytes:
             return
-        protected = set(keep) | set(self._inflight)
+        with self._lock:
+            protected = set(keep) | set(self._inflight) | set(self._pins)
         for path, info in sorted(entries, key=lambda item: item[1].st_mtime_ns):
             if total <= self.max_bytes:
                 break

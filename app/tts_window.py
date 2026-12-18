@@ -460,6 +460,7 @@ class TtsWindow(QDialog):
         self._piper_path = _find_piper()
         self._segments: list[Segment] = []
         self._keys: list[str] = []
+        self._pinned_keys: list[str] = []
         self._plan_text = ""
         self._generation = 0
         self._synth_thread: Optional[QThread] = None
@@ -920,6 +921,10 @@ class TtsWindow(QDialog):
         self._plan_text = text
         self._segments = split_segments(text)
         self._keys = [segment_key(segment.text, params) for segment in self._segments]
+        # Audio of the open playlist must not be evicted by later segments.
+        self._cache.pin(self._keys)
+        self._cache.unpin(self._pinned_keys)
+        self._pinned_keys = list(self._keys)
         self._generation += 1  # late signals of older workers are ignored
         self._error_message = None
         self._retry_play = False
@@ -1092,6 +1097,7 @@ class TtsWindow(QDialog):
     # ------------------------------------------------------------ synthesis
     def _ensure_audio(self) -> bool:
         """Start synthesizing every missing segment once. False if that is impossible."""
+        self._drop_vanished_segments()
         missing = [i for i in range(len(self._segments)) if not self._player.is_ready(i)]
         if not missing or self._synth_running():
             return True
@@ -1133,6 +1139,16 @@ class TtsWindow(QDialog):
         self._synth_done = self._synth_total - len(missing)
         self._start_synth_thread(jobs, synth, secret)
         return True
+
+    def _drop_vanished_segments(self) -> None:
+        """Segments whose cached file disappeared (cleanup, logout) count as missing."""
+        if self._player.state() != SegmentPlayer.STOPPED and not self._synth_running():
+            current = self._player.current_index()
+        else:
+            current = -1
+        for index, path in enumerate(self._player.paths()):
+            if path and index != current and not Path(path).is_file():
+                self._player.clear_segment(index)
 
     def _start_synth_thread(self, jobs: list[tuple[int, str, str]], synth: SynthFn, secret: str) -> None:
         thread = QThread(self)
@@ -1214,6 +1230,9 @@ class TtsWindow(QDialog):
             worker.request_cancel()
         if thread is not None:
             thread.requestInterruption()
+            # quit() here: the queued worker.finished -> quit cannot be delivered
+            # while the GUI thread blocks in wait().
+            thread.quit()
             if not thread.wait(DETACH_WAIT_MS):
                 try:
                     thread.setParent(None)
@@ -1411,9 +1430,16 @@ class TtsWindow(QDialog):
 
     def _run_export(self) -> None:
         output_path = self._pending_export_path
-        paths = [p for p in self._player.paths() if p]
-        if not output_path or len(paths) != len(self._segments):
+        if not output_path:
             return
+        self._drop_vanished_segments()
+        if not self._player.all_ready():
+            # Regenerate what vanished; export continues when it is ready.
+            if not self._ensure_audio():
+                self._pending_export_path = None
+                self._update_controls()
+            return
+        paths = [p for p in self._player.paths() if p]
         try:
             if len(paths) == 1:
                 source = paths[0]
@@ -1557,6 +1583,8 @@ class TtsWindow(QDialog):
     def _shutdown_playback(self) -> None:
         """Stops processes and detaches the synthesis thread. Idempotent."""
         self._plan_timer.stop()
+        self._cache.unpin(self._pinned_keys)
+        self._pinned_keys = []
         self._player.stop()
         self._detach_synth_thread()
         self._kill_export_process()

@@ -226,6 +226,25 @@ class TestCache:
         assert not cache.contains(keys[1])
         assert cache.contains(keys[2])
 
+    def test_pinned_keys_survive_pruning_until_unpinned(self, tmp_path):
+        cache = TtsAudioCache(tmp_path / "cache", max_bytes=10**9)
+        keys = [segment_key(f"Absatz {i}", PARAMS) for i in range(3)]
+        cache.pin(keys)
+        cache.pin(keys[:1])  # a second window shows the first paragraph too
+        for offset, key in enumerate(keys):
+            cache.put(key, make_wav(tmp_path / f"src{offset}.wav", 1000))
+        cache.max_bytes = 1
+        cache.prune()
+        assert all(cache.contains(key) for key in keys)
+
+        cache.unpin(keys)
+        cache.prune()
+        assert cache.contains(keys[0])  # still pinned once
+        assert not cache.contains(keys[1]) and not cache.contains(keys[2])
+        cache.unpin(keys[:1])
+        cache.prune()
+        assert not cache.contains(keys[0])
+
     def test_rejects_keys_that_are_not_hashes(self, tmp_path):
         cache = TtsAudioCache(tmp_path / "cache")
         with pytest.raises(ValueError):

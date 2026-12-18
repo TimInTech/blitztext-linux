@@ -81,6 +81,14 @@ class SegmentPlayer(QObject):
         if self._state == self.WAITING and index == self._index:
             self._start_current()
 
+    def clear_segment(self, index: int) -> None:
+        """Forget a segment whose file is gone so it is generated again."""
+        if not 0 <= index < len(self._paths) or self._paths[index] is None:
+            return
+        self._paths[index] = None
+        self._durations[index] = 0
+        self.duration_changed.emit(self.duration_ms())
+
     def segment_count(self) -> int:
         return len(self._paths)
 
