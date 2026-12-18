@@ -24,6 +24,8 @@ TASKS = (
     ("C_dictate", "Dictate with text improvement (start and stop)", 3),
     ("D_model", "Switch the Whisper model to 'tiny'", 3),
     ("E_settings", "Open the settings dialog", 1),
+    ("G_options", "Open model selection", 1),
+    ("H_record", "Start a local recording", 1),
     ("F_discard", "Discard a running recording without transcribing it", 1),
 )
 
@@ -101,6 +103,14 @@ def _controller_task(task_id, window, app, outdir, recorder):
         s.click(window._mode_label, "Modell und Anbieter")
         s.choose(window._model_combo, "tiny", "Whisper-Modell")
         goal = ("model", "tiny") in recorder.calls
+    elif task_id == "G_options":
+        button = window._mode_label
+        visible = button.isVisible() and bool(button.caption)
+        s.click(button, "Modell wählen")
+        goal = visible and window._model_combo.isVisible()
+    elif task_id == "H_record":
+        s.click(window._btn_toggle, "Start")
+        goal = ("gui_toggle_recording", WorkflowType.LOCAL) in recorder.calls
     elif task_id == "F_discard":
         window.update_state("RECORDING", WorkflowType.TRANSCRIPTION, None)
         s._shot("state: recording")
