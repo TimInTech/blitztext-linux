@@ -229,13 +229,17 @@ class HistoryEntryWidget(QFrame):
         actions = QHBoxLayout()
         self.transcribe_button = QPushButton(t("history.transcribe"))
         self.rewrite_button = QPushButton(t("history.rewrite"))
+        # Rerun actions only make sense for entries that came from a cached recording.
+        has_actions = bool(entry.cache_key)
         for button in (self.transcribe_button, self.rewrite_button):
             button.setEnabled(False)
+            button.setVisible(has_actions)
             actions.addWidget(button)
         layout.addLayout(actions)
         self.reason = QLabel(t("history.cache_missing"))
         self.reason.setWordWrap(True)
         self.reason.setProperty("role", "muted")
+        self.reason.setVisible(has_actions)
         layout.addWidget(self.reason)
 
     def _copy_to_clipboard(self) -> None:
@@ -394,6 +398,8 @@ class HistoryPanel(QWidget):
                 self.show_status(str(exc))
         for widget in self._entry_widgets:
             entry = widget.entry
+            if not entry.cache_key:
+                continue
             meta = items.get(entry.cache_key)
             reason = t("history.cache_missing") if not meta else t("history.busy") if busy else ""
             widget.transcribe_button.setEnabled(not reason)

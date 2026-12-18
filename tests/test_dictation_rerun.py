@@ -205,3 +205,14 @@ def test_queued_worker_delivery(pipeline):
     assert [item.text for item in panel._entries] == ["Queued", "Original"]
     app.paste_service.clipboard_only.assert_called_once_with("Queued")
     assert not app.rerun_busy()
+
+
+def test_entries_without_recording_show_no_rerun_actions():
+    QApplication.instance() or QApplication([])
+    from app.history_panel import HistoryEntry, HistoryEntryWidget
+
+    plain = HistoryEntryWidget(HistoryEntry(text="nur Text"))
+    cached = HistoryEntryWidget(HistoryEntry(text="aus Aufnahme", cache_key="a" * 32))
+    assert plain.transcribe_button.isHidden() and plain.rewrite_button.isHidden()
+    assert plain.reason.isHidden()
+    assert not cached.transcribe_button.isHidden()
