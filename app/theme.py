@@ -308,6 +308,64 @@ QListWidget::item:selected {{
 QDialogButtonBox {{
     background: transparent;
 }}
+QWidget#transparentBox {{ background: transparent; }}
+QTextEdit#readerText {{
+    font-size: 15px;
+    padding: 10px 12px;
+}}
+QLabel#timeLabel {{ color: {APP_TEXT_DIM}; font-family: monospace; }}
+QPushButton#menuButton {{ padding-right: 26px; }}
+QPushButton#menuButton::menu-indicator {{
+    image: url({(ASSETS_DIR / "chevron-down.svg").as_posix()});
+    subcontrol-origin: padding;
+    subcontrol-position: right center;
+    right: 9px;
+    width: 10px;
+    height: 10px;
+}}
+QSlider {{
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    min-height: 24px;
+}}
+QSlider:focus {{ border-color: rgba(230, 200, 120, 0.78); }}
+QSlider::groove:horizontal {{
+    height: 6px;
+    background: {APP_SURFACE_SUNK};
+    border: 1px solid {APP_LINE};
+    border-radius: 3px;
+    margin: 0 8px;
+}}
+QSlider::sub-page:horizontal {{
+    background: {BLITZ_500};
+    border-radius: 3px;
+    margin: 0 0 0 8px;
+}}
+QSlider::handle:horizontal {{
+    background: {BLITZ_300};
+    border: 1px solid rgba(255, 236, 177, 0.70);
+    width: 14px;
+    height: 14px;
+    margin: -5px -7px;
+    border-radius: 7px;
+}}
+QSlider::sub-page:horizontal:disabled {{ background: {APP_LINE}; }}
+QSlider::handle:horizontal:disabled {{
+    background: {APP_TEXT_FAINT};
+    border-color: {APP_LINE};
+}}
+QProgressBar {{
+    background: {APP_SURFACE_SUNK};
+    border: none;
+    border-radius: 2px;
+    min-height: 4px;
+    max-height: 4px;
+}}
+QProgressBar::chunk {{
+    background: {BLITZ_500};
+    border-radius: 2px;
+}}
 """
 
 

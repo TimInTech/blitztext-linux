@@ -1,27 +1,47 @@
-"""Vorlese-Fenster (Text-to-Speech) mit lokalem Piper und optionalem OpenAI Cloud-TTS."""
+"""Vorlese-Fenster (Text-to-Speech) mit lokalem Piper und optionalem OpenAI Cloud-TTS.
+
+Read aloud and export share one generation path (``app.tts_cache``): every
+paragraph is synthesized at most once per voice/speed/model and reused for
+replay, seeking and export.
+"""
 from __future__ import annotations
 
+import logging
 import os
 import shutil
-import signal
+import subprocess
 import tempfile
+import wave
 from uuid import uuid4
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
-from PyQt6.QtCore import QObject, QProcess, QThread, QTimer, pyqtSignal, pyqtSlot
-from PyQt6.QtGui import QCloseEvent
+from PyQt6.QtCore import QObject, QProcess, QThread, QTimer, Qt, pyqtSignal, pyqtSlot
+from PyQt6.QtGui import (
+    QCloseEvent,
+    QColor,
+    QKeyEvent,
+    QKeySequence,
+    QResizeEvent,
+    QShortcut,
+    QTextCharFormat,
+    QTextCursor,
+)
 from PyQt6.QtWidgets import (
     QComboBox,
     QDialog,
     QFileDialog,
     QFrame,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QMenu,
     QMessageBox,
+    QProgressBar,
     QPushButton,
+    QSlider,
     QTextEdit,
     QVBoxLayout,
     QWidget,
@@ -29,6 +49,21 @@ from PyQt6.QtWidgets import (
 
 from app.i18n import t
 from app import theme
+from app.tts_cache import (
+    Segment,
+    SynthesisCancelled,
+    TtsAudioCache,
+    TtsParams,
+    concat_wavs,
+    piper_engine_id,
+    segment_key,
+    shared_cache,
+    split_segments,
+    wav_duration_ms,
+)
+from app.tts_player import SegmentPlayer, playback_command
+
+log = logging.getLogger(__name__)
 
 PIPER_VENV_PATH = str(Path(__file__).resolve().parents[1] / ".venv" / "bin" / "piper")
 VOICES_DIR = Path.home() / ".local" / "share" / "piper-voices"
@@ -112,9 +147,7 @@ def _tts_speed_to_openai_speed(speed: float) -> float:
 
 
 def _playback_command(wav_path: str) -> tuple[str, list[str]]:
-    if shutil.which("paplay"):
-        return "paplay", [wav_path]
-    return "aplay", ["-D", "pipewire", wav_path]
+    return playback_command(wav_path)
 
 
 def _build_ffmpeg_export_command(input_wav: str, output_path: str, ffmpeg_path: Optional[str] = None) -> tuple[str, list[str]]:
@@ -186,6 +219,8 @@ def _normalize_export_path(selected_path: str, selected_filter: str) -> str:
         return str(path)
 
     normalized_filter = selected_filter.lower()
+    if "wav" in normalized_filter and "ogg" not in normalized_filter:
+        return str(path.with_suffix(".wav"))
     if "mp3" in normalized_filter and "ogg" not in normalized_filter and "opus" not in normalized_filter:
         return str(path.with_suffix(".mp3"))
     if "opus" in normalized_filter and "ogg" not in normalized_filter:
@@ -273,164 +308,471 @@ class CloudTtsService:
         return output_path
 
 
-class _CloudTtsWorker(QObject):
-    finished = pyqtSignal(str)
-    error = pyqtSignal(str)
+SEEK_STEP_MS = 10_000
+NARROW_BREAKPOINT = 640
+HIGHLIGHT_BACKGROUND = "#4a3f26"
+DETACH_WAIT_MS = 500
 
-    def __init__(self, service: CloudTtsService, text: str, output_path: str) -> None:
+# (format id, menu label key, file dialog filter, suffix, needs ffmpeg)
+EXPORT_FORMATS = (
+    ("mp3", "tts.export.mp3", "MP3 (*.mp3)", ".mp3", True),
+    ("ogg", "tts.export.opus", "Ogg Opus (*.ogg *.opus)", ".ogg", True),
+    ("wav", "tts.export.wav", "WAV (*.wav)", ".wav", False),
+)
+
+SynthFn = Callable[[str, str, Callable[[], bool]], None]
+
+
+def synthesize_piper(
+    piper_path: str,
+    model_path: str,
+    speed: float,
+    text: str,
+    output_path: str,
+    cancelled: Callable[[], bool],
+) -> None:
+    """Run one Piper synthesis; blocking, meant for the synthesis thread."""
+    with tempfile.TemporaryFile() as stderr_file:
+        proc = subprocess.Popen(
+            [
+                piper_path,
+                "--model", model_path,
+                "--length_scale", str(float(speed)),
+                "--output_file", output_path,
+            ],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.DEVNULL,
+            stderr=stderr_file,
+        )
+        try:
+            assert proc.stdin is not None
+            proc.stdin.write(text.encode("utf-8"))
+            proc.stdin.close()
+        except BrokenPipeError:
+            pass
+        while True:
+            try:
+                exit_code = proc.wait(timeout=0.1)
+                break
+            except subprocess.TimeoutExpired:
+                if cancelled():
+                    proc.terminate()
+                    try:
+                        proc.wait(timeout=1)
+                    except subprocess.TimeoutExpired:
+                        proc.kill()
+                        proc.wait()
+                    raise SynthesisCancelled() from None
+        if exit_code != 0:
+            stderr_file.seek(0)
+            lines = stderr_file.read().decode("utf-8", "replace").strip().splitlines()
+            raise RuntimeError(lines[-1] if lines else f"Exit {exit_code}")
+
+
+def _format_ms(ms: int) -> str:
+    seconds = max(0, int(ms) // 1000)
+    minutes, seconds = divmod(seconds, 60)
+    hours, minutes = divmod(minutes, 60)
+    if hours:
+        return f"{hours}:{minutes:02d}:{seconds:02d}"
+    return f"{minutes}:{seconds:02d}"
+
+
+def _utf16_offset(text: str, index: int) -> int:
+    """Qt text positions count UTF-16 code units, Python counts code points."""
+    return len(text[:index].encode("utf-16-le")) // 2
+
+
+class _SynthesisWorker(QObject):
+    """Synthesizes missing segments one after another through the shared cache."""
+
+    segment_ready = pyqtSignal(int, int, str, bool)  # generation, index, path, from_cache
+    failed = pyqtSignal(int, str)
+    finished = pyqtSignal(int)
+
+    def __init__(
+        self,
+        generation: int,
+        cache: TtsAudioCache,
+        jobs: list[tuple[int, str, str]],
+        synth: SynthFn,
+        secret: str = "",
+    ) -> None:
         super().__init__()
-        self._service = service
-        self._text = text
-        self._output_path = output_path
+        self._generation = generation
+        self._cache = cache
+        self._jobs = jobs
+        self._synth = synth
+        self._secret = secret
         self._cancelled = False
 
     def request_cancel(self) -> None:
         self._cancelled = True
 
+    def _is_cancelled(self) -> bool:
+        return self._cancelled or QThread.currentThread().isInterruptionRequested()
+
     @pyqtSlot()
     def run(self) -> None:
         try:
-            if self._cancelled or QThread.currentThread().isInterruptionRequested():
-                return
-            result = self._service.synthesize(self._text, output_path=self._output_path)
-            if self._cancelled or QThread.currentThread().isInterruptionRequested():
-                try:
-                    Path(result).unlink(missing_ok=True)
-                except OSError:
-                    pass
-                return
-            self.finished.emit(result)
-        except Exception as exc:  # pragma: no cover - defensive
-            if not self._cancelled:
-                secret = getattr(self._service, "api_key", "")
-                self.error.emit(_scrub_secret(str(exc), secret))
+            for index, key, text in self._jobs:
+                if self._is_cancelled():
+                    return
+                path, from_cache = self._cache.get_or_create(
+                    key,
+                    lambda output, text=text: self._synth(text, output, self._is_cancelled),
+                    self._is_cancelled,
+                )
+                if self._is_cancelled():
+                    return
+                self.segment_ready.emit(self._generation, index, str(path), from_cache)
+        except SynthesisCancelled:
+            pass
+        except Exception as exc:
+            if not self._is_cancelled():
+                self.failed.emit(self._generation, _scrub_secret(str(exc), self._secret))
+        finally:
+            self.finished.emit(self._generation)
 
 
 class TtsWindow(QDialog):
-    """Text -> TTS. Non-blocking via QProcess bzw. QThread, mit Abbruch + Stimmenwahl."""
+    """Read aloud: text, voice settings, a full player with seeking and export.
 
-    def __init__(self, config, parent: Optional[QWidget] = None) -> None:
+    Playback and export use the same cached audio, so exporting after reading
+    aloud (or replaying) never synthesizes again.
+    """
+
+    def __init__(
+        self,
+        config,
+        parent: Optional[QWidget] = None,
+        cache: Optional[TtsAudioCache] = None,
+    ) -> None:
         super().__init__(parent)
         self.setObjectName("appDialog")
         self._config = config
+        self._cache = cache if cache is not None else shared_cache()
         self.setWindowTitle(t("tts.window_title"))
-        self.resize(430, 340)
-        self._piper_proc: Optional[QProcess] = None
-        self._aplay_proc: Optional[QProcess] = None
-        self._export_proc: Optional[QProcess] = None
-        self._cloud_thread: Optional[QThread] = None
-        self._cloud_worker: Optional[_CloudTtsWorker] = None
-        # Noch laufende, vom Dialog geloeste Cloud-Threads bis 'finished' referenziert
-        # halten, damit PyQt keinen laufenden QThread zerstoert ("destroyed while running").
-        self._detached_cloud_threads: list[QThread] = []
+        self.setMinimumSize(380, 460)
+        self.resize(720, 580)
+
         self._piper_path = _find_piper()
-        self._last_tts_text = ""
+        self._segments: list[Segment] = []
+        self._keys: list[str] = []
+        self._plan_text = ""
+        self._generation = 0
+        self._synth_thread: Optional[QThread] = None
+        self._synth_worker: Optional[_SynthesisWorker] = None
+        # Cancelled synthesis threads stay referenced until 'finished' so PyQt never
+        # destroys a running QThread ("destroyed while running").
+        self._detached_threads: list[QThread] = []
+        self._synth_done = 0
+        self._synth_total = 0
+        self._error_message: Optional[str] = None
+        self._retry_play = False
+        self._retry_export: Optional[str] = None
         self._pending_export_path: Optional[str] = None
-        self._active_wav_path: Optional[str] = None
+        self._export_proc: Optional[QProcess] = None
         self._export_temp_path: Optional[str] = None
-        self._is_paused = False
+        self._export_source_temp: Optional[str] = None
+        self._provider_available = False
+        self._transient = False
         self._status_clear_generation = 0
+        self._slider_dragging = False
+        self._narrow: Optional[bool] = None
+
+        self._player = SegmentPlayer(self, command=_playback_command, temp_dir=TTS_RUNTIME_DIR)
+        self._player.state_changed.connect(self._on_player_state_changed)
+        self._player.segment_changed.connect(self._on_player_segment_changed)
+        self._player.position_changed.connect(self._on_player_position_changed)
+        self._player.duration_changed.connect(self._on_player_duration_changed)
+        self._player.finished.connect(self._on_player_finished)
+        self._player.error.connect(self._on_player_error)
+
+        self._plan_timer = QTimer(self)
+        self._plan_timer.setSingleShot(True)
+        self._plan_timer.setInterval(250)
+        self._plan_timer.timeout.connect(self._rebuild_plan)
+
         self._setup_ui()
         self._populate_voices()
-        self._refresh_status_hint()
+        self._refresh_availability()
+        self._rebuild_plan()
 
+    # ------------------------------------------------------------------ UI
     def _setup_ui(self) -> None:
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(16, 16, 16, 16)
-        layout.setSpacing(12)
+        root = QVBoxLayout(self)
+        root.setContentsMargins(18, 16, 18, 14)
+        root.setSpacing(12)
 
-        self._text_edit = QTextEdit()
-        self._text_edit.setPlaceholderText(t("tts.text.placeholder"))
-        layout.addWidget(self._text_edit, 1)
+        title = QLabel(t("tts.window_title"))
+        title.setProperty("role", "title")
+        root.addWidget(title)
 
-        controls = QFrame(self)
-        controls.setObjectName("sectionSurface")
-        controls_layout = QVBoxLayout(controls)
-        controls_layout.setContentsMargins(12, 12, 12, 12)
-        controls_layout.setSpacing(8)
+        # Settings: provider, voice, model (cloud only).
+        self._settings_frame = QFrame(self)
+        self._settings_frame.setObjectName("sectionSurface")
+        self._settings_grid = QGridLayout(self._settings_frame)
+        self._settings_grid.setContentsMargins(12, 10, 12, 10)
+        self._settings_grid.setHorizontalSpacing(8)
+        self._settings_grid.setVerticalSpacing(8)
 
-        provider_row = QHBoxLayout()
-        provider_row.setSpacing(6)
-        provider_row.addWidget(QLabel(t("tts.provider.label")))
+        self._provider_label = QLabel(t("tts.provider.label"))
         self._provider_combo = QComboBox()
         self._provider_combo.addItem(t("tts.provider.piper_local"), "piper")
         self._provider_combo.addItem(t("tts.provider.openai_cloud"), "openai")
-        self._provider_combo.currentIndexChanged.connect(self._on_provider_changed)
-        provider_row.addWidget(self._provider_combo, 1)
-        controls_layout.addLayout(provider_row)
+        self._provider_combo.setAccessibleName(t("tts.a11y.provider"))
+        self._provider_label.setBuddy(self._provider_combo)
 
-        voice_row = QHBoxLayout()
-        voice_row.setSpacing(6)
-        voice_row.addWidget(QLabel(t("tts.voice.label")))
+        self._voice_label = QLabel(t("tts.voice.label"))
         self._voice_combo = QComboBox()
+        self._voice_combo.setAccessibleName(t("tts.a11y.voice"))
         self._voice_combo.currentIndexChanged.connect(self._on_voice_changed)
-        voice_row.addWidget(self._voice_combo, 1)
-        controls_layout.addLayout(voice_row)
+        self._voice_label.setBuddy(self._voice_combo)
 
-        model_row = QHBoxLayout()
-        model_row.setSpacing(6)
-        model_row.addWidget(QLabel(t("tts.model.label")))
+        self._model_label = QLabel(t("tts.model.label"))
         self._model_edit = QLineEdit()
         self._model_edit.setPlaceholderText(OPENAI_TTS_MODEL_DEFAULT)
+        self._model_edit.setAccessibleName(t("tts.a11y.model"))
         self._model_edit.editingFinished.connect(self._on_model_changed)
-        model_row.addWidget(self._model_edit, 1)
-        controls_layout.addLayout(model_row)
+        self._model_label.setBuddy(self._model_edit)
+        root.addWidget(self._settings_frame)
 
-        speed_row = QHBoxLayout()
-        speed_row.setSpacing(6)
-        speed_row.addWidget(QLabel(t("tts.speed.label")))
+        # Reading area: full width, current paragraph is highlighted.
+        self._text_edit = QTextEdit()
+        self._text_edit.setObjectName("readerText")
+        self._text_edit.setAcceptRichText(False)
+        self._text_edit.setPlaceholderText(t("tts.text.placeholder"))
+        self._text_edit.setAccessibleName(t("tts.a11y.text"))
+        self._text_edit.textChanged.connect(self._on_text_changed)
+        root.addWidget(self._text_edit, 1)
+
+        # Player.
+        player = QFrame(self)
+        player.setObjectName("sectionSurface")
+        player_layout = QVBoxLayout(player)
+        player_layout.setContentsMargins(12, 10, 12, 10)
+        player_layout.setSpacing(8)
+
+        self._transport_row = QHBoxLayout()
+        self._transport_row.setSpacing(6)
+        self._btn_back = self._make_button(t("tts.button.back10"), t("tts.a11y.back"), t("tts.tooltip.back"))
+        self._btn_back.clicked.connect(lambda: self._player.skip(-SEEK_STEP_MS))
+        self._btn_speak = self._make_button(t("tts.button.speak"), t("tts.a11y.play"), t("tts.tooltip.play"))
+        self._btn_speak.setObjectName("primaryAction")
+        self._btn_speak.setMinimumWidth(124)
+        self._btn_speak.clicked.connect(self._on_speak_clicked)
+        self._btn_forward = self._make_button(t("tts.button.forward10"), t("tts.a11y.forward"), t("tts.tooltip.forward"))
+        self._btn_forward.clicked.connect(lambda: self._player.skip(SEEK_STEP_MS))
+        self._btn_stop = self._make_button(t("tts.button.stop"), t("tts.a11y.stop"), t("tts.tooltip.stop"))
+        self._btn_stop.clicked.connect(self._on_stop_clicked)
+        for button in (self._btn_back, self._btn_speak, self._btn_forward, self._btn_stop):
+            self._transport_row.addWidget(button)
+        self._transport_row.addStretch(1)
+        player_layout.addLayout(self._transport_row)
+
+        timeline = QHBoxLayout()
+        timeline.setSpacing(8)
+        self._time_label = QLabel(_format_ms(0))
+        self._time_label.setObjectName("timeLabel")
+        self._time_label.setMinimumWidth(42)
+        self._slider = QSlider(Qt.Orientation.Horizontal)
+        self._slider.setRange(0, 0)
+        self._slider.setSingleStep(SEEK_STEP_MS)
+        self._slider.setPageStep(3 * SEEK_STEP_MS)
+        self._slider.setAccessibleName(t("tts.a11y.progress"))
+        self._slider.sliderPressed.connect(self._on_slider_pressed)
+        self._slider.sliderReleased.connect(self._on_slider_released)
+        self._slider.sliderMoved.connect(self._on_slider_moved)
+        self._slider.valueChanged.connect(self._on_slider_value_changed)
+        self._duration_label = QLabel(_format_ms(0))
+        self._duration_label.setObjectName("timeLabel")
+        self._duration_label.setMinimumWidth(42)
+        self._duration_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        timeline.addWidget(self._time_label)
+        timeline.addWidget(self._slider, 1)
+        timeline.addWidget(self._duration_label)
+        player_layout.addLayout(timeline)
+
+        # Speed + export move next to the transport buttons on wide windows.
+        self._tools_box = QWidget(player)
+        self._tools_box.setObjectName("transparentBox")
+        tools = QHBoxLayout(self._tools_box)
+        tools.setContentsMargins(0, 0, 0, 0)
+        tools.setSpacing(6)
+        speed_label = QLabel(t("tts.speed.label"))
         self._speed_combo = QComboBox()
         self._speed_combo.addItem(t("tts.speed.very_fast"), 0.6)
         self._speed_combo.addItem(t("tts.speed.fast"), 0.8)
         self._speed_combo.addItem(t("tts.speed.normal"), 1.0)
         self._speed_combo.addItem(t("tts.speed.slow"), 1.25)
         self._speed_combo.addItem(t("tts.speed.very_slow"), 1.5)
+        self._speed_combo.setAccessibleName(t("tts.a11y.speed"))
+        speed_label.setBuddy(self._speed_combo)
         saved_speed = float(self._config.tts_speed)
         idx = self._speed_combo.findData(saved_speed)
         self._speed_combo.setCurrentIndex(idx if idx >= 0 else 2)
         self._speed_combo.currentIndexChanged.connect(self._on_speed_changed)
-        speed_row.addWidget(self._speed_combo)
-        controls_layout.addLayout(speed_row)
-        layout.addWidget(controls)
+        self._btn_export = self._make_button(t("tts.button.export"), t("tts.a11y.export"), t("tts.tooltip.export"))
+        self._btn_export.setObjectName("menuButton")
+        self._export_menu = QMenu(self._btn_export)
+        self._export_actions = {}
+        for fmt, label_key, _filter, _suffix, _needs_ffmpeg in EXPORT_FORMATS:
+            action = self._export_menu.addAction(t(label_key))
+            action.triggered.connect(lambda _checked=False, f=fmt: self._on_export_format(f))
+            self._export_actions[fmt] = action
+        self._export_menu.aboutToShow.connect(self._refresh_export_menu)
+        self._btn_export.setMenu(self._export_menu)
+        tools.addWidget(speed_label)
+        tools.addWidget(self._speed_combo)
+        tools.addWidget(self._btn_export)
+        self._tools_row = QHBoxLayout()
+        self._tools_row.setSpacing(6)
+        self._tools_row.addStretch(1)
+        player_layout.addLayout(self._tools_row)
+        root.addWidget(player)
 
+        # Status: one line plus retry and a slim generation progress bar.
+        status_row = QHBoxLayout()
+        status_row.setSpacing(8)
         self._status_label = QLabel("")
         self._status_label.setWordWrap(True)
-        layout.addWidget(self._status_label)
+        self._status_label.setAccessibleName(t("tts.a11y.status"))
+        self._status_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self._btn_retry = self._make_button(t("tts.button.retry"), t("tts.button.retry"), "")
+        self._btn_retry.clicked.connect(self._on_retry_clicked)
+        self._btn_retry.hide()
+        status_row.addWidget(self._status_label, 1)
+        status_row.addWidget(self._btn_retry)
+        root.addLayout(status_row)
+        self._progress = QProgressBar()
+        self._progress.setTextVisible(False)
+        self._progress.setAccessibleName(t("tts.a11y.generation"))
+        self._progress.hide()
+        root.addWidget(self._progress)
 
-        btn_row = QHBoxLayout()
-        btn_row.addStretch()
-
-        self._btn_close = QPushButton(t("tts.button.close"))
+        footer = QHBoxLayout()
+        hint = QLabel(t("tts.hint.shortcuts"))
+        hint.setProperty("role", "muted")
+        hint.setWordWrap(True)
+        footer.addWidget(hint, 1)
+        self._btn_close = self._make_button(t("tts.button.close"), t("tts.button.close"), "")
         self._btn_close.clicked.connect(self.accept)
-        btn_row.addWidget(self._btn_close)
-
-        self._btn_replay = QPushButton(t("tts.button.replay"))
-        self._btn_replay.clicked.connect(self._on_replay_clicked)
-        self._btn_replay.setEnabled(False)
-        btn_row.addWidget(self._btn_replay)
-
-        self._btn_export = QPushButton(t("tts.button.export"))
-        self._btn_export.clicked.connect(self._on_export_clicked)
-        btn_row.addWidget(self._btn_export)
-
-        self._btn_pause = QPushButton(t("tts.button.pause"))
-        self._btn_pause.clicked.connect(self._on_pause_clicked)
-        self._btn_pause.setEnabled(False)
-        btn_row.addWidget(self._btn_pause)
-
-        self._btn_speak = QPushButton(t("tts.button.speak"))
-        self._btn_speak.setObjectName("primaryAction")
-        self._btn_speak.clicked.connect(self._on_speak_clicked)
-        btn_row.addWidget(self._btn_speak)
-
-        layout.addLayout(btn_row)
+        footer.addWidget(self._btn_close, 0, Qt.AlignmentFlag.AlignBottom)
+        root.addLayout(footer)
 
         self._provider_combo.setCurrentIndex(0 if self._config.tts_provider == "piper" else 1)
+        self._provider_combo.currentIndexChanged.connect(self._on_provider_changed)
         self._model_edit.setText(self._config.tts_openai_model)
+
+        self._install_shortcuts()
+        # Place the settings widgets first: tab order needs them inside the window.
+        self._apply_responsive_layout(self.width() < NARROW_BREAKPOINT)
+        self.setTabOrder(self._text_edit, self._provider_combo)
+        self.setTabOrder(self._provider_combo, self._voice_combo)
+        self.setTabOrder(self._voice_combo, self._model_edit)
+        self.setTabOrder(self._model_edit, self._btn_back)
+        self.setTabOrder(self._btn_back, self._btn_speak)
+        self.setTabOrder(self._btn_speak, self._btn_forward)
+        self.setTabOrder(self._btn_forward, self._btn_stop)
+        self.setTabOrder(self._btn_stop, self._slider)
+        self.setTabOrder(self._slider, self._speed_combo)
+        self.setTabOrder(self._speed_combo, self._btn_export)
+        self.setTabOrder(self._btn_export, self._btn_retry)
+        self.setTabOrder(self._btn_retry, self._btn_close)
+        self._text_edit.setFocus()
+
+    def _make_button(self, text: str, accessible_name: str, tooltip: str) -> QPushButton:
+        button = QPushButton(text)
+        button.setAutoDefault(False)
+        button.setDefault(False)
+        button.setAccessibleName(accessible_name)
+        if tooltip:
+            button.setToolTip(tooltip)
+        return button
+
+    def _install_shortcuts(self) -> None:
+        self._shortcuts: list[QShortcut] = []
+        for sequence, handler in (
+            ("Ctrl+Space", self._on_speak_clicked),
+            (QKeySequence(Qt.Key.Key_MediaTogglePlayPause), self._on_speak_clicked),
+            (QKeySequence(Qt.Key.Key_MediaPlay), self._on_speak_clicked),
+            ("Alt+Left", lambda: self._player.skip(-SEEK_STEP_MS)),
+            ("Alt+Right", lambda: self._player.skip(SEEK_STEP_MS)),
+            ("Ctrl+E", self._open_export_menu),
+        ):
+            shortcut = QShortcut(QKeySequence(sequence), self)
+            shortcut.setContext(Qt.ShortcutContext.WindowShortcut)
+            shortcut.activated.connect(handler)
+            self._shortcuts.append(shortcut)
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        # Keys reach the dialog only when the focused widget ignored them, so
+        # typing in the text field and native control keys keep working.
+        key = event.key()
+        if event.modifiers() == Qt.KeyboardModifier.NoModifier:
+            if key == Qt.Key.Key_Space:
+                self._on_speak_clicked()
+                return
+            if key == Qt.Key.Key_Left and self._player.state() != SegmentPlayer.STOPPED:
+                self._player.skip(-SEEK_STEP_MS)
+                return
+            if key == Qt.Key.Key_Right and self._player.state() != SegmentPlayer.STOPPED:
+                self._player.skip(SEEK_STEP_MS)
+                return
+        super().keyPressEvent(event)
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        self._apply_responsive_layout(event.size().width() < NARROW_BREAKPOINT)
+
+    def _apply_responsive_layout(self, narrow: bool) -> None:
+        if narrow == self._narrow:
+            return
+        self._narrow = narrow
+        grid = self._settings_grid
+        pairs = (
+            (self._provider_label, self._provider_combo),
+            (self._voice_label, self._voice_combo),
+            (self._model_label, self._model_edit),
+        )
+        for label, field in pairs:
+            grid.removeWidget(label)
+            grid.removeWidget(field)
+        if narrow:
+            for row, (label, field) in enumerate(pairs):
+                grid.addWidget(label, row, 0)
+                grid.addWidget(field, row, 1)
+        else:
+            for pos, (label, field) in enumerate(pairs):
+                grid.addWidget(label, 0, pos * 2)
+                grid.addWidget(field, 0, pos * 2 + 1)
+        self._apply_settings_stretch()
+
+        self._transport_row.removeWidget(self._tools_box)
+        self._tools_row.removeWidget(self._tools_box)
+        if narrow:
+            self._tools_row.insertWidget(0, self._tools_box)  # left-aligned before the stretch
+        else:
+            self._transport_row.addWidget(self._tools_box)
+
+    def _apply_settings_stretch(self) -> None:
+        grid = self._settings_grid
+        if self._narrow is None:
+            return
+        for column in range(6):
+            grid.setColumnStretch(column, 0)
+        grid.setColumnStretch(1, 1)
+        if not self._narrow:
+            # Without the cloud model field the voice takes the remaining width.
+            grid.setColumnStretch(3, 2)
+            grid.setColumnStretch(5, 1 if self._current_provider() == "openai" else 0)
 
     def set_text(self, text: str) -> None:
         self._text_edit.setPlainText(text)
+        self._rebuild_plan()
 
+    # ------------------------------------------------------- voices/settings
     def _populate_voices(self) -> None:
         provider = self._current_provider()
         self._voice_combo.blockSignals(True)
@@ -441,48 +783,28 @@ class TtsWindow(QDialog):
                 self._voice_combo.addItem(voice, userData=voice)
             selected = self._voice_combo.findData(self._config.tts_openai_voice)
             self._voice_combo.setCurrentIndex(selected if selected >= 0 else self._voice_combo.findData(OPENAI_TTS_VOICE_DEFAULT))
-            self._voice_combo.setEnabled(True)
         else:
             voices = list_voices()
             if not voices:
                 self._voice_combo.addItem(t("tts.voice.none_found"))
-                self._voice_combo.setEnabled(False)
             else:
                 for label, path in voices:
                     self._voice_combo.addItem(label, userData=path)
                 selected = self._voice_combo.findData(self._config.tts_voice)
                 self._voice_combo.setCurrentIndex(selected if selected >= 0 else 0)
-                self._voice_combo.setEnabled(True)
 
         self._voice_combo.blockSignals(False)
-        self._model_edit.setEnabled(provider == "openai")
-        self._speed_combo.setEnabled(True)
-        self._update_speak_button_state()
+        is_cloud = provider == "openai"
+        self._model_label.setVisible(is_cloud)
+        self._model_edit.setVisible(is_cloud)
+        self._apply_settings_stretch()
+        self._update_controls()
 
-    def _refresh_status_hint(self) -> None:
-        self._invalidate_status_clear()
-        provider = self._current_provider()
-        if provider == "openai":
-            service = CloudTtsService(self._config)
-            if service.is_available():
-                _set_status(self._status_label, t("tts.status.openai_ready"), "success")
-            else:
-                _set_status(self._status_label, _openai_tts_install_hint(), "error")
+    def _refresh_availability(self) -> None:
+        if self._current_provider() == "openai":
+            self._provider_available = CloudTtsService(self._config).is_available()
         else:
-            if self._piper_path:
-                _set_status(self._status_label, t("tts.status.piper_ready"), "success")
-            else:
-                _set_status(self._status_label, _piper_install_hint(), "error")
-        self._update_speak_button_state()
-
-    def _update_speak_button_state(self) -> None:
-        provider = self._current_provider()
-        if provider == "openai":
-            can_synthesize = CloudTtsService(self._config).is_available() or self._cloud_is_running()
-        else:
-            can_synthesize = bool(self._piper_path) or self._cloud_is_running()
-        self._btn_speak.setEnabled(can_synthesize or self._is_speaking())
-        self._btn_export.setEnabled(can_synthesize and not self._is_speaking())
+            self._provider_available = bool(self._piper_path) and bool(self._current_voice())
 
     def _current_provider(self) -> str:
         provider = self._provider_combo.currentData()
@@ -497,60 +819,20 @@ class TtsWindow(QDialog):
         voices = list_voices()
         return voices[0][1] if voices else ""
 
+    def _current_params(self) -> TtsParams:
+        speed = float(self._config.tts_speed)
+        if self._current_provider() == "openai":
+            return TtsParams(
+                provider="openai",
+                voice=self._current_voice(),
+                speed=speed,
+                model=self._config.tts_openai_model,
+            )
+        voice = self._current_voice()
+        return TtsParams(provider="piper", voice=voice, speed=speed, engine=piper_engine_id(voice))
+
     def _current_tts_text(self) -> str:
         return self._text_edit.toPlainText().strip()
-
-    def _cleanup_active_wav(self) -> None:
-        wav_path = Path(self._active_wav_path) if self._active_wav_path else None
-        _safe_unlink(self._active_wav_path)
-        if wav_path is not None:
-            try:
-                wav_path.parent.rmdir()
-            except OSError:
-                pass
-        self._active_wav_path = None
-
-    def _cleanup_export_temp(self) -> None:
-        _safe_unlink(self._export_temp_path)
-        self._export_temp_path = None
-
-    def _prepare_new_tts_job(self) -> str:
-        self._cleanup_active_wav()
-        self._cleanup_export_temp()
-        wav_path = _make_tts_wav_path()
-        self._active_wav_path = wav_path
-        return wav_path
-
-    def _invalidate_status_clear(self) -> None:
-        self._status_clear_generation += 1
-
-    def _schedule_status_clear(self, delay_ms: int) -> None:
-        self._status_clear_generation += 1
-        generation = self._status_clear_generation
-        QTimer.singleShot(delay_ms, lambda: self._clear_status_if_current(generation))
-
-    def _clear_status_if_current(self, generation: int) -> None:
-        if generation == self._status_clear_generation:
-            self._clear_status()
-
-    def _abort_export(self, status_text: str) -> None:
-        self._invalidate_status_clear()
-        self._cleanup_export_temp()
-        self._cleanup_active_wav()
-        self._pending_export_path = None
-        _set_status(self._status_label, status_text, "error")
-        self._btn_speak.setText(t("tts.button.speak"))
-        self._btn_pause.setEnabled(False)
-        self._is_paused = False
-        self._btn_pause.setText(t("tts.button.pause"))
-        self._update_speak_button_state()
-        self._schedule_status_clear(2500)
-
-    def _current_wav_path(self) -> Optional[str]:
-        return self._active_wav_path
-
-    def _cloud_is_running(self) -> bool:
-        return self._cloud_thread is not None and self._cloud_thread.isRunning()
 
     def _ensure_openai_consent(self) -> bool:
         """Einmalige Datenschutz-Bestaetigung fuer Cloud-TTS. True, wenn erteilt."""
@@ -577,206 +859,589 @@ class TtsWindow(QDialog):
             self._config.tts_provider = "piper"
             _save_config_safely(self._config)
 
+    def _on_settings_changed(self) -> None:
+        self._refresh_availability()
+        self._rebuild_plan()
+
     @pyqtSlot(int)
     def _on_provider_changed(self, _idx: int) -> None:
         provider = self._current_provider()
         if provider == "openai" and not self._ensure_openai_consent():
             self._revert_provider_to_piper()
-            self._populate_voices()
-            self._refresh_status_hint()
-            return
-        if self._config.tts_provider != provider:
+        elif self._config.tts_provider != provider:
             self._config.tts_provider = provider
             _save_config_safely(self._config)
         self._populate_voices()
-        self._refresh_status_hint()
+        self._on_settings_changed()
 
     @pyqtSlot(int)
     def _on_voice_changed(self, _idx: int) -> None:
         voice = self._voice_combo.currentData()
-        provider = self._current_provider()
-        if provider == "openai":
-            if isinstance(voice, str) and voice and self._config.tts_openai_voice != voice:
-                self._config.tts_openai_voice = voice
-                _save_config_safely(self._config)
-        else:
-            if isinstance(voice, str) and voice and self._config.tts_voice != voice:
+        if isinstance(voice, str) and voice:
+            if self._current_provider() == "openai":
+                if self._config.tts_openai_voice != voice:
+                    self._config.tts_openai_voice = voice
+                    _save_config_safely(self._config)
+            elif self._config.tts_voice != voice:
                 self._config.tts_voice = voice
                 _save_config_safely(self._config)
-        self._refresh_status_hint()
+        self._on_settings_changed()
 
     def _on_model_changed(self) -> None:
         model = self._model_edit.text().strip() or OPENAI_TTS_MODEL_DEFAULT
         if self._config.tts_openai_model != model:
             self._config.tts_openai_model = model
             _save_config_safely(self._config)
-        self._refresh_status_hint()
+            self._on_settings_changed()
 
     @pyqtSlot(int)
     def _on_speed_changed(self, _idx: int) -> None:
         speed = self._speed_combo.currentData()
-        if not isinstance(speed, float):
+        if not isinstance(speed, float) or self._config.tts_speed == speed:
             return
-        if self._config.tts_speed == speed:
+        self._config.tts_speed = speed
+        _save_config_safely(self._config)
+        self._on_settings_changed()
+
+    # ------------------------------------------------------------ planning
+    def _on_text_changed(self) -> None:
+        if self._is_active():
             return
-        try:
-            self._config.tts_speed = speed
-            self._config.save()
-        except Exception:
-            pass
+        self._plan_timer.start()
+
+    def _rebuild_plan(self) -> None:
+        """Split the text, derive cache keys and pick up already cached audio."""
+        self._plan_timer.stop()
+        if self._is_active():
+            return
+        text = self._text_edit.toPlainText()
+        params = self._current_params()
+        self._plan_text = text
+        self._segments = split_segments(text)
+        self._keys = [segment_key(segment.text, params) for segment in self._segments]
+        self._generation += 1  # late signals of older workers are ignored
+        self._error_message = None
+        self._retry_play = False
+        self._retry_export = None
+        self._player.reset(len(self._segments))
+        for index, key in enumerate(self._keys):
+            path = self._cache.get(key)
+            if path is not None:
+                self._player.set_segment(index, str(path), wav_duration_ms(path))
+        self._highlight_segment(-1)
+        self._update_status()
+        self._update_controls()
+
+    def _cached_count(self) -> int:
+        return sum(1 for index in range(len(self._segments)) if self._player.is_ready(index))
+
+    # -------------------------------------------------------- activity state
+    def _synth_running(self) -> bool:
+        return self._synth_thread is not None and self._synth_thread.isRunning()
+
+    def _is_active(self) -> bool:
+        return (
+            self._player.state() != SegmentPlayer.STOPPED
+            or self._synth_running()
+            or self._export_proc is not None
+            or self._pending_export_path is not None
+        )
 
     def _is_speaking(self) -> bool:
-        for proc in (self._piper_proc, self._aplay_proc, self._export_proc):
-            if proc is not None and proc.state() != QProcess.ProcessState.NotRunning:
-                return True
-        return self._cloud_is_running()
+        return self._is_active()
 
+    def _can_synthesize(self) -> bool:
+        return self._provider_available
+
+    def _update_controls(self) -> None:
+        if not hasattr(self, "_btn_speak"):
+            return
+        active = self._is_active()
+        state = self._player.state()
+        has_segments = bool(self._segments)
+        audio_available = has_segments and (self._player.all_ready() or self._can_synthesize())
+
+        self._text_edit.setReadOnly(active)
+        self._provider_combo.setEnabled(not active)
+        self._voice_combo.setEnabled(not active and self._voice_combo.currentData() is not None)
+        self._model_edit.setEnabled(not active)
+        self._speed_combo.setEnabled(not active)
+
+        if state in (SegmentPlayer.PLAYING, SegmentPlayer.WAITING):
+            self._btn_speak.setText(t("tts.button.pause"))
+        elif state == SegmentPlayer.PAUSED:
+            self._btn_speak.setText(t("tts.button.resume"))
+        else:
+            self._btn_speak.setText(t("tts.button.speak"))
+        self._btn_speak.setEnabled(state != SegmentPlayer.STOPPED or audio_available or not has_segments)
+
+        playing = state != SegmentPlayer.STOPPED
+        self._btn_back.setEnabled(playing)
+        self._btn_forward.setEnabled(playing)
+        self._btn_stop.setEnabled(active)
+        self._slider.setEnabled(self._player.duration_ms() > 0)
+        exporting = self._export_proc is not None or self._pending_export_path is not None
+        self._btn_export.setEnabled(audio_available and not exporting)
+
+    def _refresh_export_menu(self) -> None:
+        has_ffmpeg = bool(_find_ffmpeg())
+        for fmt, label_key, _filter, _suffix, needs_ffmpeg in EXPORT_FORMATS:
+            action = self._export_actions[fmt]
+            available = has_ffmpeg or not needs_ffmpeg
+            action.setEnabled(available)
+            label = t(label_key)
+            action.setText(label if available else t("tts.export.needs_ffmpeg").format(label=label))
+
+    def _open_export_menu(self) -> None:
+        if self._btn_export.isEnabled():
+            self._btn_export.showMenu()
+
+    # -------------------------------------------------------------- status
+    def _invalidate_status_clear(self) -> None:
+        self._status_clear_generation += 1
+        self._transient = False
+
+    def _schedule_status_clear(self, delay_ms: int) -> None:
+        self._status_clear_generation += 1
+        generation = self._status_clear_generation
+        QTimer.singleShot(delay_ms, lambda: self._clear_status_if_current(generation))
+
+    def _clear_status_if_current(self, generation: int) -> None:
+        if generation == self._status_clear_generation:
+            self._clear_status()
+
+    def _clear_status(self) -> None:
+        self._transient = False
+        if not self._is_active():
+            self._update_status()
+
+    def _show_transient(self, text: str, role: Optional[str], delay_ms: int = 2500) -> None:
+        _set_status(self._status_label, text, role)
+        self._transient = True
+        self._schedule_status_clear(delay_ms)
+
+    def _refresh_status_hint(self) -> None:
+        self._invalidate_status_clear()
+        self._update_status()
+
+    def _update_status(self) -> None:
+        if not hasattr(self, "_status_label"):
+            return
+        if self._error_message is not None:
+            self._transient = False
+            _set_status(self._status_label, t("tts.status.error").format(message=self._error_message), "error")
+            self._btn_retry.show()
+            self._progress.hide()
+            return
+        self._btn_retry.hide()
+
+        synth = self._synth_running()
+        if synth and self._synth_total > 1:
+            self._progress.setRange(0, self._synth_total)
+            self._progress.setValue(self._synth_done)
+            self._progress.show()
+        elif synth:
+            self._progress.setRange(0, 0)  # busy indicator for a single segment
+            self._progress.show()
+        else:
+            self._progress.hide()
+
+        state = self._player.state()
+        total = len(self._segments)
+        if self._export_proc is not None:
+            _set_status(self._status_label, t("tts.status.exporting"))
+        elif state == SegmentPlayer.PLAYING:
+            index = min(self._player.current_index(), max(total - 1, 0)) + 1
+            text = t("tts.status.playing_segment").format(index=index, total=total)
+            if synth:
+                text += " · " + t("tts.status.generating").format(done=self._synth_done, total=self._synth_total)
+            _set_status(self._status_label, text)
+        elif state == SegmentPlayer.PAUSED:
+            _set_status(self._status_label, t("tts.status.paused"))
+        elif synth or state == SegmentPlayer.WAITING:
+            _set_status(
+                self._status_label,
+                t("tts.status.generating").format(done=self._synth_done, total=self._synth_total or total),
+            )
+        elif not self._transient:
+            self._set_idle_status()
+
+    def _set_idle_status(self) -> None:
+        total = len(self._segments)
+        cached = self._cached_count()
+        if total and cached == total:
+            _set_status(self._status_label, t("tts.status.cached_all"), "success")
+            return
+        if self._current_provider() == "openai":
+            if self._provider_available:
+                text = t("tts.status.openai_ready")
+                role = "success"
+            else:
+                text, role = _openai_tts_install_hint(), "error"
+        elif not self._piper_path:
+            text, role = _piper_install_hint(), "error"
+        elif not self._current_voice():
+            text, role = t("tts.status.no_voice_path"), "error"
+        else:
+            text, role = t("tts.status.piper_ready"), "success"
+        if total and cached:
+            text = t("tts.status.cached_partial").format(cached=cached, total=total) + " " + text
+        _set_status(self._status_label, text, role)
+
+    # ------------------------------------------------------------ synthesis
+    def _ensure_audio(self) -> bool:
+        """Start synthesizing every missing segment once. False if that is impossible."""
+        missing = [i for i in range(len(self._segments)) if not self._player.is_ready(i)]
+        if not missing or self._synth_running():
+            return True
+
+        provider = self._current_provider()
+        secret = ""
+        synth: SynthFn
+        if provider == "openai":
+            if not self._config.tts_openai_consent:
+                self._show_error_status(t("tts.status.openai_not_confirmed"))
+                return False
+            service = CloudTtsService(self._config)
+            if not service.is_available():
+                self._show_error_status(_openai_tts_install_hint())
+                return False
+            secret = getattr(service, "api_key", "")
+
+            def synth(text: str, output: str, _cancelled: Callable[[], bool], service=service) -> None:
+                service.synthesize(text, output_path=output)
+        else:
+            if not self._piper_path:
+                self._show_error_status(_piper_install_hint())
+                return False
+            model_path = self._current_voice()
+            if not model_path:
+                self._show_error_status(t("tts.status.no_voice_path"))
+                return False
+            piper_path = self._piper_path
+            speed = float(self._config.tts_speed)
+
+            def synth(text: str, output: str, cancelled: Callable[[], bool]) -> None:
+                synthesize_piper(piper_path, model_path, speed, text, output, cancelled)
+
+        # Start where playback stands, then wrap around for the rest.
+        start = self._player.current_index()
+        ordered = [i for i in missing if i >= start] + [i for i in missing if i < start]
+        jobs = [(i, self._keys[i], self._segments[i].text) for i in ordered]
+        self._synth_total = len(self._segments)
+        self._synth_done = self._synth_total - len(missing)
+        self._start_synth_thread(jobs, synth, secret)
+        return True
+
+    def _start_synth_thread(self, jobs: list[tuple[int, str, str]], synth: SynthFn, secret: str) -> None:
+        thread = QThread(self)
+        worker = _SynthesisWorker(self._generation, self._cache, jobs, synth, secret)
+        worker.moveToThread(thread)
+        thread.started.connect(worker.run)
+        worker.segment_ready.connect(self._on_segment_ready)
+        worker.failed.connect(self._on_synth_failed)
+        worker.finished.connect(thread.quit)
+        # No deleteLater on 'finished': Qt could delete worker/thread before the
+        # dialog drops its references. The worker is owned by Python, the thread
+        # is released in _on_synth_thread_finished.
+        thread.finished.connect(self._on_synth_thread_finished)
+        self._synth_thread = thread
+        self._synth_worker = worker
+        thread.start()
+        self._update_status()
+        self._update_controls()
+
+    def _show_error_status(self, message: str) -> None:
+        self._invalidate_status_clear()
+        _set_status(self._status_label, message, "error")
+        self._update_controls()
+
+    @pyqtSlot(int, int, str, bool)
+    def _on_segment_ready(self, generation: int, index: int, path: str, from_cache: bool) -> None:
+        if generation != self._generation:
+            return
+        if not self._player.is_ready(index):
+            self._synth_done += 1
+        self._player.set_segment(index, path, wav_duration_ms(path))
+        if self._pending_export_path and self._player.all_ready():
+            self._run_export()
+        self._update_status()
+        self._update_controls()
+
+    @pyqtSlot(int, str)
+    def _on_synth_failed(self, generation: int, message: str) -> None:
+        if generation != self._generation:
+            return
+        self._retry_play = self._player.state() in (SegmentPlayer.WAITING, SegmentPlayer.PLAYING)
+        self._retry_export = self._pending_export_path
+        self._pending_export_path = None
+        if self._player.state() == SegmentPlayer.WAITING:
+            self._player.stop()
+        self._invalidate_status_clear()
+        self._error_message = message
+        self._update_status()
+        self._update_controls()
+
+    def _on_synth_thread_finished(self) -> None:
+        # A cancelled thread can report 'finished' (queued) after a new job has
+        # started; it must not clear the references of the newer thread.
+        sender = self.sender()
+        if sender is not None and sender not in self._detached_threads:
+            sender.deleteLater()
+        if sender is not None and self._synth_thread is not None and sender is not self._synth_thread:
+            return
+        self._synth_thread = None
+        self._synth_worker = None
+        self._update_status()
+        self._update_controls()
+
+    def _detach_synth_thread(self) -> None:
+        """Cancel the synthesis thread. If it does not stop in time (blocking network
+        call), it is detached from the dialog but kept referenced until 'finished'.
+        Idempotent."""
+        worker = self._synth_worker
+        thread = self._synth_thread
+        if worker is not None:
+            for sig, callback in (
+                (worker.segment_ready, self._on_segment_ready),
+                (worker.failed, self._on_synth_failed),
+            ):
+                try:
+                    sig.disconnect(callback)
+                except TypeError:
+                    pass
+            worker.request_cancel()
+        if thread is not None:
+            thread.requestInterruption()
+            if not thread.wait(DETACH_WAIT_MS):
+                try:
+                    thread.setParent(None)
+                except Exception:
+                    pass
+                thread._detached_worker = worker  # type: ignore[attr-defined]
+                self._detached_threads.append(thread)
+                thread.finished.connect(lambda t=thread: self._on_detached_thread_finished(t))
+        self._synth_worker = None
+        self._synth_thread = None
+
+    def _on_detached_thread_finished(self, thread: QThread) -> None:
+        self._detached_threads = [t for t in self._detached_threads if t is not thread]
+        thread.deleteLater()
+
+    @pyqtSlot()
+    def _on_retry_clicked(self) -> None:
+        self._error_message = None
+        retry_play, retry_export = self._retry_play, self._retry_export
+        self._retry_play, self._retry_export = False, None
+        self._pending_export_path = retry_export
+        if not self._ensure_audio():
+            self._pending_export_path = None
+            return
+        if retry_play or not retry_export:
+            self._player.play()
+        if self._pending_export_path and self._player.all_ready():
+            self._run_export()
+        self._update_status()
+        self._update_controls()
+
+    # ------------------------------------------------------------ playback
     @pyqtSlot()
     def _on_speak_clicked(self) -> None:
-        if self._is_speaking():
-            self._stop_tts()
+        state = self._player.state()
+        if state in (SegmentPlayer.PLAYING, SegmentPlayer.WAITING):
+            self._player.pause()
             return
-        self._pending_export_path = None
-        self._start_tts()
-
-    @pyqtSlot()
-    def _on_replay_clicked(self) -> None:
-        if not self._last_tts_text:
+        if state == SegmentPlayer.PAUSED:
+            self._player.play()
             return
-        if self._is_speaking():
-            self._stop_tts()
-        self._pending_export_path = None
-        self._start_tts(text=self._last_tts_text)
-
-    @pyqtSlot()
-    def _on_export_clicked(self) -> None:
-        if self._is_speaking():
-            return
-        text = self._current_tts_text()
-        if not text:
+        if self._plan_timer.isActive() or self._plan_text != self._text_edit.toPlainText():
+            self._rebuild_plan()
+        if not self._segments:
             self._invalidate_status_clear()
             _set_status(self._status_label, t("tts.status.no_text"), "error")
             return
-        if not _find_ffmpeg():
+        self._error_message = None
+        if not self._ensure_audio():
+            return
+        self._player.play()
+
+    @pyqtSlot()
+    def _on_stop_clicked(self) -> None:
+        was_active = self._is_active()
+        self._stop_tts()
+        if was_active:
+            self._invalidate_status_clear()
+            self._show_transient(t("tts.status.cancelled"), "warning", 2000)
+
+    def _stop_tts(self) -> None:
+        self._player.stop()
+        self._detach_synth_thread()
+        self._kill_export_process()
+        self._cleanup_export_temp()
+        self._cleanup_export_source()
+        self._pending_export_path = None
+        self._retry_play = False
+        self._retry_export = None
+        self._highlight_segment(-1)
+        self._update_controls()
+
+    def _on_player_state_changed(self, state: str) -> None:
+        if state == SegmentPlayer.STOPPED:
+            self._highlight_segment(-1)
+        self._update_status()
+        self._update_controls()
+        if state == SegmentPlayer.STOPPED and not self._is_active():
+            # Text edits made while playback was locked are planned now.
+            if self._plan_text != self._text_edit.toPlainText():
+                self._rebuild_plan()
+
+    def _on_player_segment_changed(self, index: int) -> None:
+        self._highlight_segment(index)
+        self._update_status()
+
+    def _on_player_position_changed(self, position: int) -> None:
+        if self._slider_dragging:
+            return
+        self._slider.blockSignals(True)
+        self._slider.setValue(position)
+        self._slider.blockSignals(False)
+        self._time_label.setText(_format_ms(position))
+
+    def _on_player_duration_changed(self, duration: int) -> None:
+        self._slider.blockSignals(True)
+        self._slider.setMaximum(max(0, duration))
+        self._slider.blockSignals(False)
+        self._duration_label.setText(_format_ms(duration))
+        self._slider.setEnabled(duration > 0)
+
+    def _on_player_finished(self) -> None:
+        self._invalidate_status_clear()
+        self._show_transient(t("tts.status.done"), "success")
+        self._update_controls()
+
+    def _on_player_error(self, message: str) -> None:
+        if message == "player-not-found":
+            message = t("tts.status.player_missing")
+        self._invalidate_status_clear()
+        _set_status(self._status_label, t("tts.status.error").format(message=message), "error")
+        self._update_controls()
+
+    def _on_slider_pressed(self) -> None:
+        self._slider_dragging = True
+
+    def _on_slider_moved(self, value: int) -> None:
+        self._time_label.setText(_format_ms(value))
+
+    def _on_slider_released(self) -> None:
+        self._slider_dragging = False
+        self._player.seek(self._slider.value())
+
+    def _on_slider_value_changed(self, value: int) -> None:
+        # Keyboard steps and clicks on the groove; drags seek on release.
+        if not self._slider_dragging:
+            self._player.seek(value)
+
+    def _highlight_segment(self, index: int) -> None:
+        if not hasattr(self, "_text_edit"):
+            return
+        if not 0 <= index < len(self._segments) or self._plan_text != self._text_edit.toPlainText():
+            self._text_edit.setExtraSelections([])
+            return
+        segment = self._segments[index]
+        start = _utf16_offset(self._plan_text, segment.start)
+        end = _utf16_offset(self._plan_text, segment.end)
+        cursor = QTextCursor(self._text_edit.document())
+        cursor.setPosition(start)
+        cursor.setPosition(end, QTextCursor.MoveMode.KeepAnchor)
+        selection = QTextEdit.ExtraSelection()
+        selection.cursor = cursor
+        fmt = QTextCharFormat()
+        fmt.setBackground(QColor(HIGHLIGHT_BACKGROUND))
+        fmt.setForeground(QColor(theme.APP_TEXT))
+        selection.format = fmt
+        self._text_edit.setExtraSelections([selection])
+
+        # Keep the spoken paragraph visible (jump, no animation).
+        anchor = QTextCursor(self._text_edit.document())
+        anchor.setPosition(start)
+        rect = self._text_edit.cursorRect(anchor)
+        viewport_height = self._text_edit.viewport().height()
+        if rect.top() < 0 or rect.bottom() > viewport_height:
+            bar = self._text_edit.verticalScrollBar()
+            bar.setValue(bar.value() + rect.top() - viewport_height // 4)
+
+    # -------------------------------------------------------------- export
+    def _on_export_clicked(self) -> None:
+        self._open_export_menu()
+
+    def _on_export_format(self, fmt: str) -> None:
+        spec = next(item for item in EXPORT_FORMATS if item[0] == fmt)
+        _fmt, _label, file_filter, suffix, needs_ffmpeg = spec
+        if self._plan_timer.isActive() or self._plan_text != self._text_edit.toPlainText():
+            self._rebuild_plan()
+        if not self._segments:
+            self._invalidate_status_clear()
+            _set_status(self._status_label, t("tts.status.no_text"), "error")
+            return
+        if needs_ffmpeg and not _find_ffmpeg():
             self._invalidate_status_clear()
             _set_status(self._status_label, t("tts.status.export_ffmpeg_missing"), "error")
             self._schedule_status_clear(2500)
             return
-        default_name = t("tts.export.default_filename_prefix") + datetime.now().strftime("%Y-%m-%d_%H-%M-%S") + ".ogg"
-        suggested_path = str(Path.home() / default_name)
+        default_name = t("tts.export.default_filename_prefix") + datetime.now().strftime("%Y-%m-%d_%H-%M-%S") + suffix
         selected_path, selected_filter = QFileDialog.getSaveFileName(
             self,
             t("tts.export.dialog_title"),
-            suggested_path,
-            "Audio (*.ogg *.opus *.mp3);;Ogg (*.ogg);;Opus (*.opus);;MP3 (*.mp3)",
+            str(Path.home() / default_name),
+            file_filter,
         )
         if not selected_path:
             return
+        self._error_message = None
         self._pending_export_path = _normalize_export_path(selected_path, selected_filter)
-        self._start_tts(text=text)
-
-    @pyqtSlot()
-    def _on_pause_clicked(self) -> None:
-        if not self._aplay_proc or self._aplay_proc.state() == QProcess.ProcessState.NotRunning:
+        if not self._ensure_audio():
+            self._pending_export_path = None
+            self._update_controls()
             return
-        pid = self._aplay_proc.processId()
-        if not pid:
+        if self._player.all_ready():
+            self._run_export()
+        self._update_status()
+        self._update_controls()
+
+    def _run_export(self) -> None:
+        output_path = self._pending_export_path
+        paths = [p for p in self._player.paths() if p]
+        if not output_path or len(paths) != len(self._segments):
             return
         try:
-            if self._is_paused:
-                os.kill(pid, signal.SIGCONT)
-                self._is_paused = False
-                self._btn_pause.setText(t("tts.button.pause"))
-                self._status_label.setText(t("tts.status.playback"))
+            if len(paths) == 1:
+                source = paths[0]
             else:
-                os.kill(pid, signal.SIGSTOP)
-                self._is_paused = True
-                self._btn_pause.setText(t("tts.button.resume"))
-                self._status_label.setText(t("tts.status.paused"))
-        except OSError:
-            pass
-
-    def _start_tts(self, text: Optional[str] = None) -> None:
-        if text is None:
-            text = self._current_tts_text()
-        if not text:
-            self._invalidate_status_clear()
-            _set_status(self._status_label, t("tts.status.no_text"), "error")
-            return
-        self._last_tts_text = text
-        self._btn_replay.setEnabled(True)
-
-        provider = self._current_provider()
-        if provider == "openai":
-            self._start_cloud_tts(text)
-        else:
-            self._start_piper_tts(text)
-
-    def _start_piper_tts(self, text: str) -> None:
-        if not self._piper_path:
-            self._invalidate_status_clear()
-            _set_status(self._status_label, _piper_install_hint(), "error")
+                fd, source = tempfile.mkstemp(prefix="blitztext-export-", suffix=".wav", dir=TTS_RUNTIME_DIR)
+                os.close(fd)
+                self._export_source_temp = source
+                concat_wavs(paths, source)
+        except (OSError, ValueError, EOFError, wave.Error) as exc:
+            self._abort_export(t("tts.status.error").format(message=str(exc)))
             return
 
-        model_path = self._current_voice()
-        if not model_path:
+        if Path(output_path).suffix.lower() == ".wav":
+            temp_path: Optional[str] = None
+            try:
+                temp_path = _make_export_temp_path(output_path)
+                shutil.copyfile(source, temp_path)
+                os.replace(temp_path, output_path)
+            except OSError as exc:
+                _safe_unlink(temp_path)
+                self._abort_export(t("tts.status.error").format(message=str(exc)))
+                return
+            self._pending_export_path = None
+            self._cleanup_export_source()
             self._invalidate_status_clear()
-            _set_status(self._status_label, t("tts.status.no_voice_path"), "error")
+            self._show_transient(t("tts.status.export_done"), "success")
+            self._update_controls()
             return
-
-        wav_path = self._prepare_new_tts_job()
-        proc = QProcess(self)
-        proc.setProgram(self._piper_path)
-        proc.setArguments([
-            "--model", model_path,
-            "--length_scale", str(float(self._config.tts_speed)),
-            "--output_file", wav_path,
-        ])
-        proc.finished.connect(self._on_piper_finished)
-        proc.errorOccurred.connect(self._on_tts_error)
-        self._piper_proc = proc
-
-        _set_status(self._status_label, t("tts.status.synthesis"))
-        self._btn_speak.setText(t("tts.button.stop"))
-        self._update_speak_button_state()
-
-        proc.start()
-        proc.write(text.encode("utf-8"))
-        proc.closeWriteChannel()
-
-    def _start_cloud_tts(self, text: str) -> None:
-        if not self._config.tts_openai_consent:
-            self._invalidate_status_clear()
-            _set_status(self._status_label, t("tts.status.openai_not_confirmed"), "error")
-            self._update_speak_button_state()
-            return
-        service = CloudTtsService(self._config)
-        if not service.is_available():
-            self._invalidate_status_clear()
-            _set_status(self._status_label, _openai_tts_install_hint(), "error")
-            self._update_speak_button_state()
-            return
-
-        wav_path = self._prepare_new_tts_job()
-        thread = QThread(self)
-        worker = _CloudTtsWorker(service, text, wav_path)
-        worker.moveToThread(thread)
-        thread.started.connect(worker.run)
-        worker.finished.connect(self._on_cloud_finished)
-        worker.error.connect(self._on_cloud_error)
-        worker.finished.connect(thread.quit)
-        worker.error.connect(thread.quit)
-        thread.finished.connect(worker.deleteLater)
-        thread.finished.connect(thread.deleteLater)
-        thread.finished.connect(self._on_cloud_thread_finished)
-        self._cloud_thread = thread
-        self._cloud_worker = worker
-
-        _set_status(self._status_label, t("tts.status.cloud_synthesis"))
-        self._btn_speak.setText(t("tts.button.stop"))
-        self._btn_pause.setEnabled(False)
-        thread.start()
-        self._update_speak_button_state()
+        self._start_export_process(source)
 
     def _start_export_process(self, input_wav: str) -> None:
         output_path = self._pending_export_path
@@ -804,242 +1469,36 @@ class TtsWindow(QDialog):
         export_proc.setProgram(program)
         export_proc.setArguments(args)
         export_proc.finished.connect(self._on_export_finished)
-        export_proc.errorOccurred.connect(self._on_tts_error)
+        export_proc.errorOccurred.connect(self._on_export_error)
         self._export_proc = export_proc
-
-        _set_status(self._status_label, t("tts.status.exporting"))
-        self._btn_speak.setText(t("tts.button.stop"))
-        self._btn_pause.setEnabled(False)
-        self._is_paused = False
-        self._btn_pause.setText(t("tts.button.pause"))
-        self._update_speak_button_state()
+        self._invalidate_status_clear()
+        self._update_status()
+        self._update_controls()
         export_proc.start()
 
-    def _stop_tts(self) -> None:
-        for attr in ("_piper_proc", "_aplay_proc", "_export_proc"):
-            proc = getattr(self, attr, None)
-            if proc is None:
-                continue
-            for sig in ("finished", "errorOccurred"):
-                try:
-                    getattr(proc, sig).disconnect()
-                except TypeError:
-                    pass
-            try:
-                if attr == "_aplay_proc" and self._is_paused:
-                    pid = proc.processId()
-                    if pid:
-                        try:
-                            os.kill(pid, signal.SIGCONT)
-                        except OSError:
-                            pass
-                proc.terminate()
-                if not proc.waitForFinished(500):
-                    proc.kill()
-                    proc.waitForFinished(500)
-            except Exception:
-                pass
-            proc.deleteLater()
-            setattr(self, attr, None)
-
-        self._detach_cloud_thread()
-        self._cleanup_export_temp()
-        self._cleanup_active_wav()
-        self._pending_export_path = None
-
-        self._btn_speak.setText(t("tts.button.speak"))
-        self._btn_pause.setEnabled(False)
-        self._is_paused = False
-        self._btn_pause.setText(t("tts.button.pause"))
-        _set_status(self._status_label, t("tts.status.cancelled"), "warning")
-        self._update_speak_button_state()
-        self._schedule_status_clear(2000)
-
-    def _cleanup_cloud_state(self) -> None:
-        self._cloud_worker = None
-        self._cloud_thread = None
-
-    def _detach_cloud_thread(self) -> None:
-        """Bricht den Cloud-Thread ab. Beendet er sich nicht rechtzeitig (blockierender
-        Netzwerkaufruf), wird er vom Dialog entkoppelt, aber bis 'finished' in
-        ``self._detached_cloud_threads`` referenziert gehalten -- sonst koennte PyQt den
-        noch laufenden QThread zerstoeren ("destroyed while running"). Idempotent: nach dem
-        Detach ist der aktive Slot None, ein erneuter Aufruf ist ein No-op."""
-        worker = self._cloud_worker
-        thread = self._cloud_thread
-        if worker is not None:
-            for sig, callback in (
-                (worker.finished, self._on_cloud_finished),
-                (worker.error, self._on_cloud_error),
-            ):
-                try:
-                    sig.disconnect(callback)
-                except TypeError:
-                    pass
-            worker.request_cancel()
-        if thread is not None:
-            thread.requestInterruption()
-            thread.quit()
-            if not thread.wait(1500):
-                # Thread haengt noch (z. B. im Netzwerkaufruf): vom Dialog loesen und
-                # referenziert halten, bis er 'finished' meldet. Erst dann deleteLater.
-                try:
-                    thread.setParent(None)
-                except Exception:
-                    pass
-                # Worker am Thread festhalten, damit auch seine Python-Referenz bleibt.
-                thread._detached_worker = worker  # type: ignore[attr-defined]
-                self._detached_cloud_threads.append(thread)
-                thread.finished.connect(
-                    lambda t=thread: self._on_detached_thread_finished(t)
-                )
-        self._cleanup_cloud_state()
-
-    def _on_detached_thread_finished(self, thread: QThread) -> None:
-        """Gibt einen detachten Cloud-Thread erst frei, nachdem er wirklich beendet ist."""
-        self._detached_cloud_threads = [
-            t for t in self._detached_cloud_threads if t is not thread
-        ]
-        thread.deleteLater()
-
-    @pyqtSlot(str)
-    def _on_cloud_finished(self, wav_path: str) -> None:
-        self._cleanup_cloud_state()
-        if self._pending_export_path:
-            self._start_export_process(wav_path)
-            return
-        self._status_label.setText(t("tts.status.playback"))
-        program, args = _playback_command(wav_path)
-        aplay = QProcess(self)
-        aplay.setProgram(program)
-        aplay.setArguments(args)
-        aplay.finished.connect(self._on_aplay_finished)
-        aplay.errorOccurred.connect(self._on_tts_error)
-        self._aplay_proc = aplay
-        self._is_paused = False
-        self._btn_pause.setText(t("tts.button.pause"))
-        self._btn_pause.setEnabled(True)
-        self._btn_speak.setText(t("tts.button.stop"))
-        aplay.start()
-
-    @pyqtSlot(str)
-    def _on_cloud_error(self, message: str) -> None:
-        self._cleanup_cloud_state()
-        self._cleanup_export_temp()
-        self._cleanup_active_wav()
+    def _abort_export(self, status_text: str) -> None:
         self._invalidate_status_clear()
-        _set_status(self._status_label, t("tts.status.error").format(message=message), "error")
-        self._btn_speak.setText(t("tts.button.speak"))
-        self._btn_pause.setEnabled(False)
-        self._is_paused = False
-        self._btn_pause.setText(t("tts.button.pause"))
-        self._update_speak_button_state()
-        self._schedule_status_clear(2500)
-
-    def _on_cloud_thread_finished(self) -> None:
-        # A cancelled thread can report 'finished' (queued) after a new job has
-        # started; it must not clear the references of the newer thread.
-        sender = self.sender()
-        if sender is not None and self._cloud_thread is not None and sender is not self._cloud_thread:
-            return
-        self._cleanup_cloud_state()
-        self._update_speak_button_state()
-
-    @pyqtSlot(int, QProcess.ExitStatus)
-    def _on_piper_finished(self, exit_code: int, exit_status: QProcess.ExitStatus) -> None:
-        proc = self._piper_proc
-        wav_path = self._current_wav_path()
-        self._piper_proc = None
-
-        if exit_status != QProcess.ExitStatus.NormalExit or exit_code != 0:
-            stderr = ""
-            if proc is not None:
-                stderr = bytes(proc.readAllStandardError()).decode("utf-8", "replace").strip()
-                proc.deleteLater()
-            self._cleanup_export_temp()
-            self._cleanup_active_wav()
-            msg = stderr or f"Exit {exit_code}"
-            self._invalidate_status_clear()
-            _set_status(self._status_label, t("tts.status.error").format(message=msg), "error")
-            self._btn_speak.setText(t("tts.button.speak"))
-            self._update_speak_button_state()
-            self._schedule_status_clear(2500)
-            return
-        if proc is not None:
-            proc.deleteLater()
-
-        if self._pending_export_path and wav_path:
-            self._start_export_process(wav_path)
-            return
-
-        if not wav_path:
-            self._invalidate_status_clear()
-            _set_status(
-                self._status_label,
-                t("tts.status.error").format(message=t("tts.status.missing_wav_output")),
-                "error",
-            )
-            self._btn_speak.setText(t("tts.button.speak"))
-            self._update_speak_button_state()
-            self._schedule_status_clear(2500)
-            return
-
-        self._status_label.setText(t("tts.status.playback"))
-        program, args = _playback_command(wav_path)
-        aplay = QProcess(self)
-        aplay.setProgram(program)
-        aplay.setArguments(args)
-        aplay.finished.connect(self._on_aplay_finished)
-        aplay.errorOccurred.connect(self._on_tts_error)
-        self._aplay_proc = aplay
-        self._is_paused = False
-        self._btn_pause.setText(t("tts.button.pause"))
-        self._btn_pause.setEnabled(True)
-        aplay.start()
-
-    @pyqtSlot(int, QProcess.ExitStatus)
-    def _on_aplay_finished(self, exit_code: int, exit_status: QProcess.ExitStatus) -> None:
-        proc = self._aplay_proc
-        self._aplay_proc = None
-        self._btn_speak.setText(t("tts.button.speak"))
-        self._btn_pause.setEnabled(False)
-        self._is_paused = False
-        self._btn_pause.setText(t("tts.button.pause"))
-        if exit_status == QProcess.ExitStatus.NormalExit and exit_code == 0:
-            _set_status(self._status_label, t("tts.status.done"), "success")
-        else:
-            stderr = ""
-            if proc is not None:
-                stderr = bytes(proc.readAllStandardError()).decode("utf-8", "replace").strip()
-            msg = stderr or f"Exit {exit_code}"
-            self._invalidate_status_clear()
-            _set_status(self._status_label, t("tts.status.error").format(message=msg), "error")
-        if proc is not None:
-            proc.deleteLater()
+        self._kill_export_process()
         self._cleanup_export_temp()
-        self._cleanup_active_wav()
-        self._update_speak_button_state()
-        if exit_status == QProcess.ExitStatus.NormalExit and exit_code == 0:
-            self._schedule_status_clear(2500)
+        self._cleanup_export_source()
+        self._pending_export_path = None
+        _set_status(self._status_label, status_text, "error")
+        self._update_controls()
+        self._schedule_status_clear(4000)
 
     @pyqtSlot(int, QProcess.ExitStatus)
     def _on_export_finished(self, exit_code: int, exit_status: QProcess.ExitStatus) -> None:
         proc = self._export_proc
         export_temp_path = self._export_temp_path
         output_path = self._pending_export_path
-        clear_status_later = False
         self._export_proc = None
-        self._btn_speak.setText(t("tts.button.speak"))
-        self._btn_pause.setEnabled(False)
-        self._is_paused = False
-        self._btn_pause.setText(t("tts.button.pause"))
         self._pending_export_path = None
         if exit_status == QProcess.ExitStatus.NormalExit and exit_code == 0 and export_temp_path and output_path:
             try:
                 os.replace(export_temp_path, output_path)
-                _set_status(self._status_label, t("tts.status.export_done"), "success")
                 self._export_temp_path = None
-                clear_status_later = True
+                self._invalidate_status_clear()
+                self._show_transient(t("tts.status.export_done"), "success")
             except OSError as exc:
                 self._invalidate_status_clear()
                 _set_status(self._status_label, t("tts.status.error").format(message=str(exc)), "error")
@@ -1048,57 +1507,66 @@ class TtsWindow(QDialog):
             stderr = ""
             if proc is not None:
                 stderr = bytes(proc.readAllStandardError()).decode("utf-8", "replace").strip()
-            msg = stderr or f"Exit {exit_code}"
+            lines = stderr.splitlines()
+            msg = lines[-1] if lines else f"Exit {exit_code}"
             self._invalidate_status_clear()
             _set_status(self._status_label, t("tts.status.error").format(message=msg), "error")
             self._cleanup_export_temp()
         if proc is not None:
             proc.deleteLater()
-        self._cleanup_active_wav()
-        self._update_speak_button_state()
-        if clear_status_later:
-            self._schedule_status_clear(2500)
+        self._cleanup_export_source()
+        self._update_controls()
+        if not self._is_active() and not self._transient and self._status_label.property("status") != "error":
+            self._update_status()
 
     @pyqtSlot(QProcess.ProcessError)
-    def _on_tts_error(self, error: QProcess.ProcessError) -> None:
-        self._invalidate_status_clear()
+    def _on_export_error(self, error: QProcess.ProcessError) -> None:
         if error == QProcess.ProcessError.FailedToStart:
-            if self._export_proc is not None or self._pending_export_path:
-                self._status_label.setText(t("tts.status.export_ffmpeg_missing"))
-            else:
-                self._status_label.setText(_piper_install_hint() if self._current_provider() == "piper" else _openai_tts_install_hint())
+            self._abort_export(t("tts.status.export_ffmpeg_missing"))
         else:
-            self._status_label.setText(t("tts.status.error").format(message=error.name))
-        theme.set_status_role(self._status_label, "error")
-        self._btn_speak.setText(t("tts.button.speak"))
-        self._btn_pause.setEnabled(False)
-        self._is_paused = False
-        self._btn_pause.setText(t("tts.button.pause"))
-        self._pending_export_path = None
-        for attr in ("_piper_proc", "_aplay_proc", "_export_proc"):
-            proc = getattr(self, attr, None)
-            if proc is not None:
-                proc.deleteLater()
-                setattr(self, attr, None)
-        self._cleanup_export_temp()
-        self._cleanup_active_wav()
-        self._update_speak_button_state()
+            self._abort_export(t("tts.status.error").format(message=error.name))
 
-    def _clear_status(self) -> None:
-        if not self._is_speaking():
-            self._refresh_status_hint()
+    def _kill_export_process(self) -> None:
+        proc = self._export_proc
+        self._export_proc = None
+        if proc is None:
+            return
+        for sig in (proc.finished, proc.errorOccurred):
+            try:
+                sig.disconnect()
+            except TypeError:
+                pass
+        if proc.state() != QProcess.ProcessState.NotRunning:
+            proc.terminate()
+            if not proc.waitForFinished(500):
+                proc.kill()
+                proc.waitForFinished(500)
+        proc.deleteLater()
 
+    def _cleanup_export_temp(self) -> None:
+        _safe_unlink(self._export_temp_path)
+        self._export_temp_path = None
+
+    def _cleanup_export_source(self) -> None:
+        # Only the concatenated temp file; cached segments stay for reuse.
+        _safe_unlink(self._export_source_temp)
+        self._export_source_temp = None
+
+    # ------------------------------------------------------------ lifecycle
     def _shutdown_playback(self) -> None:
-        """Stoppt laufende Prozesse und loest den Cloud-Thread vom Dialog. Idempotent."""
-        if self._is_speaking():
-            self._stop_tts()
-        # Sicherstellen, dass kein Cloud-Thread mehr am Dialog haengt, bevor er zerstoert wird.
-        self._detach_cloud_thread()
+        """Stops processes and detaches the synthesis thread. Idempotent."""
+        self._plan_timer.stop()
+        self._player.stop()
+        self._detach_synth_thread()
+        self._kill_export_process()
+        self._cleanup_export_temp()
+        self._cleanup_export_source()
+        self._pending_export_path = None
 
     def done(self, result: int) -> None:
-        # accept()/reject() (Schliessen-Button, Esc) laufen ueber done() und loesen
-        # kein closeEvent aus. Der Owner gibt den Dialog bei 'finished' frei; ein
-        # noch laufender Kind-QThread wuerde dann die App per qFatal beenden.
+        # accept()/reject() (close button, Esc) go through done() without a
+        # closeEvent. The owner releases the dialog on 'finished'; a running
+        # child QThread would then abort the app via qFatal.
         self._shutdown_playback()
         super().done(result)
 

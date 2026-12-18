@@ -40,7 +40,7 @@ Blitztext Linux ist ein Hotkey-gesteuerter Sprachassistent, der gesprochene Spra
 - **Mehrsprachige Oberfläche (EN/DE):** Schalte die App-Oberfläche zwischen Deutsch und Englisch um – unter **Einstellungen → Allgemein → „Sprache der Oberfläche"** (die Änderung greift nach einem Neustart der App).
 - **Compose-Fenster:** Text eintippen, einfügen oder hineindiktieren, eine Text-Aktion wählen und von der KI umschreiben lassen — ganz ohne Mikrofon. Mit Tonfall-Auswahl, eigener Anweisung samt Prompt-Prüfung, Varianten-Navigation und Signatur-Unterstützung.
 - **OpenRouter & eigene LLM-Endpunkte:** Nutze OpenRouter oder eine beliebige OpenAI-kompatible API als Alternative zu OpenAI für alle KI-Workflows.
-- **Audio-Export:** Speichere die Ausgabe der Vorlesefunktion direkt als Audiodatei.
+- **Audio-Export:** Speichere die Vorlese-Ausgabe direkt am Player als MP3, Ogg Opus oder WAV; bereits erzeugtes Audio wird wiederverwendet statt neu erzeugt.
 - **Eigennamen / Begriffe:** Erweitere das Vokabular der KI um eigene Begriffe, Namen oder Fachwörter für perfekte Transkriptionen.
 - **Lokale Transkript-Bereinigung:** Vor dem Einfügen bzw. Umschreiben werden Füllwörter („äh“) und Stottern entfernt, Wörter mit denselben Buchstaben wie einer deiner Begriffe erhalten deine Schreibweise („Blitz Text“ → „Blitztext“), und optionale feste Regeln aus `workflows.replacements` in der `config.json` (`{"spoken": "n acht n", "written": "n8n"}`) werden angewendet. Ohne KI, alles andere bleibt unverändert.
 - **Globale Hotkeys:** Jederzeit von überall im System aufnehmen.
@@ -246,7 +246,7 @@ Zusätzlich zu den Workflows bietet das Tool drei Komfort-Funktionen:
 | :--- | :--- |
 | **Diktat-Modus** | Umschalter. Ist er aktiv, werden alle Transkripte als Diktat-Einträge gesammelt und einzeln als Markdown-Datei gespeichert. Im Verlauf erscheint dann eine Schaltfläche **Zusammenführen**, die alle Einträge kombiniert und in die Zwischenablage kopiert. |
 | **Verlauf…** | Öffnet ein Fenster mit den letzten Transkripten. Pro Eintrag: In Zwischenablage kopieren oder löschen. Der **Schließen**-Knopf oder <kbd>Esc</kbd> schließt das Fenster. |
-| **Vorlesen…** | Lässt dir beliebigen Text vorlesen — lokal per **Piper TTS** (Standard) oder optional über **OpenAI Cloud-TTS** (inklusive Anbieter-, Stimmen- und Modellauswahl). Nutze die Schaltfläche **Exportieren**, um die Audioausgabe als Datei zu speichern. |
+| **Vorlesen…** | Lässt dir beliebigen Text vorlesen — lokal per **Piper TTS** (Standard) oder optional über **OpenAI Cloud-TTS** (inklusive Anbieter-, Stimmen- und Modellauswahl). Der Player bietet Wiedergabe/Pause, ±10 s, einen verschiebbaren Fortschrittsbalken und Tempo und hebt den gerade gelesenen Absatz hervor. **Exportieren** (MP3, Ogg Opus, WAV) nutzt das bereits erzeugte Audio: Jeder Absatz wird pro Stimme, Tempo und Modell nur einmal erzeugt, auch beim erneuten Abspielen. Tastenkürzel: <kbd>Strg</kbd>+<kbd>Leertaste</kbd> Wiedergabe/Pause, <kbd>Alt</kbd>+<kbd>←</kbd>/<kbd>→</kbd> springen, <kbd>Strg</kbd>+<kbd>E</kbd> Export. |
 
 > [!NOTE]
 > **Diktat-Notizen** werden ausschließlich in einen Ordner **innerhalb des Home-Verzeichnisses** geschrieben (Schutz gegen Pfad-Ausbruch), mit Berechtigungen `0o600`.
@@ -579,7 +579,9 @@ Dieses Projekt wurde mit Unterstützung künstlicher Intelligenz (AI-assisted) e
 │   ├── main_window.py      # Hauptanwendungsfenster
 │   ├── paste_service.py    # Wayland-Clipboard-Integration
 │   ├── transcribe.py       # Whisper-Transkription
-│   ├── tts_window.py       # Vorlese-Fenster mit Audio-Export
+│   ├── tts_window.py       # Vorlese-Fenster mit Player und Audio-Export
+│   ├── tts_cache.py        # Audio-Cache für Vorlesen und Export
+│   ├── tts_player.py       # Absatzweise Wiedergabe mit Springen
 │   ├── workflows.py        # Workflow-Definitionen
 │   └── writing_presets.py  # Text-Aktionen und Migration alter Presets
 ├── packaging/flatpak/      # Experimenteller Flatpak-MVP-Spike (siehe oben)
