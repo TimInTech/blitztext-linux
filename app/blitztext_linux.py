@@ -730,6 +730,7 @@ class _WorkerSignals(QObject):
     no_speech = pyqtSignal()
     error = pyqtSignal(str)
     finished = pyqtSignal(object)
+    recording_cached = pyqtSignal(str, str)
 
 
 class _TranscribeWorker(QRunnable):
@@ -847,6 +848,7 @@ class _TranscribeWorker(QRunnable):
                     # Never lose what was said: keep the raw text on the clipboard.
                     if cache_key:
                         self._cache_call("update", cache_key, status="rewrite_failed")
+                        self._emit("recording_cached", cache_key, transcript)
                     try:
                         self.paste_service.clipboard_only(transcript)
                         hint = t("error.rewrite_failed.saved")
@@ -864,6 +866,7 @@ class _TranscribeWorker(QRunnable):
 
             if cache_key:
                 self._cache_call("update", cache_key, status="done", result=result_text)
+                self._emit("recording_cached", cache_key, "")
             self._emit("result", result_text)
         except Exception as e:
             if cache_key:
@@ -879,6 +882,71 @@ class _TranscribeWorker(QRunnable):
             except (OSError, AudioRecorderError) as exc:
                 logger.warning("Failed to delete temp WAV file %s: %s", self.wav_file, exc)
             self._emit("finished", self)
+
+
+class _RerunSignals(QObject):
+    result = pyqtSignal(object, str)
+    error = pyqtSignal(str)
+    finished = pyqtSignal(object)
+
+
+class _RerunWorker(QRunnable):
+    """Read an immutable recording and deliver only to the clipboard."""
+
+    def __init__(self, config, entry, paste_service, workflow=None, preset=None, llm=None):
+        super().__init__()
+        self.signals = _RerunSignals()
+        self.config = config
+        self.entry = entry
+        self.paste_service = paste_service
+        self.workflow = workflow
+        self.preset = preset
+        self.llm = llm
+        self.raw = None
+
+    def _transcribe(self, meta, audio):
+        from tempfile import NamedTemporaryFile
+        from app.tts_cache import runtime_dir
+
+        cfg = self.config
+        backend = cfg.backend
+        cloud = {"openrouter", "openai-cloud"}
+        if meta["mode"] == WorkflowType.LOCAL.value and backend in cloud:
+            backend = "faster-whisper"
+        with NamedTemporaryFile(dir=runtime_dir(), suffix=".wav") as wav:
+            wav.write(audio)
+            wav.flush()
+            text = transcribe(
+                wav_file=Path(wav.name), model=cfg.model, language=cfg.language,
+                backend=backend, custom_terms=cfg.custom_terms,
+                api_key=cfg.resolve_transcription_api_key() if backend in cloud else "",
+            )
+        return clean_transcript(text, cfg.custom_terms, cfg.replacements, cfg.language)
+
+    def run(self):
+        try:
+            cached = DictationCache(self.config).get(self.entry.cache_key)
+            if not cached:
+                raise ValueError(t("history.cache_missing"))
+            meta, audio = cached
+            if self.workflow is None:
+                self.raw = result = self._transcribe(meta, audio)
+                if not result or not result.strip():
+                    raise ValueError(t("notify.no_speech.message"))
+            else:
+                # A second transcription has its own raw text for this recording.
+                self.raw = self.entry.raw_override or meta.get("raw_transcript")
+                if not self.raw or not self.raw.strip():
+                    raise ValueError(t("history.raw_missing"))
+                result = self.llm.rewrite_text(self.workflow, self.raw, writing_preset=self.preset)
+                if not result or not result.strip():
+                    raise ValueError(t("history.empty_result"))
+            self.paste_service.clipboard_only(result)
+            self.signals.result.emit(self, result)
+        except Exception as exc:
+            self.signals.error.emit(sanitize_external_error(str(exc) or type(exc).__name__))
+        finally:
+            self.signals.finished.emit(self)
 
 
 class BlitztextApp(QObject):
@@ -1549,6 +1617,7 @@ class BlitztextApp(QObject):
                 focus_before=getattr(self, "_focus_before", None),
             )
 
+            worker.signals.recording_cached.connect(self._recording_cached)
             worker.signals.status_changed.connect(self._on_worker_status_changed)
             worker.signals.result.connect(
                 lambda result_text, routed=route_to_compose: self._on_worker_result(
@@ -1558,6 +1627,7 @@ class BlitztextApp(QObject):
             worker.signals.no_speech.connect(self._on_no_speech)
             worker.signals.error.connect(self._on_worker_error)
             worker.signals.finished.connect(self._on_worker_finished)
+            worker.signals.finished.connect(self._refresh_history_actions)
 
             self._active_workers.append(worker)
             QThreadPool.globalInstance().start(worker)
@@ -1626,6 +1696,82 @@ class BlitztextApp(QObject):
     # Diktat / Verlauf / Vorlesen
     # ------------------------------------------------------------------
 
+    @pyqtSlot(object)
+    def _refresh_history_actions(self, worker):
+        if self._history_panel is not None:
+            self._history_panel.refresh_actions()
+
+    @pyqtSlot(str, str)
+    def _recording_cached(self, key, failed_raw):
+        panel = self._ensure_history_panel()
+        if failed_raw:
+            panel.recover_failed(key, failed_raw)
+        else:
+            panel.next_recording_key = key
+
+    def _rerun_llm(self, provider):
+        if provider == self.config.llm_provider:
+            return self.llm_service
+        if provider not in ("openai", "openrouter") or self.config.llm_provider == "custom":
+            raise ValueError(t("mainwindow.provider.custom_in_settings.message"))
+
+        # Resolve the parked provider credentials without changing global settings.
+        from copy import deepcopy
+        cfg = deepcopy(self.config)
+        cfg.llm_provider = provider
+        cfg.openai_api_key_env = getattr(cfg, f"{provider}_provider_key_env") or _PROVIDER_DEFAULT_KEY_ENV[provider]
+        return LLMService(
+            api_key=cfg.resolve_llm_api_key(), api_key_env=cfg.openai_api_key_env,
+            base_url="https://openrouter.ai/api/v1" if provider == "openrouter" else "",
+            model=getattr(cfg, f"{provider}_provider_model") or DEFAULT_LLM_PROVIDER_MODELS[provider],
+            tone=cfg.text_improver_tone, emoji_density=cfg.emoji_density,
+            dampf_system_prompt=cfg.dampf_system_prompt, custom_terms=cfg.custom_terms,
+            writing_custom_prompt=cfg.compose_custom_preset_text,
+        )
+
+    def rerun_busy(self):
+        return self.state != "IDLE" or bool(self._active_workers)
+
+    def start_rerun(self, entry, workflow=None, preset=None, provider=None):
+        from copy import deepcopy
+
+        panel = self._history_panel
+        if not panel or self.rerun_busy() or not entry.cache_key:
+            return False
+        worker = None
+        try:
+            llm = self._rerun_llm(provider or self.config.llm_provider) if workflow else None
+            worker = _RerunWorker(deepcopy(self.config), entry, self.paste_service,
+                                  workflow, preset, llm)
+            worker.signals.result.connect(self._rerun_result)
+            worker.signals.error.connect(panel.show_status)
+            worker.signals.finished.connect(self._rerun_finished)
+            self._active_workers.append(worker)
+            self._set_state("LLM_REWRITING" if workflow else "TRANSCRIBING", "history rerun")
+            panel.show_status(t("mainwindow.status.processing" if workflow else "mainwindow.status.transcribing"))
+            panel.refresh_actions()
+            QThreadPool.globalInstance().start(worker)
+            return True
+        except Exception as exc:
+            if worker in self._active_workers:
+                self._rerun_finished(worker)
+            panel.show_status(sanitize_external_error(exc))
+            return False
+
+    @pyqtSlot(object, str)
+    def _rerun_result(self, worker, text):
+        if self._history_panel is not None:
+            self._history_panel.add_entry(text, cache_key=worker.entry.cache_key,
+                                          raw_override=worker.raw, preserve=worker.entry)
+            self._history_panel.show_status(t("history.status.copied"))
+
+    @pyqtSlot(object)
+    def _rerun_finished(self, worker):
+        self._on_worker_finished(worker)
+        self._set_state("IDLE", "history rerun finished")
+        if self._history_panel is not None:
+            self._history_panel.refresh_actions()
+
     def _ensure_history_panel(self) -> HistoryPanel:
         if self._history_panel is None:
             panel = HistoryPanel(
@@ -1637,6 +1783,7 @@ class BlitztextApp(QObject):
             panel.merged.connect(self._on_dictation_merged)
             panel.count_changed.connect(self._on_history_count_changed)
             self._history_panel = panel
+            panel.bind_reruns(self)
         else:
             # Konfiguration aktuell halten
             self._history_panel.notes_folder = self.config.notes_folder
