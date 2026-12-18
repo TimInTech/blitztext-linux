@@ -45,6 +45,7 @@ DEFAULTS: dict[str, Any] = {
     "llm_provider": "openai",
     "llm_base_url": "",
     "llm_model": "gpt-4o-mini",
+    "dictation_cache_enabled": True,
     "autopaste": True,
     "paste_key_delay_ms": 80,
     "audio_device": "@DEFAULT_SOURCE@",
@@ -410,6 +411,14 @@ class BlitztextConfig:
         if value not in VALID_HOTKEY_KEYS:
             raise ValueError(f"Ungueltige Hotkey-Taste: {value!r}. Gueltig: {sorted(VALID_HOTKEY_KEYS)}")
         self._data["transcription_hotkey"] = value
+
+    @property
+    def dictation_cache_enabled(self) -> bool:
+        return self._data["dictation_cache_enabled"] is True
+
+    @dictation_cache_enabled.setter
+    def dictation_cache_enabled(self, value: bool) -> None:
+        self._data["dictation_cache_enabled"] = bool(value)
 
     @property
     def autopaste(self) -> bool:
