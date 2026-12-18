@@ -582,3 +582,22 @@ def test_detach_requests_quit_before_waiting(env, qapp):
     window._detach_synth_thread()
     names = [call[0] for call in thread.method_calls]
     assert names.index("quit") < names.index("wait")
+
+
+def test_settings_start_collapsed_and_text_keeps_space(env, qapp):
+    window = env.make()
+    window.show()
+    qapp.processEvents()
+    assert window._settings_frame.isHidden()
+    assert window._text_edit.minimumHeight() >= 140
+    assert window._text_edit.height() > window._settings_toggle.height() * 4
+    window._settings_toggle.click()
+    assert not window._settings_frame.isHidden()
+    window._settings_toggle.click()
+    assert window._settings_frame.isHidden()
+
+
+def test_word_count_follows_the_text(env, qapp):
+    window = env.make()
+    window.set_text("eins zwei drei")
+    assert window._word_count_label.text() == t("tts.word_count").format(words=3)
