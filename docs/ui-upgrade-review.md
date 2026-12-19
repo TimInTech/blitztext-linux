@@ -1,5 +1,7 @@
 # Blitztext Linux · Abnahme des UI-Updates
 
+**Aktueller Stand** · [Kompakte Korrektur mit neuen Bildpaaren und Messwerten](ui-upgrade-compact.md). Dieser Bericht dokumentiert die erste Fassung vor Tims Rückmeldung.
+
 Der [Entwurf](ui-upgrade-plan.md) ist im lokalen Branch `feature/ui-upgrade` umgesetzt. Verglichen werden `2757032` auf `origin/main` nach #96 und #97 und der geprüfte Code bei `e56fd2f`. Die Desktop-Abnahme steht aus.
 
 | Bereitschaft vorher | Bereitschaft nachher | Mit KI nachher |
