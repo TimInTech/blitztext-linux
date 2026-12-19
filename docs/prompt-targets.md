@@ -12,6 +12,8 @@ the live page before changing a profile.
 - The OPEN mode (no files, libraries or approach unless the user named them) is a
   product decision. Several guides recommend naming files; a profile therefore
   never asks for names the user did not say.
+- Where a guide says to omit something (standing rules, what the code shows), the
+  profile only forbids **adding** it. What the user dictated is always kept.
 
 ## Claude Code (Anthropic) — `claude_code`, 350 words
 
@@ -22,25 +24,37 @@ page was only read as a summary).
 - Ask for evidence (command and output, screenshot) instead of a success claim.
 - Name the symptom and what "fixed" looks like.
 - State preferences between reasonable approaches; the code cannot reveal them.
-- Leave out what the agent would find by reading the code.
+
+The page's advice to leave out what the agent would find by reading the code is
+about `CLAUDE.md` and skills, not about task prompts. For task prompts it
+recommends naming the file, the symptom and what "fixed" looks like. "Keep all the
+user said" in the profile follows from that and from our own rule above.
 
 Omit: `think step by step` or `be thorough` as if they were switches (use the
 effort setting); rules that belong in `CLAUDE.md` or a hook.
 
+The remarks on capitalised emphasis (`IMPORTANT`) that we checked concern
+`CLAUDE.md`, so the profile says nothing about it.
+
 ## OpenAI Codex — `codex`, 250 words
 
-Sources: <https://learn.chatgpt.com/guides/best-practices>,
-<https://learn.chatgpt.com/docs/prompting> (the old `developers.openai.com/codex/…`
-addresses redirect there; the second page was mostly read as a summary).
+Sources (the old `developers.openai.com/codex/…` addresses redirect there; both
+pages were partly read only as a summary):
 
-- Default structure: Goal, Context, Constraints, Done when.
-- Use only the parts that help; a short prompt is often enough.
-- Say what must be true before the task counts as complete, including checks.
-- Repro steps and constraints matter more than a high-level description.
-- Say what must not change.
+- A: <https://learn.chatgpt.com/guides/best-practices>
+- B: <https://learn.chatgpt.com/docs/prompting>
 
-Omit: durable rules (they belong in `AGENTS.md` or a skill), rigid formats,
-process descriptions unless the process matters.
+Points:
+
+- Default structure: Goal, Context, Constraints, Done when (A). B names Goal,
+  Context, Output, Boundaries for larger tasks instead.
+- Use only the parts that help; a short prompt is often enough (B).
+- Say what must be true before the task counts as complete, including checks (A).
+- Repro steps and constraints matter more than a high-level description (B).
+- Say what must not change (B).
+
+Omit: durable rules, which belong in `AGENTS.md` or a skill (A); rigid formats
+(B); process descriptions unless the process itself matters (B).
 
 ## Google Antigravity — `antigravity`, 300 words
 
@@ -67,8 +81,8 @@ redirects there). General model guidance, not specific to coding agents.
 - Explain ambiguous terms; state the output format.
 - Put long context first and the question or task at the end. The page also says
   critical constraints go into the system instruction or the beginning of the
-  user prompt; a pasted task has no system instruction, so "constraints with the
-  task" in the profile is our own reading.
+  user prompt; a pasted task has no system instruction, so the profile puts
+  critical constraints first, then context, and the task last.
 
 Omit: persuasive or padded wording; requests to print the reasoning.
 
@@ -94,5 +108,5 @@ our common base prompt (assumption that this helps).
 ## Generic — `generic`, 300 words
 
 No guide of its own. It contains what Claude Code, Codex and Antigravity share:
-goal and done condition, explicit verification, standing rules kept out of the
+goal and done condition, explicit verification, no standing rules added to the
 prompt. Transferring this to other agents is an assumption.

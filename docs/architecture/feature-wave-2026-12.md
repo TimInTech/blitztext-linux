@@ -73,7 +73,7 @@ def get_target(key: str) -> PromptTarget  # unknown key -> generic
 class PromptMode(str, Enum):
     IMPROVE = "improve"   # clearer wording, same scope
     SHORTEN = "shorten"   # remove repetition and filler
-    OPEN = "open"         # describe the goal and acceptance only, no files/libraries/architecture
+    OPEN = "open"         # goal, acceptance, stated context/constraints; prescribes no files/libraries/architecture
 
 @dataclass(frozen=True)
 class PromptOptions:
@@ -82,6 +82,7 @@ class PromptOptions:
     deepen: bool = False          # adds the "deeper, not bigger" step
     bundle_checks: bool = True    # adds "verify once at the end, not after every step"
     language: str = "de"          # language of the generated prompt
+    custom_terms: tuple[str, ...] = ()  # names and terms to spell exactly like this
 
 def build_system_prompt(options: PromptOptions) -> str
 def build_user_message(raw_text: str, options: PromptOptions) -> str
@@ -89,6 +90,11 @@ def build_user_message(raw_text: str, options: PromptOptions) -> str
 
 The UI sends both strings with the existing `LLMService.rewrite_raw(system_prompt,
 user_message)`: exactly one LLM call per generated prompt.
+
+`language` has no field in `FeatureSettings`: the UI passes its interface
+language. `custom_terms` are listed in the system prompt as correct spellings.
+The user message is the dictation inside `<dictation>…</dictation>`, with an
+embedded end tag defused; blank input stays blank.
 
 ### `app/note_collections.py`
 
@@ -199,7 +205,8 @@ frozen, validated view; `FeatureSettings` fields mirror the `features` block.
 - **Prompt generator:** I dictate a task, pick a target and get a prompt I can
   paste, in at most three clicks after the recording. The prompt states goal,
   context, constraints and acceptance, but no file names or libraries unless I
-  said them. With "deepen" it asks the deeper question first.
+  said them. With "deepen" the model considers the deeper question silently
+  first; anything it adds appears in a marked suggestions section at the end.
 - **Collections:** I pick "Blitztext" once; every following dictation lands at
   the end of that file until I switch. Switching takes at most two clicks. I can
   open the collection in Blitztext, edit it, turn it into a prompt, a clean
@@ -219,6 +226,7 @@ frozen, validated view; `FeatureSettings` fields mirror the `features` block.
 | Risk | Where | Control |
 |---|---|---|
 | Shell injection via prompt, path or model text | `agent_launch` | argv list, `shlex.quote` per part, tests with `$()`, backticks, quotes, newlines, leading `-` |
+| Instructions inside dictated or foreign text (voice messages, collections) | `prompt_builder`, P2 | delimiter and examples (no guarantee); the UI always shows the prompt before copying and never hands it to an agent directly |
 | Autonomous agent started from voice | A2 | copy only, never execute; autonomous flag needs its own switch, default off |
 | Keys in export | `settings_transfer` | allow-list by name rule, test with legacy `openai_api_key` |
 | Keys shown in snippet menu | `snippets` | `looks_secret` filter, test with typical key shapes |

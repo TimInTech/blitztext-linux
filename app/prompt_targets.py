@@ -5,7 +5,8 @@ assumptions are recorded in docs/prompt-targets.md. ``max_words`` is our own
 budget: none of the guides states a prompt length.
 
 The guidance must stay compatible with the OPEN mode, so it never asks for file
-names, libraries or commands the user did not say.
+names, libraries or commands the user did not say. It only forbids adding things,
+never keeping what the user did say.
 """
 from __future__ import annotations
 
@@ -43,7 +44,7 @@ _TARGETS = (
         "Allgemein / General",
         "State the goal and what done looks like, in plain direct sentences.\n"
         "Give the reasons and preferences the agent cannot discover by itself.\n"
-        "Leave out standing project rules and generic advice such as 'be thorough'.",
+        "Do not add standing project rules or generic advice the user did not say.",
         300,
         (_CLAUDE_CODE_URL, _CODEX_URLS[0], _ANTIGRAVITY_URLS[0]),
     ),
@@ -52,8 +53,8 @@ _TARGETS = (
         "Claude Code",
         "Describe the symptom or wish and the done state, with a pass/fail check.\n"
         "Ask for evidence of success: what was run or observed, not a bare claim.\n"
-        "Include preferences and reasons the code cannot reveal; omit what it can.\n"
-        "No 'think step by step', 'be thorough' or capitalised emphasis.",
+        "Include preferences and reasons the code cannot reveal; keep all the user said.\n"
+        "Do not add 'think step by step' or 'be thorough' on your own.",
         350,
         (_CLAUDE_CODE_URL,),
     ),
@@ -61,8 +62,8 @@ _TARGETS = (
         "codex",
         "OpenAI Codex",
         "Use short parts: Goal, Context, Constraints, Done when; drop empty ones.\n"
-        "Keep it brief: only details that change the result.\n"
-        "Do not describe a process or add standing project rules.",
+        "Keep it brief: add no detail that does not change the result.\n"
+        "Do not describe a process unless the user did; add no standing project rules.",
         250,
         _CODEX_URLS,
     ),
@@ -72,7 +73,7 @@ _TARGETS = (
         "State the goal, constraints and definition of done up front.\n"
         "Say explicitly what must stay untouched, if the user said so.\n"
         "End with how to prove the work is done.\n"
-        "Leave out standing project conventions.",
+        "Do not add standing project conventions the user did not say.",
         300,
         _ANTIGRAVITY_URLS,
     ),
@@ -81,7 +82,7 @@ _TARGETS = (
         "Gemini / AI Studio",
         "Be precise and direct; no persuasive or padded wording.\n"
         "Use one delimiter style (Markdown headings); define ambiguous terms.\n"
-        "Put context first and the task with its critical constraints last.\n"
+        "Put critical constraints first, then context, and the task last.\n"
         "State the expected output format; do not ask to see the reasoning.",
         300,
         (_GEMINI_URL,),
@@ -90,8 +91,8 @@ _TARGETS = (
         "hermes",
         "Hermes Agent",
         "Put all context, error messages and expected behaviour in this one message.\n"
-        "Describe the goal, not a step-by-step list.\n"
-        "Be specific; leave out recurring project rules.",
+        "Describe the goal; add no step-by-step list the user did not give.\n"
+        "Be specific; do not add recurring project rules the user did not say.",
         250,
         (_HERMES_URL,),
     ),
