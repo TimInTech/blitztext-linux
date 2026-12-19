@@ -344,7 +344,10 @@ def _gold_pixels(button, zone) -> int:
     for y in range(int(top * ratio), int(bottom * ratio)):
         for x in range(int(left * ratio), int(right * ratio)):
             color = image.pixelColor(x, y)
-            if color.red() > 150 and color.green() > 110 and color.red() - color.blue() > 60:
+            # A transparent grab retains the halo's gold RGB even at 1% opacity.
+            # Only count foreground strokes. The weakest wave bar has alpha 163.
+            if (color.alpha() >= 128 and color.red() > 150 and color.green() > 110
+                    and color.red() - color.blue() > 60):
                 count += 1
     return count
 
@@ -371,11 +374,9 @@ def _ring_zone(button):
 
 @gui_only
 def test_recording_waves_are_visible_beside_the_microphone(qapp, paint_errors):
-    from app.main_window import MainWindow
     from app.workflows import WorkflowType
 
-    window = MainWindow(_Controller())
-    window.show()
+    window = _shown_window(qapp)
     button = window._btn_toggle
     left, right = _side_zones(button)
 
@@ -409,11 +410,9 @@ def test_recording_waves_move_over_time(qapp):
 
 @gui_only
 def test_processing_replaces_waves_with_gold_ring_and_idle_clears_both(qapp, paint_errors):
-    from app.main_window import MainWindow
     from app.workflows import WorkflowType
 
-    window = MainWindow(_Controller())
-    window.show()
+    window = _shown_window(qapp)
     button = window._btn_toggle
     left, right = _side_zones(button)
     ring = _ring_zone(button)
@@ -478,7 +477,7 @@ def test_root_layout_holds_exactly_one_surface(qapp):
 
 
 @gui_only
-def test_header_microphone_status_and_tools_stack_inside_the_panel(qapp):
+def test_header_with_status_microphone_and_tools_stack_inside_the_panel(qapp):
     window = _shown_window(qapp)
     inner = window._main_panel.contentsRect()
     title = window._title_label.geometry()
@@ -492,8 +491,10 @@ def test_header_microphone_status_and_tools_stack_inside_the_panel(qapp):
         assert inner.contains(rect)
     assert title.bottom() <= record.top()
     assert close.bottom() <= record.top()
-    assert record.bottom() <= status.top()
-    assert status.bottom() < options.top()
+    assert title.right() < status.left()
+    assert status.right() < window._btn_settings.geometry().left()
+    assert status.bottom() < record.top()
+    assert record.bottom() < options.top()
     # The header reaches the panel's right edge; the tool row is centred in the panel.
     from app.main_window import _PANEL_PADDING
 
@@ -581,7 +582,17 @@ def test_history_count_fits_inside_its_toolbar_button(qapp):
     qapp.processEvents()
 
     button = window._btn_history
-    assert button.width() >= button.sizeHint().width()
+    # The painted count is independent of native button label metrics.
+    assert not button.text()
+    assert "999" in button.accessibleName() and "999" in button.toolTip()
+    badge, _, label = button.badge_geometry()
+    assert label == "999"
+    assert button.rect().contains(badge.toAlignedRect())
+    assert badge.left() >= 18
+    before = button.geometry()
+    window.set_history_count(0)
+    qapp.processEvents()
+    assert button.geometry() == before
 
 
 @gui_only

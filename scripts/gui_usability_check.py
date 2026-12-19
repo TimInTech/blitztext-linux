@@ -105,7 +105,7 @@ def _controller_task(task_id, window, app, outdir, recorder):
         goal = ("model", "tiny") in recorder.calls
     elif task_id == "G_options":
         button = window._mode_label
-        visible = button.isVisible() and bool(button.caption)
+        visible = button.isVisible() and bool(button.text() and button.accessibleName()) and not button.icon().isNull()
         s.click(button, "Modell wählen")
         goal = visible and window._model_combo.isVisible()
     elif task_id == "H_record":

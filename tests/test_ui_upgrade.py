@@ -78,8 +78,8 @@ def test_select_and_navigate(panel):
     QTest.keyClick(w._providers.button(0), Qt.Key.Key_Escape)
     QApplication.processEvents()
     assert not w._options_popup.isVisible() and w._mode_label.hasFocus()
-    for target in [w._action_combo, w._preset_combo, w._btn_prompt, w._btn_dictation,
-                   w._btn_edit_text, w._btn_history, w._btn_tts, w._btn_settings,
+    for target in [w._action_combo, w._preset_combo, w._btn_edit_text,
+                   w._btn_history, w._btn_tts, w._btn_dictation, w._btn_settings,
                    w._btn_minimize, w._btn_close, w._btn_toggle]:
         QTest.keyClick(w.focusWidget(), Qt.Key.Key_Tab)
         assert target.hasFocus(), target.objectName()
@@ -95,7 +95,7 @@ def test_cloud_route_is_explicit(panel):
     panel.update_state("IDLE", None, None)
     assert panel._seg_local.isChecked()
     panel._seg_ai.click()
-    assert "OpenRouter" in panel._mode_label.caption
+    assert "OpenRouter" in panel._mode_label.accessibleName()
     assert "OpenAI" in panel._mode_label.text()
 
 
@@ -186,8 +186,9 @@ def test_contrast_floor():
 
     for fg in (theme.APP_TEXT, theme.APP_TEXT_DIM, theme.APP_TEXT_FAINT, theme.STATE_ERROR,
                theme.BLITZ_300, theme.STATE_IDLE):
-        for bg in (theme.APP_SURFACE_HOVER, theme.APP_SURFACE_RAISED, "#373123", "#30343a"):
+        for bg in (theme.APP_SURFACE_HOVER, theme.APP_SURFACE_RAISED, "#373123", "#383b40"):
             assert (luminance(fg) + .05) / (luminance(bg) + .05) >= 4.5, (fg, bg)
+
 
 @pytest.mark.skipif(os.getenv("WHISPER_GUI_TESTS") != "1", reason="offscreen GUI suite")
 def test_card_rewrites_the_recorded_entry_without_opening_history(pipeline):
@@ -223,12 +224,69 @@ def test_long_values_fit(panel):
     width = w.width()
     assert width <= 260 and w.height() <= 282
     for button in (w._btn_history, w._btn_edit_text, w._btn_tts):
-        assert button.sizeHint().width() <= button.width(), button.text()
-    assert w._mode_label.fontMetrics().horizontalAdvance(w._mode_label.text()) <= w._mode_label.width() - 35
+        assert min(button.width(), button.height()) >= 36
+        assert button.toolTip() and button.accessibleName()
+        assert not button.text() and not button.icon().isNull()
+    selector = w._mode_label
+    assert "large-v3-turbo" in selector.display_text() and "Whisper" in selector.accessibleName()
+    assert selector.fontMetrics().horizontalAdvance(selector.display_text()) <= selector.value_rect().width() + 1
     w._seg_ai.click()
     w.set_preset("custom")
     w.set_llm_provider("custom")
     QApplication.processEvents()
-    assert w.width() == width
-    for combo in (w._action_combo, w._preset_combo):
-        assert combo.fontMetrics().horizontalAdvance(combo.currentText()) < combo.width() - 32
+    assert w.width() == width and w.height() <= 300
+    assert w._mode_label.text() == w._mode_label.display_text()
+    action, style = w._action_combo, w._preset_combo
+    assert action.y() == style.y() and abs(action.width() - style.width()) <= 1
+    assert action.geometry().right() < style.x()
+    for combo in (action, style):
+        # Allow two logical pixels for differences in Qt font hinting.
+        metrics = combo.fontMetrics()
+        for index in range(combo.count()):
+            if combo.itemData(index) is not None:
+                assert metrics.horizontalAdvance(combo.itemText(index)) <= combo.width() - 28 + 2
+
+
+@pytest.mark.parametrize("panel", ["de", "en"], indirect=True)
+def test_last_style_item_edits_without_changing_preset(panel):
+    panel._seg_ai.click()
+    panel.set_preset("shorten")
+    QApplication.processEvents()
+    menu = panel._preset_combo
+    last = menu.count() - 1
+    assert menu.itemText(last) == t("compose.custom.edit")
+    assert menu.itemData(last) is None
+    menu.setFocus()
+    QTest.keyClick(menu, Qt.Key.Key_Down, Qt.KeyboardModifier.AltModifier)
+    QApplication.processEvents()
+    view = menu.view()
+    assert view.isVisible()
+    QTest.keyClick(view, Qt.Key.Key_End)
+    QTest.keyClick(view, Qt.Key.Key_Return)
+    QApplication.processEvents()
+    panel._controller.show_custom_prompt.assert_called_once_with()
+    panel._controller.main_window_preset_changed.assert_not_called()
+    assert menu.currentData() == "shorten"
+    menu.setCurrentIndex(menu.findData("custom"))
+    panel._controller.main_window_preset_changed.assert_called_once_with("custom")
+
+
+def test_panel_keeps_four_control_rows_or_fewer(panel):
+    for workflow in (WorkflowType.LOCAL, WorkflowType.TEXT_IMPROVER, WorkflowType.EMOJI_TEXT):
+        for state in ("IDLE", "RECORDING", "TRANSCRIBING", "LLM_REWRITING"):
+            panel.update_state(state, workflow, None)
+            QApplication.processEvents()
+            assert panel.height() <= 300
+            rows = {button.y() for button in (panel._seg_local, panel._seg_ai, panel._mode_label,
+                                              panel._action_combo, panel._preset_combo,
+                                              panel._btn_edit_text, panel._btn_history, panel._btn_tts)
+                    if button.isVisible()}
+            assert len(rows) == (3 if workflow == WorkflowType.LOCAL else 4)
+            assert panel._status_label.geometry().bottom() < panel._btn_toggle.y()
+            tools = (panel._btn_edit_text, panel._btn_history, panel._btn_tts)
+            assert len({button.y() for button in tools}) == 1
+            right = panel._btn_discard if state == "RECORDING" else panel._btn_dictation
+            assert right.isVisible()
+            assert right.mapTo(panel._main_panel, right.rect().center()).y() == tools[0].geometry().center().y()
+            for left, other in zip(tools, tools[1:]):
+                assert left.geometry().right() < other.x()

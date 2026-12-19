@@ -135,12 +135,13 @@ def test_popup_shows_only_fields_that_apply(qapp):
         return {name for name, w in {
             "action": window._action_combo, "preset": window._preset_combo,
             "provider": window._providers.button(0), "model": window._model_combo,
-            "prompt": window._btn_prompt,
         }.items() if w.isVisible()}
 
     assert shown() == {"model"}
     window._seg_ai.click()
-    assert shown() == {"action", "preset", "provider", "model", "prompt"}
+    assert shown() == {"action", "preset", "provider", "model"}
+    menu = window._preset_combo
+    assert menu.itemText(menu.count() - 1) == "Eigene Anweisung …"
     window.update_state("IDLE", WorkflowType.EMOJI_TEXT, None)
     assert shown() == {"action", "provider", "model"}
     window._seg_local.click()

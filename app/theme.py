@@ -44,10 +44,10 @@ STATE_ERROR = "#ff9b9b"
 STATE_WARNING = "#e7bd70"
 
 # Record button: round microphone plus room for the recording waves beside it.
-RECORD_BUTTON_WIDTH = 160
-RECORD_BUTTON_HEIGHT = 98
-TOOL_BUTTON_SIZE = 30
-TOOL_ICON_SIZE = 14
+RECORD_BUTTON_WIDTH = 202
+RECORD_BUTTON_HEIGHT = 110
+TOOL_BUTTON_SIZE = 36
+TOOL_ICON_SIZE = 24
 WINDOW_BUTTON_SIZE = 22
 
 ASSETS_DIR = Path(__file__).resolve().parent / "assets"
@@ -398,10 +398,10 @@ MAIN_WINDOW_QSS = f"""
 QWidget#mainWidgetWindow {{ background: transparent; }}
 QWidget#discardContainer {{ background: transparent; }}
 QFrame#mainPanel {{
-    background: qradialgradient(cx:0.32, cy:0.20, radius:1.05,
-        stop:0 #30343a, stop:0.58 {APP_SURFACE}, stop:1 #1e2125);
-    border: 1px solid {APP_LINE_SOFT};
-    border-top-color: {CARD_EDGE};
+    background: qradialgradient(cx:0.46, cy:0.20, radius:0.83,
+        stop:0 #383b40, stop:0.42 #292c31, stop:0.78 #202327, stop:1 #1c1e22);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-top-color: rgba(255,242,207,0.32);
     border-radius: 18px;
 }}
 QFrame#dictationPopup {{ background: transparent; border: none; }}
@@ -411,18 +411,20 @@ QFrame#popupSurface {{
     border-top-color: {CARD_EDGE};
     border-radius: 14px;
 }}
-QLabel#panelTitle {{ color: {APP_TEXT_DIM}; font-size: 12px; font-weight: 600; padding-left: 2px; }}
+QLabel#panelTitle {{ color: {APP_TEXT_DIM}; font-size: 11px; font-weight: 500; }}
 QPushButton#modeLabel, QComboBox#actionMenu {{
     background: {APP_SURFACE_HOVER}; border: 1px solid #838991;
     border-radius: 7px; color: {APP_TEXT}; font-size: 12px;
     padding: 0 6px; min-height: 22px; max-height: 22px;
 }}
-QPushButton#modeLabel {{ min-height: 28px; max-height: 28px; background: {APP_SURFACE_SUNK}; }}
+QPushButton#modeLabel {{ min-height: 34px; max-height: 34px;
+    background: {APP_SURFACE_SUNK}; border-color: #646970; }}
 QPushButton#promptButton {{
     color: {BLITZ_300}; background: transparent; padding: 0; min-height: 21px;
 }}
 QPushButton#promptButton:hover {{ background: {APP_SURFACE_HOVER}; }}
-QComboBox#actionMenu {{ combobox-popup: 0; margin-top: 3px; }}
+QComboBox#actionMenu {{ combobox-popup: 0; padding: 0 6px; background: {APP_SURFACE_RAISED}; border-color: #646970; }}
+QComboBox#actionMenu::drop-down {{ width: 16px; }}
 QComboBox#actionMenu QListView::item {{ min-height: 24px; padding: 0 4px; }}
 QPushButton#modeLabel:hover, QComboBox#actionMenu:hover {{
     background: {APP_SURFACE_HOVER}; border-color: {APP_TEXT_DIM};
@@ -441,8 +443,8 @@ QPushButton#segButton:checked {{
 }}
 QLabel#popupTitle {{ color: {APP_TEXT}; font-size: 13px; font-weight: 700; }}
 QPushButton#doneButton {{ color: {BLITZ_300}; font-weight: 600; }}
-QLabel#statusLabel {{ color: {APP_TEXT}; font-size: 12px; font-weight: 600; }}
-QLabel#timerLabel {{ color: {APP_TEXT_DIM}; font-family: monospace; font-size: 12px; }}
+QLabel#statusLabel {{ color: {APP_TEXT}; font-size: 11px; font-weight: 500; }}
+QLabel#timerLabel {{ color: {APP_TEXT_DIM}; font-family: monospace; font-size: 11px; }}
 QPushButton#windowControl {{
     background: transparent;
     border: 1px solid transparent;
@@ -458,20 +460,21 @@ QPushButton#windowControl[role="close"]:hover {{
     border-color: rgba(232, 135, 135, 0.36);
 }}
 QPushButton#toolbarButton {{
-    background: {APP_SURFACE_RAISED}; color: {APP_TEXT}; font-size: 11px;
+    background: {CARD_FACE}; border: 1px solid {APP_LINE_SOFT};
+    border-top-color: {CARD_EDGE}; border-radius: 10px; padding: 0;
     min-height: {TOOL_BUTTON_SIZE - 2}px; max-height: {TOOL_BUTTON_SIZE - 2}px;
-    border-radius: 7px; padding: 0;
 }}
-QPushButton#toolbarButton:hover {{ background: {APP_SURFACE_HOVER}; }}
+QPushButton#toolbarButton:hover {{ background: #433922; border-color: {BLITZ_500}; }}
+QPushButton#toolbarButton:focus {{ border: 2px solid {BLITZ_300}; min-height: 32px; max-height: 32px; }}
 QComboBox#popupCombo {{ min-height: 22px; }}
 QLabel#popupCaption {{ color: {APP_TEXT_DIM}; font-size: 11px; margin-top: 4px; }}
 QCheckBox#dictationToggle {{
-    color: {APP_TEXT}; font-size: 12px; padding: 0; spacing: 7px;
+    color: {APP_TEXT}; font-size: 11px; padding: 0; spacing: 4px;
     border: 1px solid transparent; min-height: 22px;
 }}
 QCheckBox#dictationToggle:focus {{ border-color: {BLITZ_300}; }}
 QCheckBox#dictationToggle::indicator {{
-    width: 30px; height: 16px; border-radius: 9px;
+    width: 26px; height: 16px; border-radius: 9px;
     border: 1px solid #838991; background: {APP_SURFACE_HOVER};
 }}
 QCheckBox#dictationToggle::indicator:checked {{ background: {BLITZ_300}; }}
@@ -485,9 +488,9 @@ QFrame#resultCard QPushButton {{
 QFrame#resultCard QPushButton#windowControl {{ padding: 0; min-width: 20px; min-height: 20px; }}
 QFrame#resultCard QPushButton#copyResult {{ color: {STATE_IDLE}; background: #20352c; }}
 QFrame#resultCard QPushButton:focus {{ border-color: {BLITZ_300}; }}
-QFrame#hintCard {{ margin-top: 6px; }}
+QFrame#hintCard QLabel {{ font-size: 11px; }}
 QFrame#hintCard QPushButton#promptButton {{
-    padding: 0 10px; min-height: 24px; background: #433922; border-color: #867149;
+    padding: 0 5px; font-size: 11px; min-height: 24px; background: #433922; border-color: #867149;
 }}
 QFrame#hintCard QPushButton#promptButton:hover {{ background: #524327; }}
 QFrame#hintCard QPushButton#promptButton:focus {{ border-color: {BLITZ_300}; }}
@@ -576,16 +579,32 @@ def create_ui_icon(name: str, color: str = APP_TEXT_DIM, size: int = 22) -> QIco
     painter.scale(size / 22, size / 22)
     center = 11
 
-    if name == "edit":
-        painter.drawLine(QPointF(5, 16.5), QPointF(15.8, 5.7))
-        painter.drawLine(QPointF(14.2, 4.8), QPointF(17.2, 7.8))
-        painter.drawLine(QPointF(4.5, 17.5), QPointF(8, 16.7))
+    if name == "local":
+        painter.drawRoundedRect(QRectF(2, 4, 18, 12), 2, 2)
+        painter.drawLine(11, 16, 11, 19)
+        painter.drawLine(7, 19, 15, 19)
+    elif name == "cloud":
+        path = QPainterPath(QPointF(6, 17))
+        path.cubicTo(0, 17, 0, 9, 5, 9)
+        path.cubicTo(6, 2, 16, 2, 17, 10)
+        path.cubicTo(22, 10, 22, 17, 17, 17)
+        path.closeSubpath()
+        painter.drawPath(path)
+    elif name == "edit":
+        path = QPainterPath(QPointF(4, 18))
+        path.lineTo(5, 13.5)
+        path.lineTo(15.5, 3)
+        path.lineTo(19, 6.5)
+        path.lineTo(8.5, 17)
+        path.closeSubpath()
+        painter.drawPath(path)
+        painter.drawLine(QPointF(13, 5.5), QPointF(16.5, 9))
     elif name == "history":
-        painter.drawArc(QRectF(4, 4, 14, 14), 35 * 16, 292 * 16)
-        painter.drawLine(QPointF(4.3, 5.2), QPointF(4.3, 9))
-        painter.drawLine(QPointF(4.3, 5.2), QPointF(8, 5.2))
+        painter.drawArc(QRectF(3, 3, 16, 16), 191 * 16, 327 * 16)
+        painter.drawLine(QPointF(3, 4), QPointF(3, 8))
+        painter.drawLine(QPointF(3, 8), QPointF(7, 8))
         painter.drawLine(QPointF(center, 7), QPointF(center, center + .5))
-        painter.drawLine(QPointF(center, center + .5), QPointF(14.5, 13))
+        painter.drawLine(QPointF(center, center + .5), QPointF(14.5, 13.5))
     elif name == "speaker":
         path = QPainterPath(QPointF(4, 9))
         path.lineTo(8, 9)
