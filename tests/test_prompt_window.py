@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import os
-from threading import get_ident
+from threading import Event, get_ident
 from unittest.mock import Mock
 
 import pytest
@@ -58,8 +58,14 @@ def controller(tmp_path, monkeypatch):
     set_language(previous)
 
 
+def _join(window):
+    for thread in list(window._threads):
+        thread.join(3)
+        assert not thread.is_alive()
+
+
 def _finish(window):
-    assert window._pool.waitForDone(3000)
+    _join(window)
     QApplication.processEvents()
     assert window.generate.isVisible()
     assert not window.progress.isVisible()
@@ -81,11 +87,14 @@ def test_both_entries_work_without_ai_and_keep_preset(controller, monkeypatch):
     app.show_settings_dialog.assert_called_once_with(1)
     window.close()
     main_window = app._ensure_main_window()
+    main_window._seg_local.click()
+    assert main_window._btn_prompt.isVisibleTo(main_window)
     main_window._seg_ai.click()
-    menu = main_window._preset_combo
-    preset = menu.currentData()
-    menu.setCurrentIndex(menu.findText(t("prompt.title")))
-    assert menu.currentData() == preset == app.config.writing_preset
+    assert main_window._btn_prompt.isVisibleTo(main_window)
+    preset = main_window._preset_combo.currentData()
+    assert main_window._btn_prompt.toolTip() == t("prompt.entry.tip")
+    main_window._btn_prompt.click()
+    assert main_window._preset_combo.currentData() == preset == app.config.writing_preset
     assert window.isVisible() and window.input.toPlainText() == "New task"
     service = Mock(model="new-model", is_available=lambda: True)
     monkeypatch.setattr(app, "_build_llm_service", lambda: service)
@@ -201,7 +210,7 @@ def test_cancel_rejects_already_queued_result_even_after_retry(controller, close
     app.llm_service.rewrite_raw = Mock(side_effect=["Late", "Latest"])
     w.generate.click()
     # Finish the worker but deliberately leave the GUI delivery queued.
-    assert w._pool.waitForDone(3000)
+    _join(w)
     if close:
         w.close()
         app.show_prompt_window()
@@ -212,6 +221,71 @@ def test_cancel_rejects_already_queued_result_even_after_retry(controller, close
     w.generate.click()
     _finish(w)
     assert w.prompt_text == "Latest" and not w.analysis.isVisible()
+
+
+def test_cancel_twice_then_third_generation_arrives_without_hanging(controller):
+    app = controller
+    app.show_prompt_window("Draft")
+    w = app._prompt_window
+    release = Event()
+    calls = []
+
+    def fake_call(system, user):
+        calls.append(len(calls))
+        if len(calls) <= 2:
+            release.wait(10)  # abandoned requests that outlive the cancel
+            return "Abandoned"
+        return "Third"
+
+    app.llm_service.rewrite_raw = fake_call
+    for _ in range(2):
+        w.generate.click()
+        w.cancel.click()
+    w.generate.click()
+    w._threads[-1].join(3)
+    QApplication.processEvents()
+    assert w.prompt_text == "Third" and w.generate.isVisible()
+    # The abandoned workers must not stop the app from exiting.
+    assert all(thread.daemon for thread in w._threads)
+    release.set()
+    _join(w)
+    QApplication.processEvents()
+    assert w.prompt_text == "Third"
+
+
+def test_regenerate_asks_before_discarding_edited_prompt(controller, monkeypatch):
+    app = controller
+    app.show_prompt_window("Draft")
+    w = app._prompt_window
+    app.llm_service.rewrite_raw = Mock(side_effect=["First", "Second", "Third"])
+    w.generate.click()
+    _finish(w)
+    assert w.prompt_text == "First"
+    ask = Mock(return_value=True)
+    monkeypatch.setattr(w, "_confirm_replace", ask)
+    w.generate.click()  # untouched prompt: no question
+    _finish(w)
+    ask.assert_not_called()
+    assert w.prompt_text == "Second"
+    w.output.setPlainText("My edit")
+    ask.return_value = False
+    w.generate.click()
+    ask.assert_called_once()
+    assert w.prompt_text == "My edit" and w.generate.isVisible()
+    assert app.llm_service.rewrite_raw.call_count == 2
+    ask.return_value = True
+    w.generate.click()
+    _finish(w)
+    assert w.prompt_text == "Third"
+    w.output.undo()
+    assert w.prompt_text == "My edit"
+
+
+def test_prompt_shortcut_is_application_wide(controller):
+    from PyQt6.QtGui import QShortcut
+    window = controller._ensure_main_window()
+    shortcuts = [s for s in window.findChildren(QShortcut) if s.key().toString() == "Ctrl+P"]
+    assert shortcuts and shortcuts[0].context() == Qt.ShortcutContext.ApplicationShortcut
 
 
 def test_prompt_recording_stays_local_and_private_even_when_closed(controller, monkeypatch):

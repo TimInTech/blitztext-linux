@@ -1,13 +1,14 @@
 """Modeless dictation-to-prompt editor. Only an explicit copy touches the clipboard."""
 from __future__ import annotations
 
-from threading import Event
+import logging
+from threading import Event, Thread
 
-from PyQt6.QtCore import QObject, QRunnable, Qt, QThreadPool, pyqtSignal, pyqtSlot
+from PyQt6.QtCore import QObject, Qt, pyqtSignal, pyqtSlot
 from PyQt6.QtGui import QKeySequence, QShortcut, QTextCursor
 from PyQt6.QtWidgets import (
     QApplication, QButtonGroup, QCheckBox, QDialog, QHBoxLayout, QLabel,
-    QPlainTextEdit, QProgressBar, QPushButton, QVBoxLayout, QWidget,
+    QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QVBoxLayout, QWidget,
 )
 
 from app import theme
@@ -21,13 +22,18 @@ from app.prompt_builder import (
 from app.prompt_targets import DEFAULT_TARGET_KEY, TARGETS, get_target
 
 
+_log = logging.getLogger(__name__)
+
+
 class _Signals(QObject):
     finished = pyqtSignal(object, str, str, str)
 
 
-class _Generate(QRunnable):
+class _Generate:
+    """One generation. Runs in its own daemon thread; the request timeout of
+    the LLM client bounds it, and a cancelled result is simply ignored."""
+
     def __init__(self, service: LLMService, text: str, options: PromptOptions):
-        super().__init__()
         self.service = service
         self.text = text
         self.options = options
@@ -49,8 +55,9 @@ class _Generate(QRunnable):
                 error = "prompt.incomplete"
             if not self.options.explain:
                 analysis = ""
-        except Exception:
-            # Provider errors can contain credentials or echoed dictation.
+        except Exception as exc:
+            # Provider errors can contain credentials or echoed dictation: log the type only.
+            _log.debug("Prompt generation failed: %s", type(exc).__name__)
             analysis, prompt, error = "", "", "prompt.request_error"
         if not self.cancelled.is_set():
             self.signals.finished.emit(self.cancelled, analysis, prompt, error)
@@ -84,9 +91,10 @@ class PromptWindow(QDialog):
         self._controller = controller
         self._config = controller.config
         self._pending: Event | None = None
-        # A slow provider must never occupy the pool used for hotkey dictation.
-        self._pool = QThreadPool(self)
-        self._pool.setMaxThreadCount(2)
+        # Every generation gets its own short-lived daemon thread, so abandoned
+        # (cancelled) requests never block new ones or delay application exit.
+        self._threads: list[Thread] = []
+        self._last_generated = ""
         self._recording = False
         self._prefilled = False
         self.setObjectName("appDialog")
@@ -235,6 +243,8 @@ class PromptWindow(QDialog):
     def _mark_changed(self):
         if self.output.toPlainText():
             self.output_label.setText(t("prompt.previous"))
+        if not self.explain.isChecked():
+            self.analysis.clear()
         self.show_message("")
         self.refresh_actions()
 
@@ -338,6 +348,8 @@ class PromptWindow(QDialog):
             language=get_language(),
             custom_terms=tuple(self._config.custom_terms),
         )
+        if self._output_edited() and not self._confirm_replace():
+            return
         job = _Generate(self._controller.llm_service, self.input.toPlainText(), options)
         self._pending = job.cancelled
         job.signals.finished.connect(self._finished)
@@ -345,7 +357,23 @@ class PromptWindow(QDialog):
             self.output_label.setText(t("prompt.previous"))
         self.show_message("prompt.working")
         self.refresh_actions()
-        self._pool.start(job)
+        self._threads = [th for th in self._threads if th.is_alive()]
+        thread = Thread(target=job.run, name="prompt-generate", daemon=True)
+        self._threads.append(thread)
+        thread.start()
+
+    def _output_edited(self) -> bool:
+        text = self.output.toPlainText()
+        return bool(text.strip()) and text != self._last_generated
+
+    def _confirm_replace(self) -> bool:
+        box = QMessageBox(QMessageBox.Icon.Question, t("prompt.title"), t("prompt.replace.text"),
+                          QMessageBox.StandardButton.NoButton, self)
+        replace = box.addButton(t("prompt.replace.confirm"), QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(t("button.cancel"), QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(box.buttons()[-1])
+        box.exec()
+        return box.clickedButton() is replace
 
     def _cancel(self):
         if self._pending is None:
@@ -366,7 +394,12 @@ class PromptWindow(QDialog):
             self.show_message(error, "error")
         else:
             self.analysis.setPlainText(analysis)
-            self.output.setPlainText(prompt)
+            # A cursor edit keeps Undo available for the previous prompt.
+            self.output.setReadOnly(False)
+            self.output.selectAll()
+            self.output.insertPlainText(prompt)
+            self.output.moveCursor(QTextCursor.MoveOperation.Start)
+            self._last_generated = self.output.toPlainText()
             self.output_label.setText(t("prompt.output"))
             self.show_message("")
         self.refresh_actions()
