@@ -22,6 +22,8 @@ Under the hood, the installer prepares a Python 3.11-compatible virtual environm
 
 ## Model cache
 
+With `faster-whisper` a model is loaded from the local Hugging Face cache (`~/.cache/huggingface/hub`) first, without any network request. Only if it is not cached is it downloaded once, and the log says so. Once a model is cached, local dictation works without an internet connection.
+
 The loaded Whisper model stays in memory between dictations, so only the first dictation pays the model load time.
 After 10 minutes without a dictation the model is released again.
 Set `BLITZTEXT_MODEL_CACHE_SECONDS` (e.g. in `~/.config/blitztext-linux/secrets.env`) to change the idle time; `0` disables the cache and reloads the model for every dictation (lowest idle RAM, slowest response).
