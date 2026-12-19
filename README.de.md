@@ -378,13 +378,15 @@ bash scripts/install.sh
 `git` ist auf Ubuntu Desktop 24.04 nicht vorinstalliert; auf Kubuntu ändert die erste Zeile nichts.
 
 **Was macht das Skript?**
-Es ist idempotent (mehrfach ausführbar) und erledigt alles vollautomatisch:
+Es erledigt alles automatisch und lässt sich aus demselben Checkout erneut ausführen:
 1. Prüft dein System (Ubuntu/Debian) & Python-Version.
 2. Installiert fehlende Systempakete (inkl. `pipx`).
 3. Fragt den Betriebsmodus ab: globale Hotkeys mit `input`-Gruppe oder nur Fenster/Tray ohne globale Hotkeys.
 4. Richtet eine `.venv` Umgebung ein und installiert `openai-whisper`/`faster-whisper`.
 5. Bereitet `ydotool.service` vor, installiert den systemd-User-Service und
    aktiviert ihn für den Autostart, ohne ihn sofort zu starten.
+
+> **Vorhandener Dienst:** Schritt 5 überschreibt `~/.config/systemd/user/blitztext-linux.service` ohne Nachfrage und ohne Backup und führt danach `systemctl --user daemon-reload` aus, was ein laufendes Blitztext beenden kann. Ein erneuter Lauf im selben Checkout schreibt eine identische Datei; ein Lauf aus einem zweiten Checkout richtet den Dienst auf diesen Checkout aus. Läuft Blitztext schon als Dienst, stoppe ihn vorher (`systemctl --user stop blitztext-linux`) und kopiere die alte Unit-Datei, falls du sie behalten willst. `install.sh` kennt keine Option, den Dienst auszulassen; für eine Installation ohne Dienst nutze die manuelle Installation unten (sie richtet keinen Dienst ein).
 
 ### Nach der Installation
 
@@ -396,6 +398,7 @@ Es ist idempotent (mehrfach ausführbar) und erledigt alles vollautomatisch:
    ```bash
    ./run.sh
    ```
+   `run.sh` lädt `~/.config/blitztext-linux/secrets.env` aus deinem echten `$HOME`; lege die Datei vorher an, wenn du Cloud-Funktionen nutzen willst (siehe [Secrets](#secrets)). Für einen Test mit anderem `HOME` starte stattdessen direkt `.venv/bin/python app/blitztext_linux.py`.
    *(Erscheint das Tray-Symbol und reagieren die Hotkeys? Dann lief alles glatt!)*
 
    In einer X11-Sitzung (z. B. „Ubuntu on Xorg") braucht Qt ab 6.5 das Paket `libxcb-cursor0`, das Ubuntu Desktop 24.04 nicht mitbringt; `scripts/install.sh` installiert es. Bricht `./run.sh` trotzdem mit `xcb-cursor0 or libxcb-cursor0 is needed` ab, mit `sudo apt install libxcb-cursor0` nachinstallieren. Wayland-Sitzungen brauchen es nicht.
@@ -403,6 +406,8 @@ Es ist idempotent (mehrfach ausführbar) und erledigt alles vollautomatisch:
    ```bash
    systemctl --user start blitztext-linux
    ```
+
+Coding-Agent-CLIs (Claude Code, Codex, Antigravity, Gemini, Hermes) gehören nicht zur Installation; installiere die gewünschten separat (siehe [Coding-Agenten starten](#coding-agenten-starten)).
 
 > **Stand Ubuntu 26.04 GNOME / Wayland (verifiziert am 10.08.2026):** Eine
 > saubere Installation mit Python 3.14.4 bestand `scripts/verify.sh` vor der
@@ -454,11 +459,14 @@ Innerhalb der venv zuerst das CPU-only-PyTorch-Wheel installieren, damit nicht v
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
+pip install --upgrade pip
 pip install --index-url https://download.pytorch.org/whl/cpu torch
-pip install PyQt6 evdev openai pytest openai-whisper faster-whisper
+pip install "PyQt6>=6.4.0" "evdev>=1.6.0" "openai>=1.55.3" "pytest>=7.3.2" openai-whisper faster-whisper "setuptools>=84.1.0"
 ```
 
-Niedrigste Versionen, mit denen die Testsuite mit `-W error::DeprecationWarning` besteht (Python 3.12 und 3.14): `PyQt6>=6.4.0`, `openai>=1.55.3`, `evdev>=1.6.0`, `pytest>=7.3.2`. Älterem PyQt6 fehlt `QFormLayout.setRowVisible`; älteres openai scheitert am aktuellen httpx (`unexpected keyword argument 'proxies'`). Die Tests mocken die Transkription und legen deshalb kein Minimum für `openai-whisper`, `faster-whisper` oder `torch` fest.
+Das ist dieselbe Liste wie in `scripts/install.sh`. Die Mindestversionen sind die niedrigsten, mit denen die Testsuite mit `-W error::DeprecationWarning` besteht (Python 3.12 und 3.14). `setuptools>=84.1.0` ist nötig, weil torch es ab Python 3.12 verlangt und der PyTorch-CPU-Index nur eine alte Version mit bekannten Schwachstellen liefert. Älterem PyQt6 fehlt `QFormLayout.setRowVisible`; älteres openai scheitert am aktuellen httpx (`unexpected keyword argument 'proxies'`). Die Tests mocken die Transkription und legen deshalb kein Minimum für `openai-whisper`, `faster-whisper` oder `torch` fest.
+
+Die manuelle Installation richtet keinen systemd-Dienst ein; starte die App mit `./run.sh` (oder baue dir eine eigene Unit nach `systemd/blitztext-linux.service`).
 
 **4. Whisper-Engine als Alternative via pipx**
 Falls du `openai-whisper` losgelöst von der venv installieren möchtest, nutze
@@ -506,7 +514,7 @@ Für Release-Ersteller: Ein stabiles Release mit Tag `vX.Y.Z` veröffentlichen, 
 
 ## Konfiguration
 
-Alles wird lokal unter `~/.config/blitztext-linux/config.json` gespeichert. Diese Datei enthält keine Secrets — der OpenAI-/OpenRouter-Key wird aus einer Umgebungsvariable gelesen (siehe [Secrets](#secrets)). Die Konfigurationsdatei lässt sich direkt aus den Einstellungen öffnen: **Einstellungen → Allgemein → „Konfigurationsdatei öffnen"**.
+Alles wird lokal unter `~/.config/blitztext-linux/config.json` gespeichert (bzw. unter `$XDG_CONFIG_HOME/blitztext-linux/config.json`, wenn `XDG_CONFIG_HOME` auf einen absoluten Pfad gesetzt ist). Diese Datei enthält keine Secrets — der OpenAI-/OpenRouter-Key wird aus einer Umgebungsvariable gelesen (siehe [Secrets](#secrets)). Die Konfigurationsdatei lässt sich direkt aus den Einstellungen öffnen: **Einstellungen → Allgemein → „Konfigurationsdatei öffnen"**.
 
 Der Einstellungs-Dialog enthält Spracherkennung, Text & KI, Allgemein und Updates:
 
@@ -625,6 +633,10 @@ Die Recorder-Tests brauchen `XDG_RUNTIME_DIR`. Eine normale Desktop-Sitzung setz
 ```bash
 export XDG_RUNTIME_DIR="/tmp/runtime-$(id -u)" && mkdir -p -m 700 "$XDG_RUNTIME_DIR"
 ```
+
+Bei einem eigenen `XDG_RUNTIME_DIR` darf kein übergeordnetes Verzeichnis für die Gruppe oder alle beschreibbar sein (unter Ubuntu macht die Standard-umask 002 neue Ordner zu 775); sonst verweigert der Recorder den Start mit `Unsicheres Elternverzeichnis der Recorder-Runtime`. Lege den Elternordner mit `mkdir -m 700` an.
+
+`QT_QPA_PLATFORM=offscreen` (oder `minimal`) funktioniert auch in einer Shell ohne `WAYLAND_DISPLAY`/`DISPLAY`, z. B. einer reinen SSH-Sitzung. Weil Blitztext nur einmal läuft, zeigt ein zweiter Start lediglich das laufende Fenster und endet mit 0; für eine getrennte Testinstanz setze `XDG_RUNTIME_DIR` (und, damit deine echten Einstellungen unberührt bleiben, `XDG_CONFIG_HOME`) auf ein Scratch-Verzeichnis.
 
 Headless-Systeme brauchen zusätzlich die Qt-Offscreen-Bibliotheken: `sudo apt install libegl1 libgl1 libxkbcommon0 libdbus-1-3`.
 

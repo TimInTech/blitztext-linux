@@ -1,7 +1,7 @@
 # Setup Reference
 
-This document is the legacy setup note for the Blitztext repository.
-The current Linux install path is the one in `README.md`:
+This is a short setup reference. The authoritative install instructions are in
+[README.md](../README.md) (German: [README.de.md](../README.de.md)):
 
 ```bash
 bash scripts/install.sh
@@ -30,7 +30,7 @@ bash scripts/install.sh
    ```
 
 <details>
-<summary><b>Autostart wieder deaktivieren</b></summary>
+<summary><b>Disable autostart again</b></summary>
 
 ```bash
 systemctl --user stop blitztext-linux
@@ -94,63 +94,48 @@ support them.
 
 ## Manual install
 
-If you want to debug the Linux setup path step by step:
-
-**1. System packages**
-
-```bash
-sudo apt install pulseaudio-utils wl-clipboard xclip ydotool ffmpeg python3-venv python3-evdev build-essential python3-dev socat pipx
-```
-
-| Paket | Zweck |
-| :--- | :--- |
-| `pulseaudio-utils` | `parec` for audio capture via PulseAudio/PipeWire |
-| `wl-clipboard` / `xclip` | Clipboard support under Wayland (`wl-copy`) and X11 fallback |
-| `ydotool` | Simulates `Ctrl+V` for auto-paste |
-| `ffmpeg` | Audio conversion |
-| `python3-evdev` | Input-device access for the global hotkey daemon |
-| `socat` | Optional socket communication |
-| `pipx` | Isolated installation of Whisper engines |
-
-**2. Grant evdev access**
+The package list, minimum versions and the full manual route (including the
+Whisper engine via pipx) are maintained in the README, so they cannot drift
+apart: see "Manual installation" in [README.md](../README.md#quick-install-recommended)
+(German: [README.de.md](../README.de.md)). In short:
 
 ```bash
-sudo usermod -aG input $USER
-```
-
-**3. Virtual environment and Python packages**
-
-```bash
+sudo apt install pulseaudio-utils wl-clipboard xclip ydotool ffmpeg python3-venv python3-evdev build-essential python3-dev socat pipx libxcb-cursor0
+sudo usermod -aG input $USER   # only for global hotkeys; log out and in afterwards
 python3 -m venv .venv
-source .venv/bin/activate
-pip install --index-url https://download.pytorch.org/whl/cpu torch
-pip install PyQt6 evdev openai pytest openai-whisper faster-whisper
-```
-
-**4. Whisper engine via pipx**
-
-If you want to install `openai-whisper` outside the venv:
-
-```bash
-pipx install --python "$(command -v python3)" openai-whisper
-pipx inject openai-whisper faster-whisper   # optional
-```
-
-**5. Start ydotool**
-
-```bash
-systemctl --user start ydotool.service
-```
-
-**6. Launch the app**
-
-```bash
+.venv/bin/pip install --upgrade pip
+.venv/bin/pip install --index-url https://download.pytorch.org/whl/cpu torch
+.venv/bin/pip install "PyQt6>=6.4.0" "evdev>=1.6.0" "openai>=1.55.3" "pytest>=7.3.2" openai-whisper faster-whisper "setuptools>=84.1.0"
+systemctl --user start ydotool.service   # optional, for auto-paste (ydotool >= 1.0)
 ./run.sh
 ```
+
+This is the same set `scripts/install.sh` installs. The manual route sets up no
+`blitztext-linux` systemd service and does not touch an existing one.
+
+## Existing systemd service
+
+`install.sh` always writes `~/.config/systemd/user/blitztext-linux.service`
+(overwriting an existing file without a backup), then runs
+`systemctl --user daemon-reload`, which can end a running Blitztext. Re-running
+it from the same checkout writes an identical file; running it from another
+checkout points the service there. It has no option to skip the service. To keep
+an existing service untouched, use the manual install above.
 
 ## Troubleshooting
 
 - If `xcodebuild` or XcodeGen appears in your notes, you are looking at an old macOS document.
 - If install or runtime checks fail, start with `bash scripts/verify.sh`.
 - If hotkeys do not trigger, confirm the `input` group membership and restart your session.
+- A custom `XDG_RUNTIME_DIR` is checked on purpose: if any parent directory is
+  group- or world-writable (Ubuntu's default umask 002 creates new folders as
+  775), the recorder refuses to start with `Unsicheres Elternverzeichnis der
+  Recorder-Runtime`. Create the parent with `mkdir -m 700`.
+- Blitztext is single-instance: a second launch shows the running window and
+  exits with 0. For a test instance use another `XDG_RUNTIME_DIR` and
+  `XDG_CONFIG_HOME`.
+- `QT_QPA_PLATFORM=offscreen` (or `minimal`) skips the display check, so the app
+  can start in a shell without `WAYLAND_DISPLAY`/`DISPLAY`.
+- Settings live in `$XDG_CONFIG_HOME/blitztext-linux/` (absolute path) or
+  `~/.config/blitztext-linux/`. `./run.sh` reads `secrets.env` from the real `$HOME`.
 - If auto-paste fails but transcription works, check `ydotool.service`, clipboard tooling, and the active desktop session.
