@@ -289,6 +289,15 @@ def _transcribe_openai(wav_file: str, model_name: str, language: str, hint: str 
     return text.strip()
 
 
+def _load_faster_model(model_class: Any, model_name: str) -> Any:
+    """Load from the local cache first so a cached model never needs the network."""
+    try:
+        return model_class(model_name, device="auto", compute_type="int8", local_files_only=True)
+    except Exception:  # noqa: BLE001 - a missing cache entry raises several types
+        logger.info("Whisper model %s is not cached locally; downloading it once.", model_name)
+        return model_class(model_name, device="auto", compute_type="int8")
+
+
 def _transcribe_faster(
     wav_file: str,
     model_name: str,
@@ -303,7 +312,7 @@ def _transcribe_faster(
 
     model = _get_model(
         ("faster-whisper", model_name),
-        lambda: WhisperModel(model_name, device="auto", compute_type="int8"),
+        lambda: _load_faster_model(WhisperModel, model_name),
     )
     segments, _ = model.transcribe(
         wav_file,
