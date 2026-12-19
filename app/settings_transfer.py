@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from app import __version__
+from app.agent_launch import parse_profile
 from app.config import DEFAULTS, BlitztextConfig, ConfigError, ENV_VAR_NAME_RE
 from app.feature_settings import FeatureSettings
 from app.snippets import looks_secret
@@ -41,14 +42,10 @@ _ENV_NAME = re.compile(r"[a-zA-Z_][a-zA-Z0-9_]{0,63}")
 MAX_STRING = 10_000
 KEEP_BACKUPS = 5
 
-# Mirrors app/agent_launch.py. Switch to agent_launch.parse_profile once the
-# feature/agent-launch-core branch is merged, so there is a single rule set.
-_PROFILE_CLI = {"claude", "codex", "agy", "gemini", "hermes"}
-_PROFILE_EFFORT = {"none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"}
+# Imported profiles use the launcher's own rule set; model names and environment
+# variable names are checked more strictly on top of it.
 _PROFILE_MODEL = re.compile(r"[A-Za-z0-9._:/@+-]{1,100}")
 _PROFILE_ENV_NAME = re.compile(r"[A-Z_][A-Z0-9_]*")
-_PROFILE_ENV_BLOCKED = {"PATH", "ENV", "BASH_ENV", "NODE_OPTIONS"}
-_PROFILE_ENV_BLOCKED_PREFIX = ("LD_", "PYTHON")
 
 
 class SettingsImportError(ValueError):
@@ -102,24 +99,18 @@ def _environment(raw: dict, key: str, omitted: list[str], exporting: bool) -> di
 
 
 def _profile_valid(entry: dict) -> bool:
-    """Allowlist check for an imported agent profile (see the note on _PROFILE_CLI)."""
-    if entry.get("cli") not in _PROFILE_CLI:
-        return False
-    effort = entry.get("effort")
-    if effort is not None and effort not in _PROFILE_EFFORT:
-        return False
+    """Accept an imported agent profile only if agent_launch.parse_profile does."""
     model = entry.get("model")
-    if model is not None and (not _PROFILE_MODEL.fullmatch(model) or model.startswith("-")):
+    if model is not None and (not isinstance(model, str) or not _PROFILE_MODEL.fullmatch(model)
+                              or model.startswith("-")):
         return False
-    name = entry.get("name", "")
-    if not isinstance(name, str) or len(name) > 64 or any(ord(c) < 32 or ord(c) == 127 for c in name):
+    env = entry.get("env", {})
+    if not isinstance(env, dict) or not all(_PROFILE_ENV_NAME.fullmatch(str(var)) for var in env):
         return False
-    for var in entry.get("env", {}):
-        if (not _PROFILE_ENV_NAME.fullmatch(var) or var in _PROFILE_ENV_BLOCKED
-                or var.startswith(_PROFILE_ENV_BLOCKED_PREFIX)):
-            return False
-        if ("ACCEPT_HOOKS" in var or "YOLO" in var) and entry.get("autonomous") is not True:
-            return False
+    try:
+        parse_profile(entry)
+    except ValueError:
+        return False
     return True
 
 

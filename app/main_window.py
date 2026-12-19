@@ -560,7 +560,7 @@ class MainWindow(QWidget):
         self._btn_discard.clicked.connect(self._on_discard_clicked)
         discard_container = QWidget(self._main_panel)
         discard_container.setObjectName("discardContainer")
-        discard_container.setFixedWidth(86)
+        discard_container.setFixedWidth(96)
         discard_row = QHBoxLayout(discard_container)
         discard_row.setSpacing(0)
         discard_row.setContentsMargins(0, 0, 0, 0)

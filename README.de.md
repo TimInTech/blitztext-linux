@@ -41,6 +41,7 @@ Blitztext Linux ist ein Hotkey-gesteuerter Sprachassistent, der gesprochene Spra
 - **Compose-Fenster:** Text eintippen, einfügen oder hineindiktieren, eine Text-Aktion wählen und von der KI umschreiben lassen — ganz ohne Mikrofon. Mit Tonfall-Auswahl, eigener Anweisung samt Prompt-Prüfung, Varianten-Navigation und Signatur-Unterstützung.
 - **OpenRouter & eigene LLM-Endpunkte:** Nutze OpenRouter oder eine beliebige OpenAI-kompatible API als Alternative zu OpenAI für alle KI-Workflows.
 - **Audio-Export:** Speichere die Vorlese-Ausgabe direkt am Player als MP3, Ogg Opus oder WAV; bereits erzeugtes Audio wird wiederverwendet statt neu erzeugt.
+- **Audio-Import:** Ziehe Sprachnachrichten und andere Audiodateien auf das Hauptfenster, um sie lokal in wählbarer Reihenfolge zu transkribieren; siehe [docs/audio-import.md](docs/audio-import.md).
 - **Eigennamen / Begriffe:** Erweitere das Vokabular der KI um eigene Begriffe, Namen oder Fachwörter für perfekte Transkriptionen.
 - **Lokale Transkript-Bereinigung:** Vor dem Einfügen bzw. Umschreiben werden Füllwörter („äh“) und Stottern entfernt, Wörter mit denselben Buchstaben wie einer deiner Begriffe erhalten deine Schreibweise („Blitz Text“ → „Blitztext“), und optionale feste Regeln aus `workflows.replacements` in der `config.json` (`{"spoken": "n acht n", "written": "n8n"}`) werden angewendet. Ohne KI, alles andere bleibt unverändert.
 - **Globale Hotkeys:** Jederzeit von überall im System aufnehmen.

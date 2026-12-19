@@ -41,6 +41,7 @@ Blitztext Linux is a hotkey-driven voice assistant that turns speech into text a
 - **Compose window:** Type, paste, or dictate any text, pick a text action, and let the AI rewrite it — no microphone needed. Includes tone selector, custom instruction with prompt inspection, variant navigation, and signature support.
 - **OpenRouter & custom LLM endpoints:** Use OpenRouter or any OpenAI-compatible API as an alternative to OpenAI for all AI workflows.
 - **Audio export:** Save read-aloud output as MP3, Ogg Opus, or WAV directly from the player; already generated audio is reused instead of being synthesized again.
+- **Audio import:** Drop voice messages and other audio files onto the main window to transcribe them locally in a chosen order; see [docs/audio-import.md](docs/audio-import.md).
 - **Custom names / terms:** Extend the AI's vocabulary with your own terms, names, or technical words for perfect transcriptions.
 - **Local transcript cleanup:** Before pasting or rewriting, hesitation sounds („äh“) and stutters are removed, words that spell one of your terms with the same letters get your spelling („Blitz Text“ → „Blitztext“), and optional fixed rules from `workflows.replacements` in `config.json` (`{"spoken": "n acht n", "written": "n8n"}`) are applied. No AI involved, nothing else is changed.
 - **Global hotkeys:** Record from anywhere in the system at any time.

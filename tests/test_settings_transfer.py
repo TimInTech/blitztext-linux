@@ -393,7 +393,7 @@ def test_valid_agent_profile_and_autonomous_hook_env(tmp_path):
     target = _config(tmp_path, "target")
     good = [
         _profile(model=None, effort=None),
-        _profile(name="auto", cli="agy", model="gpt-5.5:x/y@1+2", effort="ultra", autonomous=True,
+        _profile(name="auto", cli="hermes", model="gpt-5.5:x/y@1+2", effort="ultra", autonomous=True,
                  env={"CODEX_ACCEPT_HOOKS": "/srv/h"}),
     ]
     preview = preview_import(target, _agent_data(*good))
