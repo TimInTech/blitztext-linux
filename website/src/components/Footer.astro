@@ -38,9 +38,9 @@ const year = new Date().getFullYear();
       <nav aria-label={dict.footer.original}>
         <h2>{dict.footer.original}</h2>
         <ul>
-          <li><a href={product.originalUrl}>Blitztext (macOS)</a></li>
-          <li><a href={product.imprintUrl}>{dict.footer.imprint}</a></li>
-          <li><a href={product.privacyUrl}>{dict.footer.privacy}</a></li>
+          <li><a href={product.originalUrl} rel="noopener">Blitztext (macOS)</a></li>
+          <li><a href={product.imprintUrl} rel="noopener">{dict.footer.imprint}</a></li>
+          <li><a href={product.privacyUrl} rel="noopener">{dict.footer.privacy}</a></li>
         </ul>
       </nav>
 

@@ -323,8 +323,8 @@ export const de = {
     websiteTitle: 'Diese Website',
     tagline: 'Inoffizielle Linux-Portierung von Blitztext. Der Quellcode steht unter der MIT-Lizenz.',
     original: 'Originalprojekt',
-    imprint: 'Impressum',
-    privacy: 'Datenschutz',
+    imprint: 'Impressum (Originalprojekt)',
+    privacy: 'Datenschutz (Originalprojekt)',
     langNote: 'Diese Seite gibt es auch auf Englisch.',
   },
   notFound: {

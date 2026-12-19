@@ -324,8 +324,8 @@ export const en: typeof de = {
     websiteTitle: 'This website',
     tagline: 'Unofficial Linux port of Blitztext. The source code is available under the MIT license.',
     original: 'Original project',
-    imprint: 'Imprint',
-    privacy: 'Privacy policy',
+    imprint: 'Imprint (original project)',
+    privacy: 'Privacy policy (original project)',
     langNote: 'This page is also available in German.',
   },
   notFound: {
