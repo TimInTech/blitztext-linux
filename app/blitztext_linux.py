@@ -54,6 +54,7 @@ from app import focus_service, media_control, secret_store
 from app.dictation_cache import DictationCache
 from app.history_panel import HistoryPanel
 from app.compose_window import ComposeWindow
+from app.prompt_window import PromptWindow
 from app.tts_window import TtsWindow
 from app.main_window import MainWindow
 from app.i18n import LANGUAGES, LANGUAGE_DISPLAY_NAMES, set_language, t, tq
@@ -919,6 +920,7 @@ def _resume_media(app) -> None:
 class _WorkerSignals(QObject):
     """Signals for background transcription/rewrite tasks."""
     status_changed = pyqtSignal(str)  # "transcribing" | "rewriting"
+    recognized = pyqtSignal(str)
     result = pyqtSignal(str)
     no_speech = pyqtSignal()
     error = pyqtSignal(str)
@@ -947,6 +949,7 @@ class _TranscribeWorker(QRunnable):
         transcription_api_key: str = "",
         dictation_cache: Optional[DictationCache] = None,
         focus_before: Optional[str] = None,
+        route_to_prompt: bool = False,
     ) -> None:
         super().__init__()
         self.signals = _WorkerSignals()
@@ -964,7 +967,8 @@ class _TranscribeWorker(QRunnable):
         self.custom_terms = list(custom_terms or [])
         self.replacements = list(replacements or [])
         self.route_to_compose = route_to_compose
-        self.skip_llm = skip_llm or route_to_compose
+        self.route_to_prompt = route_to_prompt
+        self.skip_llm = skip_llm or route_to_compose or route_to_prompt
         self.transcription_api_key = transcription_api_key
 
     def _emit(self, signal_name: str, *args) -> None:
@@ -1025,6 +1029,7 @@ class _TranscribeWorker(QRunnable):
                     self._cache_call("delete", cache_key)
                 self._emit("no_speech")
                 return
+            self._emit("recognized", transcript)
             if cache_key:
                 self._cache_call("update", cache_key, status="transcribed", raw_transcript=transcript)
 
@@ -1052,9 +1057,8 @@ class _TranscribeWorker(QRunnable):
             else:
                 result_text = transcript
 
-            # Compose routing is delivered by the GUI coordinator. Keeping it
-            # out of PasteService preserves the focused application's contents.
-            if not self.route_to_compose:
+            # Private editor destinations are delivered by the GUI coordinator.
+            if not (self.route_to_compose or self.route_to_prompt):
                 self._deliver(result_text)
 
             if cache_key:
@@ -1163,10 +1167,14 @@ class BlitztextApp(QObject):
         self._tray_error_message: Optional[str] = None
         self._active_workers: list[_TranscribeWorker] = []
         self._recording_routes_to_compose = False
+        self._recording_routes_to_prompt = False
+        self.last_dictation = ""
+        self._prompt_window: Optional[PromptWindow] = None
 
         # Diktat-/Verlauf-/TTS-Zustand
         self._dictation_mode = False
         self._history_panel: Optional[HistoryPanel] = None
+        self._history_count = 0
         self._focus_before: Optional[str] = None
         self._paused_players: list[str] = []
         self._compose_window: Optional[ComposeWindow] = None
@@ -1215,6 +1223,8 @@ class BlitztextApp(QObject):
         self.llm_service = self._build_llm_service()
         if self._compose_window is not None:
             self._compose_window.set_llm_service(self.llm_service)
+        if self._prompt_window is not None:
+            self._prompt_window.refresh_service()
 
     def setup_tray(self) -> None:
         self.tray_icon = QSystemTrayIcon(self)
@@ -1251,6 +1261,10 @@ class BlitztextApp(QObject):
         self.action_compose.setIcon(theme.create_ui_icon("edit"))
         self.action_compose.triggered.connect(lambda _checked=False: self.show_compose_window())
         self.menu.addAction(self.action_compose)
+        self.action_prompt = QAction(t("prompt.title"), self)
+        self.action_prompt.setIcon(theme.create_ui_icon("edit", theme.BLITZ_300))
+        self.action_prompt.triggered.connect(lambda: self.show_prompt_window())
+        self.menu.addAction(self.action_prompt)
         self.action_custom_prompt = QAction(t("compose.custom.edit"), self)
         self.action_custom_prompt.setIcon(theme.create_ui_icon("edit", theme.BLITZ_400))
         self.action_custom_prompt.triggered.connect(self.show_custom_prompt)
@@ -1380,6 +1394,8 @@ class BlitztextApp(QObject):
             self.action_show_window.setText(t("tray.show_window"))
         if hasattr(self, "action_compose"):
             self.action_compose.setText(t("tray.compose"))
+        if hasattr(self, "action_prompt"):
+            self.action_prompt.setText(t("prompt.title"))
         if hasattr(self, "action_custom_prompt"):
             self.action_custom_prompt.setText(t("compose.custom.edit"))
         if hasattr(self, "action_discard"):
@@ -1575,7 +1591,7 @@ class BlitztextApp(QObject):
         else:
             logger.info("Ignored hotkey trigger %s while busy", workflow)
 
-    def _start_recording(self, workflow: WorkflowType) -> None:
+    def _start_recording(self, workflow: WorkflowType, *, for_prompt: bool = False) -> None:
         if (
             workflow in LLM_WORKFLOWS
             and not self._compose_voice_routing_enabled()
@@ -1596,11 +1612,12 @@ class BlitztextApp(QObject):
             had_tray_error,
         )
         self._recording_routes_to_compose = False
+        self._recording_routes_to_prompt = for_prompt
         self._focus_before = focus_service.active_window_id()
         try:
             self.audio_recorder.start(device=self.config.audio_device)
             self._paused_players = media_control.pause_playing() if self.config.pause_media else []
-            self._recording_routes_to_compose = self._compose_voice_routing_enabled()
+            self._recording_routes_to_compose = not for_prompt and self._compose_voice_routing_enabled()
             self.current_workflow = workflow
             self._set_state("RECORDING", f"workflow {workflow.value} started")
         except AudioRecorderError as e:
@@ -1609,6 +1626,12 @@ class BlitztextApp(QObject):
             self._recording_routes_to_compose = False
             self.current_workflow = None
             self._set_state("IDLE", "recording start failed")
+
+    def toggle_prompt_recording(self) -> None:
+        if self.state == "IDLE":
+            self._start_recording(WorkflowType.LOCAL, for_prompt=True)
+        elif self._recording_routes_to_prompt and self.state == "RECORDING":
+            self._stop_recording_and_process()
 
     def gui_toggle_recording(self, workflow: WorkflowType) -> None:
         """Start/Stopp per Maus-Klick — unabhaengig vom Hotkey-Modus.
@@ -1664,6 +1687,8 @@ class BlitztextApp(QObject):
             self._recording_routes_to_compose = False
             if not wav_path:
                 logger.warning("No audio was recorded")
+                if self._recording_routes_to_prompt:
+                    self._prompt_window.show_message("notify.no_speech.message", "warning")
                 self.show_tray_warning("Blitztext", "Keine Audioaufnahme erfasst.")
                 self.current_workflow = None
                 self._set_state("IDLE", "empty recording")
@@ -1699,6 +1724,7 @@ class BlitztextApp(QObject):
                 custom_terms=self.config.custom_terms,
                 replacements=self.config.replacements,
                 route_to_compose=route_to_compose,
+                route_to_prompt=self._recording_routes_to_prompt,
                 skip_llm=skip_llm,
                 cleanup_wav=lambda: AudioRecorder.cleanup_recording(wav_path),
                 transcription_api_key=transcription_api_key,
@@ -1707,6 +1733,7 @@ class BlitztextApp(QObject):
             )
 
             worker.signals.recording_cached.connect(self._recording_cached)
+            worker.signals.recognized.connect(self._remember_dictation)
             worker.signals.status_changed.connect(self._on_worker_status_changed)
             worker.signals.result.connect(
                 lambda result_text, routed=route_to_compose: self._on_worker_result(
@@ -1739,10 +1766,21 @@ class BlitztextApp(QObject):
         else:
             self.update_tray_state()
 
+    @pyqtSlot(str)
+    def _remember_dictation(self, text: str) -> None:
+        # Keep the last raw task in memory even without the optional audio cache.
+        self.last_dictation = text
+        if self._prompt_window is not None:
+            self._prompt_window.refresh_actions()
+
     def _on_worker_result(self, result_text: str, route_to_compose: bool = False) -> None:
         logger.info("Transcription/Rewrite success. Result length: %d chars", len(result_text))
         in_editor = False
-        if route_to_compose:
+        if self._recording_routes_to_prompt:
+            # The modeless window retains its draft even when closed during STT.
+            self._prompt_window.append_dictation(result_text)
+            in_editor = True
+        elif route_to_compose:
             window = self._compose_window
             if window is not None and window.isVisible():
                 window.append_input_text(result_text)
@@ -1777,6 +1815,8 @@ class BlitztextApp(QObject):
         self.current_workflow = None
         self._tray_error_message = None
         self.show_tray_warning(t("app.name"), t("notify.no_speech.message"))
+        if self._recording_routes_to_prompt:
+            self._prompt_window.show_message("notify.no_speech.message", "warning")
         self._set_state("IDLE", "no speech detected")
 
     @pyqtSlot(str)
@@ -1946,6 +1986,12 @@ class BlitztextApp(QObject):
         self._tts_window.raise_()
         self._tts_window.activateWindow()
 
+    def show_prompt_window(self, text: str = "") -> None:
+        if self._prompt_window is None:
+            self._prompt_window = PromptWindow(self)
+            _apply_window_icon(self._prompt_window)
+        self._prompt_window.open_task(text)
+
     def _ensure_compose_window(self) -> ComposeWindow:
         if self._compose_window is None:
             window = ComposeWindow(self.llm_service, self.paste_service, self.config)
@@ -1986,6 +2032,10 @@ class BlitztextApp(QObject):
         self._tts_window = None
 
     def _on_history_count_changed(self, count: int) -> None:
+        # Refreshing an already empty panel during transcription also emits 0.
+        if self._history_count and not count:
+            self._remember_dictation("")
+        self._history_count = count
         if self._main_window is not None:
             self._main_window.set_history_count(count)
 
@@ -2037,10 +2087,14 @@ class BlitztextApp(QObject):
         else:
             logger.debug("State unchanged: %s (%s)", new_state, reason)
         self.state = new_state
+        if new_state == "IDLE":
+            self._recording_routes_to_prompt = False
         self._on_state_changed()
 
     def _on_state_changed(self) -> None:
         self.update_tray_state()
+        if self._prompt_window is not None:
+            self._prompt_window.update_recording(self.state, self._recording_routes_to_prompt)
         if self._main_window is not None:
             self._main_window.update_state(self.state, self.current_workflow, self._tray_error_message)
 
@@ -2079,6 +2133,8 @@ class BlitztextApp(QObject):
 
     def show_tray_error(self, title: str, message: str) -> None:
         self._tray_error_message = message
+        if self._recording_routes_to_prompt:
+            self._prompt_window.show_message("prompt.record_error", "error")
         self.update_tray_state()
         self.tray_icon.showMessage(title, message, QSystemTrayIcon.MessageIcon.Critical, 10000)
 
@@ -2102,6 +2158,9 @@ class BlitztextApp(QObject):
             self._history_panel = None
         if self._compose_window is not None:
             self._compose_window.close()
+        if getattr(self, "_prompt_window", None) is not None:
+            self._prompt_window.update_recording("IDLE", False)
+            self._prompt_window.close()
         if self._main_window is not None:
             self._main_window.hide()
             self._main_window = None

@@ -437,6 +437,12 @@ class MainWindow(QWidget):
             "settings", t("mainwindow.tooltip.settings"),
             self._open_settings,
         )
+        # Always reachable; Ctrl+P also works from every Blitztext window.
+        self._btn_prompt = self._window_button(
+            "prompt", t("prompt.entry.tip"),
+            lambda: self._controller.show_prompt_window(),
+        )
+        header.addWidget(self._btn_prompt)
         header.addWidget(self._btn_settings)
         self._btn_minimize = self._window_button(
             "minimize", t("mainwindow.tooltip.minimize"), self.showMinimized
@@ -495,7 +501,10 @@ class MainWindow(QWidget):
             self._preset_combo.addItem(name, userData=key)
             self._preset_combo.setItemData(self._preset_combo.count() - 1, t(f"preset.{key}.name"),
                                            Qt.ItemDataRole.ToolTipRole)
-        # Editing the instruction is a command, distinct from applying the saved preset.
+        # Commands open a window without changing the saved preset.
+        shortcut = QShortcut(QKeySequence("Ctrl+P"), self)
+        shortcut.setContext(Qt.ShortcutContext.ApplicationShortcut)
+        shortcut.activated.connect(lambda: self._controller.show_prompt_window())
         self._preset_combo.addItem(t("compose.custom.edit"))
         self._preset_index = self._preset_combo.currentIndex()
         self._preset_combo.currentIndexChanged.connect(self._on_preset_changed)
@@ -583,7 +592,7 @@ class MainWindow(QWidget):
         order = (self._btn_toggle, self._hint_settings, self._understood, self._seg_local, self._seg_ai,
                  self._action_combo, self._preset_combo, self._btn_edit_text, self._btn_history,
                  self._btn_tts, self._btn_dictation, self._btn_discard,
-                 self._btn_settings, self._btn_minimize, self._btn_close)
+                 self._btn_prompt, self._btn_settings, self._btn_minimize, self._btn_close)
         for first, second in zip(order, order[1:]):
             self.setTabOrder(first, second)
         self._btn_toggle.setFocus()

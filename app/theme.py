@@ -48,7 +48,7 @@ RECORD_BUTTON_WIDTH = 200
 RECORD_BUTTON_HEIGHT = 110
 TOOL_BUTTON_SIZE = 36
 TOOL_ICON_SIZE = 24
-WINDOW_BUTTON_SIZE = 22
+WINDOW_BUTTON_SIZE = 18
 
 ASSETS_DIR = Path(__file__).resolve().parent / "assets"
 
@@ -596,6 +596,10 @@ def create_ui_icon(name: str, color: str = APP_TEXT_DIM, size: int = 22) -> QIco
         painter.drawLine(QPointF(3, 8), QPointF(7, 8))
         painter.drawLine(QPointF(center, 7), QPointF(center, center + .5))
         painter.drawLine(QPointF(center, center + .5), QPointF(14.5, 13.5))
+    elif name == "prompt":
+        painter.drawLine(QPointF(5, 6.5), QPointF(10.5, 11))
+        painter.drawLine(QPointF(10.5, 11), QPointF(5, 15.5))
+        painter.drawLine(QPointF(12.5, 16), QPointF(17.5, 16))
     elif name == "speaker":
         path = QPainterPath(QPointF(4, 9))
         path.lineTo(8, 9)

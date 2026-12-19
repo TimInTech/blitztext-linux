@@ -71,24 +71,47 @@ def get_target(key: str) -> PromptTarget  # unknown key -> generic
 
 ```python
 class PromptMode(str, Enum):
-    IMPROVE = "improve"   # clearer wording, same scope
+    IMPROVE = "improve"   # clearer, more complete, well structured; same scope
     SHORTEN = "shorten"   # remove repetition and filler
-    OPEN = "open"         # describe the goal and acceptance only, no files/libraries/architecture
+    OPEN = "open"         # goal, acceptance, stated context/constraints; prescribes no files/libraries/architecture
 
 @dataclass(frozen=True)
 class PromptOptions:
     target: str = "generic"
     modes: frozenset[PromptMode] = frozenset({PromptMode.IMPROVE})
-    deepen: bool = False          # adds the "deeper, not bigger" step
-    bundle_checks: bool = True    # adds "verify once at the end, not after every step"
+    deepen: bool = False          # four "deeper, not bigger" questions; answers become requirements
+    bundle_checks: bool = True    # adds six fixed working rules (one bundled check at the end)
     language: str = "de"          # language of the generated prompt
+    custom_terms: tuple[str, ...] = ()  # names and terms to spell exactly like this
+    explain: bool = False         # with deepen: print the four answers before the prompt
+
+RESULT_SEPARATOR = "<<<PROMPT>>>"
 
 def build_system_prompt(options: PromptOptions) -> str
 def build_user_message(raw_text: str, options: PromptOptions) -> str
+def split_result(text: str) -> tuple[str, str]  # (analysis, prompt); no separator line -> ("", text)
 ```
 
 The UI sends both strings with the existing `LLMService.rewrite_raw(system_prompt,
 user_message)`: exactly one LLM call per generated prompt.
+
+`language` has no field in `FeatureSettings`: the UI passes its interface
+language. `custom_terms` are listed in the system prompt as correct spellings.
+The user message is the dictation inside `<dictation>…</dictation>`, with an
+embedded end tag or result separator defused; blank input stays blank.
+
+`deepen` follows Felix Rieseberg's method (see `docs/prompt-targets.md`): the model
+answers four questions and adds the answers as requirements in a last section headed
+"Vertiefung (vorgeschlagen, nicht vom Nutzer)" / "Deepening (suggested, not from the
+user)". The scope must not grow. `explain` shows these answers, so it has no effect
+without `deepen`. The UI passes the model's answer through `split_result`, shows both
+parts and copies only the prompt. An empty prompt part means the answer was cut off:
+report it, never copy the analysis instead. Like `language`, `explain` has no field in
+`FeatureSettings`.
+
+The lines added by `bundle_checks` are fixed text in the prompt language and apply
+whatever the mode or target says. The system prompt stays within 5000 characters,
+not counting `custom_terms`.
 
 ### `app/note_collections.py`
 
@@ -199,7 +222,9 @@ frozen, validated view; `FeatureSettings` fields mirror the `features` block.
 - **Prompt generator:** I dictate a task, pick a target and get a prompt I can
   paste, in at most three clicks after the recording. The prompt states goal,
   context, constraints and acceptance, but no file names or libraries unless I
-  said them. With "deepen" it asks the deeper question first.
+  said them. With "deepen" the prompt also asks for better starting material,
+  methods and independent evidence, in a marked section at the end and without a
+  larger scope. If I ask for it, I see the analysis too; only the prompt is copied.
 - **Collections:** I pick "Blitztext" once; every following dictation lands at
   the end of that file until I switch. Switching takes at most two clicks. I can
   open the collection in Blitztext, edit it, turn it into a prompt, a clean
@@ -219,6 +244,7 @@ frozen, validated view; `FeatureSettings` fields mirror the `features` block.
 | Risk | Where | Control |
 |---|---|---|
 | Shell injection via prompt, path or model text | `agent_launch` | argv list, `shlex.quote` per part, tests with `$()`, backticks, quotes, newlines, leading `-` |
+| Instructions inside dictated or foreign text (voice messages, collections) | `prompt_builder`, P2 | delimiter and examples (no guarantee); the UI always shows the prompt before copying and never hands it to an agent directly |
 | Autonomous agent started from voice | A2 | copy only, never execute; autonomous flag needs its own switch, default off |
 | Keys in export | `settings_transfer` | allow-list by name rule, test with legacy `openai_api_key` |
 | Keys shown in snippet menu | `snippets` | `looks_secret` filter, test with typical key shapes |
