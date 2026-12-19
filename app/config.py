@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from app.safe_paths import trusted_env_dir
 from app.writing_presets import (
     DEFAULT_PRESET_KEY,
     LEGACY_PRESET_MIGRATIONS,
@@ -136,8 +137,7 @@ class ConfigError(Exception):
 
 def default_config_dir() -> Path:
     """Config directory: $XDG_CONFIG_HOME/blitztext-linux (absolute only), else ~/.config."""
-    xdg = os.environ.get("XDG_CONFIG_HOME", "")
-    base = Path(xdg) if xdg and os.path.isabs(xdg) else Path.home() / ".config"
+    base = trusted_env_dir("XDG_CONFIG_HOME") or Path.home() / ".config"
     return base / "blitztext-linux"
 
 

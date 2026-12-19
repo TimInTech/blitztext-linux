@@ -7,14 +7,16 @@ from typing import Callable, Optional
 
 from PyQt6.QtNetwork import QLocalServer, QLocalSocket
 
+from app.safe_paths import trusted_env_dir
+
 log = logging.getLogger(__name__)
 
 _CONNECT_TIMEOUT_MS = 500
 
 
 def default_socket_path() -> str:
-    runtime = os.environ.get("XDG_RUNTIME_DIR", "")
-    base = Path(runtime) if runtime and Path(runtime).is_dir() else Path(tempfile.gettempdir())
+    runtime = trusted_env_dir("XDG_RUNTIME_DIR")
+    base = runtime if runtime is not None and runtime.is_dir() else Path(tempfile.gettempdir())
     return str(base / f"blitztext-linux-{os.getuid()}.sock")
 
 

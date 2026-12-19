@@ -565,6 +565,13 @@ def test_history_count_fits_inside_its_toolbar_button(qapp):
     assert label == "999"
     assert button.rect().contains(badge.toAlignedRect())
     assert badge.left() >= 14
+    assert badge.width() <= button.width() - 14 - 3
+    # Wide substitute fonts (as on CI runners) must not push the badge over the icon.
+    from PyQt6.QtGui import QFont
+    for family in ("DejaVu Sans", "Liberation Sans", "Noto Sans"):
+        button.setFont(QFont(family))
+        wide_badge, _, _ = button.badge_geometry()
+        assert wide_badge.left() >= 14, family
     before = button.geometry()
     window.set_history_count(0)
     qapp.processEvents()

@@ -330,12 +330,23 @@ class HistoryButton(PanelButton):
 
     count = 0
 
+    _BADGE_MAX_WIDTH = 18
+    _BADGE_MIN_PIXEL_SIZE = 7
+
     def badge_geometry(self):
         font = self.font()
-        font.setPixelSize(9 if self.count < 100 else 8)
         font.setBold(True)
         label = str(self.count) if self.count <= 999 else "999+"
-        width = max(15, QFontMetrics(font).horizontalAdvance(label) + 4)
+        # Shrink the digits (not the icon) until they fit the reserved badge width,
+        # so the layout does not depend on the font the platform substitutes.
+        pixel_size = 9 if self.count < 100 else 8
+        while True:
+            font.setPixelSize(pixel_size)
+            text_width = QFontMetrics(font).horizontalAdvance(label)
+            if text_width + 4 <= self._BADGE_MAX_WIDTH or pixel_size <= self._BADGE_MIN_PIXEL_SIZE:
+                break
+            pixel_size -= 1
+        width = min(self._BADGE_MAX_WIDTH, max(15, text_width + 4))
         return QRectF(self.width() - width - 3, 3, width, 15), font, label
 
     def paintEvent(self, event):  # noqa: N802

@@ -574,10 +574,23 @@ def _configure_offscreen_screen(tmp: tempfile.TemporaryDirectory, dpr: float) ->
     os.environ["QT_SCALE_FACTOR"] = f"{dpr:g}"
 
 
+def _checked_output_dir(argument: str | None) -> Path:
+    """Resolve the output folder; it must lie inside the checkout or the temp dir."""
+    if argument is None:
+        return SCREENSHOT_DIR.resolve()
+    if any(ord(char) < 32 or ord(char) == 127 for char in argument):
+        raise SystemExit("output folder contains control characters")
+    resolved = Path(os.path.realpath(os.path.abspath(argument)))
+    allowed = (Path.cwd().resolve(), Path(tempfile.gettempdir()).resolve())
+    if not any(resolved.is_relative_to(root) for root in allowed):
+        raise SystemExit(f"output folder must be inside {allowed[0]} or {allowed[1]}")
+    return resolved
+
+
 def main() -> int:
     from PyQt6.QtWidgets import QApplication
 
-    out_dir = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else SCREENSHOT_DIR.resolve()
+    out_dir = _checked_output_dir(sys.argv[1] if len(sys.argv) > 1 else None)
     out_dir.mkdir(parents=True, exist_ok=True)
     isolation = _isolate_environment()  # noqa: F841 — keeps the temp HOME alive
     _configure_offscreen_screen(isolation, float(os.environ.get("BLITZTEXT_SHOT_DPR", "2")))
