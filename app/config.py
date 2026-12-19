@@ -134,12 +134,19 @@ class ConfigError(Exception):
     """Raised for config file errors."""
 
 
+def default_config_dir() -> Path:
+    """Config directory: $XDG_CONFIG_HOME/blitztext-linux (absolute only), else ~/.config."""
+    xdg = os.environ.get("XDG_CONFIG_HOME", "")
+    base = Path(xdg) if xdg and os.path.isabs(xdg) else Path.home() / ".config"
+    return base / "blitztext-linux"
+
+
 class BlitztextConfig:
     """Laedt, validiert und speichert die BlitztextLinux-Konfiguration."""
 
     def __init__(self, config_dir: Path | None = None) -> None:
         if config_dir is None:
-            self.config_dir = Path.home() / ".config" / "blitztext-linux"
+            self.config_dir = default_config_dir()
         else:
             self.config_dir = Path(config_dir)
         self.config_file = self.config_dir / "config.json"

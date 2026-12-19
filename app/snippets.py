@@ -251,7 +251,9 @@ def load_snippets(path: Path) -> SnippetList:
 
 
 def default_local_path() -> Path:
-    return Path.home() / ".config" / "blitztext-linux" / "snippets.md"
+    from app.config import default_config_dir
+
+    return default_config_dir() / "snippets.md"
 
 
 _EXAMPLE = """\

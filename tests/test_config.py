@@ -952,3 +952,17 @@ class TestTranscriptionApiKey:
         monkeypatch.delenv("OPENAI_API_KEY", raising=False)
         config.backend = "openai-cloud"
         assert config.resolve_transcription_api_key() == ""
+
+
+def test_default_config_dir_respects_absolute_xdg_config_home(monkeypatch, tmp_path):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
+    assert BlitztextConfig().config_dir == tmp_path / "xdg" / "blitztext-linux"
+
+
+@pytest.mark.parametrize("value", [None, "", "relative/dir"])
+def test_default_config_dir_falls_back_to_home_config(monkeypatch, value):
+    if value is None:
+        monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    else:
+        monkeypatch.setenv("XDG_CONFIG_HOME", value)
+    assert BlitztextConfig().config_dir == Path.home() / ".config" / "blitztext-linux"

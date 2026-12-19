@@ -125,6 +125,9 @@ def _is_hotkey_device_access_error(err_msg: str) -> bool:
 
 def _require_display_environment() -> None:
     """Exit before QApplication when no GUI session variables are present."""
+    if os.environ.get("QT_QPA_PLATFORM", "").split(":")[0] in ("offscreen", "minimal"):
+        return
+
     if _wayland_display_available(os.environ.get("WAYLAND_DISPLAY")):
         return
 

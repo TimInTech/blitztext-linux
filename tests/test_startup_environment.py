@@ -12,6 +12,12 @@ import pytest
 from app.blitztext_linux import _configure_qt_platform, _require_display_environment
 
 
+@pytest.fixture(autouse=True)
+def _no_qt_platform_override(monkeypatch):
+    # The suite runs with QT_QPA_PLATFORM=offscreen, which the guard accepts.
+    monkeypatch.delenv("QT_QPA_PLATFORM", raising=False)
+
+
 def test_require_display_environment_exits_when_no_display_is_available(monkeypatch, capsys):
     monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
     monkeypatch.delenv("DISPLAY", raising=False)
@@ -22,6 +28,16 @@ def test_require_display_environment_exits_when_no_display_is_available(monkeypa
 
     assert excinfo.value.code == 1
     assert "No usable display environment" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("platform", ["offscreen", "minimal", "offscreen:foo=1"])
+def test_require_display_environment_allows_headless_qt_platforms(monkeypatch, platform):
+    monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+    monkeypatch.delenv("DISPLAY", raising=False)
+    monkeypatch.delenv("XDG_RUNTIME_DIR", raising=False)
+    monkeypatch.setenv("QT_QPA_PLATFORM", platform)
+
+    _require_display_environment()  # must not exit
 
 
 def test_require_display_environment_infers_wayland_socket_from_runtime_dir(tmp_path, monkeypatch):

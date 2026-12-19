@@ -194,3 +194,12 @@ def test_oversized_snippet_file_is_ignored(tmp_path):
     assert len(load_snippets(path)) == 0
     path.write_text("### A\n```\nls\n```\n")
     assert len(load_snippets(path)) == 1
+
+
+def test_default_local_path_follows_xdg_config_home(monkeypatch, tmp_path):
+    from app.snippets import default_local_path
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    assert default_local_path() == tmp_path / "blitztext-linux" / "snippets.md"
+    monkeypatch.delenv("XDG_CONFIG_HOME")
+    assert default_local_path().parts[-3:] == (".config", "blitztext-linux", "snippets.md")
