@@ -42,7 +42,7 @@ def _file(tmp_path):
     source.openai_api_key_env = "TEST_VARIABLE"
     source.llm_model = "new-model"
     source.set_feature("agent_profiles", [
-        {"name": "<b>dev</b>", "autonomous": True, "env": {"CODEX_HOME": "/srv/codex"}}
+        {"name": "<b>dev</b>", "cli": "codex", "autonomous": True, "env": {"CODEX_HOME": "/srv/codex"}}
     ])
     path = tmp_path / "transfer.json"
     write_export(export_settings(source), path)
@@ -71,7 +71,9 @@ def test_preview_cancel_or_apply(controller, tmp_path, confirm):
         assert not self.connections.isChecked()
         if confirm is None:
             return QDialog.DialogCode.Rejected
+        assert not self.agents.isChecked()
         self.connections.setChecked(confirm)
+        self.agents.setChecked(confirm)
         return QDialog.DialogCode.Accepted
 
     with patch("app.transfer_dialog.QFileDialog.getOpenFileName", return_value=_file(tmp_path)), \
@@ -127,6 +129,7 @@ def test_main_and_tray_menus_reload_group_and_copy_only(controller, tmp_path):
     panel = controller._ensure_main_window()
     vault = tmp_path / "vault"
     controller.config.set_feature("collections_vault_dir", str(vault))
+    controller.config.set_feature("snippets_source", "vault")
     path = vault / "60_Notizen/CLI-Tools/Blitztext-Befehle.md"
     path.parent.mkdir(parents=True)
     path.write_text(
@@ -140,6 +143,7 @@ def test_main_and_tray_menus_reload_group_and_copy_only(controller, tmp_path):
         assert secret.text() == t("snippet.secret").format(count=1) and not secret.isEnabled()
         assert invalid.text() == t("snippet.invalid").format(count=1)
         action, = group.menu().actions()
+        assert action.toolTip() == "echo first\necho second"
         action.trigger()
         assert QApplication.clipboard().text() == "echo first\necho second"
     path.write_text("### New\n```\nid\n```")
@@ -149,3 +153,51 @@ def test_main_and_tray_menus_reload_group_and_copy_only(controller, tmp_path):
     controller.menu_snippets.aboutToShow.emit()
     assert (tmp_path / ".config/blitztext-linux/snippets.md").is_file()
     assert controller.menu_snippets.actions()[0].text() == "Blitztext"
+
+
+def test_transfer_folder_uses_subdir_and_export_creates_nothing_on_cancel(controller, tmp_path):
+    from app.blitztext_linux import SettingsDialog
+    from app.transfer_dialog import transfer_folder
+
+    vault = tmp_path / "vault"
+    controller.config.set_feature("collections_vault_dir", str(vault))
+    controller.config.set_feature("collections_vault_subdir", "Notes/Blitz")
+    assert transfer_folder(controller.config) == vault / "Notes/Blitz"
+    dialog = SettingsDialog(controller.config)
+    with patch("app.transfer_dialog.QFileDialog.getSaveFileName", return_value=("", "")):
+        dialog.btn_export.click()
+    assert not vault.exists()
+
+
+def test_export_into_config_folder_is_refused(controller, tmp_path):
+    from app.blitztext_linux import SettingsDialog
+
+    secrets = controller.config.config_dir / "secrets.env"
+    controller.config.config_dir.mkdir(parents=True, exist_ok=True)
+    secrets.write_text("keep")
+    dialog = SettingsDialog(controller.config)
+    with patch("app.transfer_dialog.QFileDialog.getSaveFileName", return_value=(str(secrets), "")), \
+            patch("app.transfer_dialog.QMessageBox.warning") as warning:
+        dialog.btn_export.click()
+    warning.assert_called_once()
+    assert secrets.read_text() == "keep"
+
+
+def test_agent_checkbox_gates_apply_and_import_is_off_while_busy(controller):
+    from app.settings_transfer import Change, ImportPreview
+    from app.transfer_dialog import TransferPreviewDialog
+
+    dialog = TransferPreviewDialog(
+        ImportPreview([Change("features.agent_profiles", [], [{"name": "x", "cli": "codex"}], "agent")], []),
+        [], None,
+    )
+    assert not dialog.apply_button.isEnabled()
+    dialog.agents.setChecked(True)
+    assert dialog.apply_button.isEnabled()
+    controller.state = "RECORDING"
+    shown = []
+    with patch("app.blitztext_linux.SettingsDialog") as cls:
+        cls.return_value.exec.return_value = 0
+        controller.show_settings_dialog()
+        shown.append(cls.return_value.btn_import.setEnabled.call_args.args)
+    assert shown == [(False,)]

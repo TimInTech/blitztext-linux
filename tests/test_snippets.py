@@ -181,3 +181,13 @@ def test_damaged_commands_counted_separately_and_never_merged(tmp_path):
     items = load_snippets(path)
     assert items == [Snippet("Next", "ls")]
     assert items.skipped_invalid == 4 and items.skipped_secrets == 1
+
+
+def test_oversized_snippet_file_is_ignored(tmp_path):
+    from app.snippets import MAX_BYTES, load_snippets
+
+    path = tmp_path / "big.md"
+    path.write_text("### A\n```\nls\n```\n" + " " * MAX_BYTES)
+    assert len(load_snippets(path)) == 0
+    path.write_text("### A\n```\nls\n```\n")
+    assert len(load_snippets(path)) == 1

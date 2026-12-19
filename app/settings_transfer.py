@@ -38,6 +38,17 @@ _AGENT_FIELDS = {
 }
 _SECRET_NAME = re.compile(r"(?i)pass(?:word|wd|phrase)?|pwd|token|secret|key|credential|auth")
 _ENV_NAME = re.compile(r"[a-zA-Z_][a-zA-Z0-9_]{0,63}")
+MAX_STRING = 10_000
+KEEP_BACKUPS = 5
+
+# Mirrors app/agent_launch.py. Switch to agent_launch.parse_profile once the
+# feature/agent-launch-core branch is merged, so there is a single rule set.
+_PROFILE_CLI = {"claude", "codex", "agy", "gemini", "hermes"}
+_PROFILE_EFFORT = {"none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"}
+_PROFILE_MODEL = re.compile(r"[A-Za-z0-9._:/@+-]{1,100}")
+_PROFILE_ENV_NAME = re.compile(r"[A-Z_][A-Z0-9_]*")
+_PROFILE_ENV_BLOCKED = {"PATH", "ENV", "BASH_ENV", "NODE_OPTIONS"}
+_PROFILE_ENV_BLOCKED_PREFIX = ("LD_", "PYTHON")
 
 
 class SettingsImportError(ValueError):
@@ -90,6 +101,38 @@ def _environment(raw: dict, key: str, omitted: list[str], exporting: bool) -> di
     return result
 
 
+def _profile_valid(entry: dict) -> bool:
+    """Allowlist check for an imported agent profile (see the note on _PROFILE_CLI)."""
+    if entry.get("cli") not in _PROFILE_CLI:
+        return False
+    effort = entry.get("effort")
+    if effort is not None and effort not in _PROFILE_EFFORT:
+        return False
+    model = entry.get("model")
+    if model is not None and (not _PROFILE_MODEL.fullmatch(model) or model.startswith("-")):
+        return False
+    name = entry.get("name", "")
+    if not isinstance(name, str) or len(name) > 64 or any(ord(c) < 32 or ord(c) == 127 for c in name):
+        return False
+    for var in entry.get("env", {}):
+        if (not _PROFILE_ENV_NAME.fullmatch(var) or var in _PROFILE_ENV_BLOCKED
+                or var.startswith(_PROFILE_ENV_BLOCKED_PREFIX)):
+            return False
+        if ("ACCEPT_HOOKS" in var or "YOLO" in var) and entry.get("autonomous") is not True:
+            return False
+    return True
+
+
+def _too_long(value: Any) -> bool:
+    if isinstance(value, str):
+        return len(value) > MAX_STRING
+    if isinstance(value, dict):
+        return any(_too_long(k) or _too_long(v) for k, v in value.items())
+    if isinstance(value, list):
+        return any(_too_long(v) for v in value)
+    return False
+
+
 def _agents(items: list, key: str, omitted: list[str], exporting: bool) -> list:
     result = []
     for index, item in enumerate(items):
@@ -121,9 +164,9 @@ def _agents(items: list, key: str, omitted: list[str], exporting: bool) -> list:
                 value = _path(value, exporting)
             entry[name] = value
         else:
-            if entry:
+            if entry and (exporting or key != "features.agent_profiles" or _profile_valid(entry)):
                 result.append(entry)
-            continue
+                continue
         omitted.append(prefix)
     return result
 
@@ -199,6 +242,8 @@ def _usable(key: str, value: Any) -> bool:
     if type(value) is not type(default):
         return False
     if isinstance(value, str):
+        if key == "notes_folder" and value and not (value == "~" or value.startswith(("/", "~/"))):
+            return False  # a relative folder would depend on the working directory
         if key == "llm_base_url" and ("?" in value or "#" in value):
             return False  # query strings and fragments can carry arbitrary credentials
         if key.endswith("_env") and value:
@@ -215,7 +260,7 @@ def _filtered(raw: dict, skipped: list[str], *, exporting: bool) -> dict:
         if key in _LOCAL_ONLY:
             if not exporting:
                 skipped.append(key)
-        elif not _usable(key, value):
+        elif not _usable(key, value) or (not exporting and _too_long(value)):
             skipped.append(key)
         else:
             cleaned = _clean(key, value, skipped, exporting)
@@ -255,11 +300,17 @@ def export_settings(config: BlitztextConfig) -> dict[str, Any]:
     }
 
 
-def write_export(data: dict[str, Any], path: Path) -> None:
-    """Write JSON atomically, private from its first byte."""
+def write_export(data: dict[str, Any], path: Path, config_dir: Path | None = None) -> None:
+    """Write JSON atomically, private from its first byte.
+
+    Nothing inside the configuration folder may be a target: it holds
+    config.json, secrets.env and the backups.
+    """
     path = Path(path)
     if path.name == "config.json" or path.resolve().name == "config.json":
         raise SettingsImportError("config.json is reserved")
+    if config_dir is not None and path.resolve().is_relative_to(Path(config_dir).resolve()):
+        raise SettingsImportError("the configuration folder is reserved")
     payload = (json.dumps(data, indent=2, ensure_ascii=False, allow_nan=False) + "\n").encode()
     if len(payload) > MAX_BYTES:
         raise SettingsImportError("export too large")
@@ -371,16 +422,19 @@ def _backup(config: BlitztextConfig) -> Path:
     except BaseException:
         path.unlink(missing_ok=True)
         raise
+    for old in sorted(config.config_dir.glob("config.json.bak-*"))[:-KEEP_BACKUPS]:
+        old.unlink(missing_ok=True)
     return path
 
 
 def apply_import(config: BlitztextConfig, data: dict[str, Any], *, include_connections: bool = False,
-                 expected: ImportPreview | None = None) -> ImportResult:
-    """Commit a reviewed import. Connection settings require explicit opt-in."""
+                 include_agents: bool = False, expected: ImportPreview | None = None) -> ImportResult:
+    """Commit a reviewed import. Connections and agent settings each require explicit opt-in."""
     preview = preview_import(config, data)
     if expected is not None and preview != expected:
         raise SettingsImportError("settings changed since preview")
-    values = {c.key: c.new for c in preview if c.kind != "connection" or include_connections}
+    allowed = {"normal": True, "connection": include_connections, "agent": include_agents}
+    values = {c.key: c.new for c in preview if allowed[c.kind]}
     skipped = preview.skipped + [c.key for c in preview if c.key not in values]
     backup = None
     if values:

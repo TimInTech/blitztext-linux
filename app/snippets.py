@@ -216,6 +216,9 @@ def looks_secret(command: str) -> bool:
 # --- files ------------------------------------------------------------------
 
 
+MAX_BYTES = 1024 * 1024
+
+
 def load_snippets(path: Path) -> SnippetList:
     """Return displayable snippets; a missing or unreadable file gives ``[]``.
 
@@ -226,7 +229,12 @@ def load_snippets(path: Path) -> SnippetList:
     try:
         if not path.is_file():
             return SnippetList()
-        parsed = parse_snippets(path.read_bytes().decode("utf-8-sig"))
+        with path.open("rb") as stream:
+            raw = stream.read(MAX_BYTES + 1)
+        if len(raw) > MAX_BYTES:
+            logger.warning("Snippet file is larger than %d bytes and was ignored", MAX_BYTES)
+            return SnippetList()
+        parsed = parse_snippets(raw.decode("utf-8-sig"))
     except (OSError, UnicodeDecodeError):
         logger.warning("Snippet file could not be read", exc_info=True)
         return SnippetList()

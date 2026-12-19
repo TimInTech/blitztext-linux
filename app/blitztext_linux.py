@@ -1539,6 +1539,9 @@ class BlitztextApp(QObject):
 
     def show_settings_dialog(self, tab: int = 0) -> None:
         dialog = SettingsDialog(self.config)
+        if self.state != "IDLE":
+            dialog.btn_import.setEnabled(False)
+            dialog.btn_import.setToolTip(t("transfer.busy"))
         if tab:
             dialog.tabs.setCurrentIndex(tab)
             dialog.combo_llm_provider.setFocus()

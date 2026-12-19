@@ -9,7 +9,7 @@ from app.snippets import default_local_path, ensure_local_default, load_snippets
 
 
 def _source(settings: FeatureSettings) -> Path:
-    if settings.collections_vault_dir.strip():
+    if settings.snippets_source == "vault" and settings.collections_vault_dir.strip():
         root = Path(settings.collections_vault_dir).expanduser().resolve()
         source = (root / settings.snippets_vault_file).resolve()
         if source.is_relative_to(root) and source.is_file():
@@ -22,6 +22,7 @@ class SnippetMenu(QMenu):
         super().__init__(t("snippet.menu"), parent)
         self.controller = controller
         self.addAction(t("snippet.empty")).setEnabled(False)
+        self.setToolTipsVisible(True)
         self.aboutToShow.connect(self.refresh)
 
     def refresh(self):
@@ -39,7 +40,9 @@ class SnippetMenu(QMenu):
         for item in snippets:
             if item.group not in groups:
                 groups[item.group] = self.addMenu(item.group.replace("&", "&&"))
+                groups[item.group].setToolTipsVisible(True)
             action = groups[item.group].addAction(item.title.replace("&", "&&"))
+            action.setToolTip(item.command)
             action.triggered.connect(
                 lambda checked=False, command=item.command: QApplication.clipboard().setText(command)
             )

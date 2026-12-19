@@ -21,7 +21,7 @@ from app.snippets import looks_secret
 def transfer_folder(config: BlitztextConfig) -> Path:
     vault = FeatureSettings.from_config(config).collections_vault_dir.strip()
     if vault:
-        return Path(vault).expanduser() / "60_Notizen" / "Blitztext"
+        return Path(vault).expanduser() / FeatureSettings.from_config(config).collections_vault_subdir
     return Path.home() / "Blitztext-Notizen"
 
 
@@ -114,7 +114,7 @@ class TransferPreviewDialog(QDialog):
                 label = t(_LABELS[change.key]).rstrip(":") if change.key in _LABELS else change.key
                 sections.append(f"<p><b>{label}</b><br>{_old_value(change)} → {_display(change.new)}</p>")
                 if change.key == "model" and change.new not in ("tiny", "base"):
-                    sections.append(t("mainwindow.model.download.message").format(model=change.new))
+                    sections.append(t("transfer.model_hint").format(model=change.new))
         if not preview:
             sections.append(t("transfer.same"))
         for title, names in (("transfer.skipped", preview.skipped), ("transfer.omitted", omitted)):
@@ -123,38 +123,48 @@ class TransferPreviewDialog(QDialog):
         self.details.setHtml("".join(sections))
 
         self.connections = QCheckBox(t("transfer.confirm"), self)
+        self.agents = QCheckBox(t("transfer.confirm_agent"), self)
         has_connections = any(c.kind == "connection" for c in preview)
+        has_agents = any(c.kind == "agent" for c in preview)
         self.connections.setVisible(has_connections)
+        self.agents.setVisible(has_agents)
         if has_connections:
             warning = QLabel(t("transfer.risk"))
             warning.setProperty("status", "warning")
             warning.setWordWrap(True)
             layout.addWidget(warning)
             layout.addWidget(self.connections)
+        if has_agents:
+            layout.addWidget(self.agents)
         buttons = QDialogButtonBox()
         self.apply_button = buttons.addButton(t("transfer.apply"), QDialogButtonBox.ButtonRole.AcceptRole)
         self.apply_button.setObjectName("primaryAction")
-        if not any(c.kind != "connection" for c in preview):
-            self.apply_button.setEnabled(False)
-            self.connections.toggled.connect(self.apply_button.setEnabled)
+        self._has_normal = any(c.kind == "normal" for c in preview)
+        self.apply_button.setEnabled(self._has_normal)
+        self.connections.toggled.connect(self._update_apply)
+        self.agents.toggled.connect(self._update_apply)
         cancel = buttons.addButton(t("button.cancel"), QDialogButtonBox.ButtonRole.RejectRole)
         cancel.setDefault(True)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
 
+    def _update_apply(self) -> None:
+        self.apply_button.setEnabled(
+            self._has_normal or self.connections.isChecked() or self.agents.isChecked()
+        )
+
 
 def export_file(parent, config: BlitztextConfig) -> None:
     try:
         folder = transfer_folder(config)
-        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
         filename, _ = QFileDialog.getSaveFileName(
             parent, t("transfer.export"), str(folder / "Blitztext.json"), "JSON (*.json)"
         )
         if not filename:
             return
         data = export_settings(config)
-        write_export(data, Path(filename))
+        write_export(data, Path(filename), config.config_dir)
     except (OSError, RuntimeError, ValueError, OverflowError):
         QMessageBox.warning(parent, t("transfer.export"), t("transfer.export_error"))
         return
@@ -179,7 +189,8 @@ def import_file(parent, config: BlitztextConfig) -> bool:
         dialog = TransferPreviewDialog(preview, omitted, parent)
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return False
-        result = apply_import(config, data, include_connections=dialog.connections.isChecked(), expected=preview)
+        result = apply_import(config, data, include_connections=dialog.connections.isChecked(),
+                              include_agents=dialog.agents.isChecked(), expected=preview)
         return result.backup is not None
     except (OSError, RuntimeError, ValueError, OverflowError):
         QMessageBox.warning(parent, t("transfer.import"), t("transfer.import_error"))
