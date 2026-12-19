@@ -72,6 +72,24 @@ DEFAULTS: dict[str, Any] = {
     "compose_signature_text": "",
     "compose_signature_auto_append": False,
     "compose_custom_preset_text": "",
+    # Settings of the 2026-12 feature wave (prompt generator, collections,
+    # agent start, snippets). Read them through app.feature_settings, which
+    # validates every value; see docs/architecture/feature-wave-2026-12.md.
+    "features": {
+        "prompt_target": "generic",
+        "prompt_modes": ["improve"],
+        "prompt_deepen": False,
+        "prompt_bundle_checks": True,
+        "collections_backend": "local",
+        "collections_local_dir": str(Path.home() / "Blitztext-Notizen" / "Sammlungen"),
+        "collections_vault_dir": "",
+        "collections_vault_subdir": "60_Notizen/Blitztext",
+        "active_collection": "",
+        "snippets_source": "local",
+        "snippets_vault_file": "60_Notizen/CLI-Tools/Blitztext-Befehle.md",
+        "agent_workspaces": [],
+        "agent_profiles": [],
+    },
 }
 DEFAULT_LLM_PROVIDER_MODELS = {
     "openai": DEFAULTS["llm_model"],
@@ -620,6 +638,22 @@ class BlitztextConfig:
     @compose_custom_preset_text.setter
     def compose_custom_preset_text(self, value: str) -> None:
         self._data["compose_custom_preset_text"] = value if isinstance(value, str) else ""
+
+    @property
+    def features(self) -> dict[str, Any]:
+        """Raw copy of the feature-wave block; validate via app.feature_settings."""
+        value = self._data.get("features")
+        return copy.deepcopy(value) if isinstance(value, dict) else copy.deepcopy(DEFAULTS["features"])
+
+    def set_feature(self, key: str, value: Any) -> None:
+        """Store one feature-wave value; unknown keys are rejected."""
+        if key not in DEFAULTS["features"]:
+            raise KeyError(f"unknown feature setting: {key}")
+        block = self._data.get("features")
+        if not isinstance(block, dict):
+            block = copy.deepcopy(DEFAULTS["features"])
+            self._data["features"] = block
+        block[key] = copy.deepcopy(value)
 
     def as_dict(self) -> dict[str, Any]:
         return copy.deepcopy(self._data)
