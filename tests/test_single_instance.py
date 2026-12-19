@@ -45,3 +45,22 @@ def test_stale_socket_file_is_replaced(qapp, sock):
     guard = SingleInstance(sock)
     assert guard.acquire(lambda: None)
     guard.release()
+
+
+def test_signal_handlers_call_quit_callback(qapp):
+    import signal
+
+    from app.blitztext_linux import install_signal_handlers
+
+    calls = []
+    old = signal.getsignal(signal.SIGINT), signal.getsignal(signal.SIGTERM)
+    try:
+        timer = install_signal_handlers(lambda: calls.append(1))
+        assert timer.isActive() and timer.interval() <= 500
+        signal.getsignal(signal.SIGINT)(signal.SIGINT, None)
+        signal.getsignal(signal.SIGTERM)(signal.SIGTERM, None)
+        assert calls == [1, 1]
+        timer.stop()
+    finally:
+        signal.signal(signal.SIGINT, old[0])
+        signal.signal(signal.SIGTERM, old[1])

@@ -9,13 +9,14 @@ from __future__ import annotations
 
 import logging
 import os
+import signal
 import sys
 from collections.abc import Callable
 from copy import deepcopy
 from pathlib import Path
 from typing import Optional
 
-from PyQt6.QtCore import QObject, Qt, QThread, QThreadPool, QRunnable, QUrl, pyqtSignal, pyqtSlot
+from PyQt6.QtCore import QObject, Qt, QThread, QTimer, QThreadPool, QRunnable, QUrl, pyqtSignal, pyqtSlot
 from PyQt6.QtGui import (
     QAction, QActionGroup, QBrush, QColor, QDesktopServices, QIcon, QPainter, QPen, QPixmap,
 )
@@ -2577,6 +2578,25 @@ def _finish_hotkey_shutdown(blitztext, exit_code: int, join_timeout_ms: int = 70
     os._exit(exit_code)
 
 
+def install_signal_handlers(quit_callback: Callable[[], None], parent: Optional[QObject] = None) -> QTimer:
+    """Quit via quit_callback on SIGINT/SIGTERM (Ctrl+C, systemd stop).
+
+    Qt's event loop blocks Python signal handling, so an idle timer hands
+    control back to the interpreter regularly. Keep the returned timer alive.
+    """
+    def _handler(signum, _frame) -> None:
+        logger.info("Received signal %s; quitting", signum)
+        quit_callback()
+
+    signal.signal(signal.SIGINT, _handler)
+    signal.signal(signal.SIGTERM, _handler)
+    timer = QTimer(parent)
+    timer.setInterval(250)
+    timer.timeout.connect(lambda: None)
+    timer.start()
+    return timer
+
+
 def main() -> int:
     """Application entry point."""
     logging.basicConfig(
@@ -2634,6 +2654,7 @@ def main() -> int:
 
     blitztext = BlitztextApp(app)
     holder.append(blitztext)
+    signal_timer = install_signal_handlers(blitztext.quit_app, app)  # noqa: F841
     blitztext.show_main_window()
     blitztext._ensure_main_window().show_upgrade_hint(blitztext.config)
 
