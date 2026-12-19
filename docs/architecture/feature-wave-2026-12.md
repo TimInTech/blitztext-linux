@@ -15,7 +15,7 @@ note in the pull request that does it.
 
 ## Rules for every package
 
-- One branch per package, based on `docs/feature-architecture` (later `main`).
+- One branch per package, based on the integration branch `integration/feature-wave-2026-12` (later `main`).
 - New logic lives in **Qt-free modules** under `app/` with tests under `tests/`.
   Qt-free means: no `PyQt6` import at module level or inside functions.
 - `app/main_window.py` and `app/blitztext_linux.py` are touched only by the UI
