@@ -123,6 +123,10 @@ class Collection:
     name: str
     path: Path
 
+class CollectionConflict(RuntimeError):         # raised by write(..., expected=...)
+    name: str
+    current: str                                # text in the file right now
+
 class CollectionStore:
     def __init__(self, root: Path, *, vault: bool = False) -> None
     def list(self) -> list[Collection]          # sorted by name, case-insensitive
@@ -130,7 +134,7 @@ class CollectionStore:
     def rename(self, old: str, new: str) -> Collection
     def append(self, name: str, text: str, *, when: datetime | None = None) -> Path
     def read(self, name: str) -> str
-    def write(self, name: str, text: str) -> None   # editor save, atomic
+    def write(self, name: str, text: str, *, expected: str | None = None) -> None  # editor save, atomic
     def obsidian_uri(self, name: str) -> str | None # "obsidian://open?path=..." in vault mode, else None
 
 def sanitize_name(name: str) -> str              # file-system safe, never leaves root
@@ -143,6 +147,19 @@ with front matter (`tags: [blitztext, sammlung]`, `erstellt: <date>`,
 `herkunft: eigen`). Local root default `~/Blitztext-Notizen/Sammlungen/`; vault
 root is `<collections_vault_dir>/<collections_vault_subdir>` (default subdir
 `60_Notizen/Blitztext`).
+
+Editor save: the editor passes the text it got from `read` (or stored with its
+last `write`) as `expected`, not text read back from the widget, which may have
+changed line endings. The store compares it with the file under the same lock
+that `append` uses. If they differ, nothing is written and `CollectionConflict`
+is raised with the current text in `current`. A missing file counts as empty.
+Without `expected` the file is replaced unconditionally. The lock covers
+Blitztext only, not Obsidian or a sync tool.
+
+Folders: in vault mode `collections_vault_dir` must already exist, otherwise
+`store_from_settings` raises `FileNotFoundError`; its store does the same if the
+folder disappears later. Only the subdirectory is created. The local folder is
+created when missing. Folders outside the home directory are allowed.
 
 ### `app/snippets.py`
 
