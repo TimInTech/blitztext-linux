@@ -11,6 +11,7 @@ import logging
 import os
 import sys
 from collections.abc import Callable
+from copy import deepcopy
 from pathlib import Path
 from typing import Optional
 
@@ -20,7 +21,7 @@ from PyQt6.QtGui import (
 )
 from PyQt6.QtWidgets import (
     QApplication, QDialog, QVBoxLayout, QHBoxLayout, QTabWidget, QWidget,
-    QFormLayout, QComboBox, QLineEdit, QCheckBox, QPlainTextEdit,
+    QButtonGroup, QGridLayout, QFormLayout, QComboBox, QLineEdit, QCheckBox, QPlainTextEdit,
     QPushButton, QDialogButtonBox, QLabel, QMessageBox, QMenu, QSystemTrayIcon, QStyle,
     QListWidget, QScrollArea, QFrame,
 )
@@ -49,7 +50,7 @@ from app.audio_recorder import AudioRecorder, AudioRecorderError
 from app.transcribe import transcribe
 from app.transcript_cleanup import clean_transcript
 from app.paste_service import PasteService
-from app import focus_service, media_control
+from app import focus_service, media_control, secret_store
 from app.dictation_cache import DictationCache
 from app.history_panel import HistoryPanel
 from app.compose_window import ComposeWindow
@@ -193,6 +194,48 @@ def _parked_env(config, remembered: dict, parked_provider: str, selected: str) -
 _PROVIDER_DEFAULT_KEY_ENV = {"openai": DEFAULTS["openai_api_key_env"], "openrouter": "OPENROUTER_API_KEY"}
 
 
+class _ProviderTestSignals(QObject):
+    finished = pyqtSignal(bool)
+
+
+class _ProviderTest(QRunnable):
+    """Use the existing chat path with fixed inputs and never expose the reply."""
+
+    def __init__(self, draft: Config, api_key: str):
+        super().__init__()
+        self.signals = _ProviderTestSignals()
+        self.draft = draft
+        self.api_key = api_key
+
+    def run(self):
+        try:
+            service = LLMService(
+                api_key=self.api_key,
+                api_key_env=self.draft.openai_api_key_env,
+                base_url=self.draft.llm_base_url, model=self.draft.llm_model,
+            )
+            ok = bool(service.rewrite_raw("Reply with OK.", "Test"))
+        except Exception:
+            ok = False
+        self.signals.finished.emit(ok)
+
+
+def _provider_draft(dialog) -> Config:
+    """Validate the same provider, endpoint and key variable for Test and Save."""
+    provider, url = validate_llm_provider_settings(
+        dialog.combo_llm_provider.currentData(), dialog.edit_base_url.text()
+    )
+    env = normalize_llm_api_key_env(dialog.edit_api_key_env.text())
+    if provider != "openai" and env == DEFAULTS["openai_api_key_env"]:
+        raise ValueError(t("settings.api_key.external"))
+    draft = deepcopy(dialog.config)
+    draft.llm_provider = provider
+    draft.llm_base_url = url
+    draft.openai_api_key_env = env
+    draft.llm_model = dialog.edit_llm_model.text().strip()
+    return draft
+
+
 class SettingsDialog(QDialog):
     """Settings dialog for configuring BlitztextLinux."""
 
@@ -228,13 +271,25 @@ class SettingsDialog(QDialog):
         form_whisper.setSpacing(10)
         form_whisper.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
 
-        self.combo_model = QComboBox()
-        self.combo_model.addItems(["tiny", "base", "small", "medium", "large", "large-v2", "large-v3", "large-v3-turbo"])
-        self.combo_model.setCurrentText(self.config.model)
-
         self.combo_backend = QComboBox()
+        self.combo_backend.setAccessibleName(t("settings.transcription_backend.label"))
         self.combo_backend.addItems(["openai-whisper", "faster-whisper", "openrouter", "openai-cloud"])
         self.combo_backend.setCurrentText(self.config.backend)
+
+        self.models = QButtonGroup(self)
+        grid = QGridLayout()
+        grid.setSpacing(5)
+        for index, name in enumerate(("tiny", "base", "small", "medium",
+                                      "large", "large-v2", "large-v3", "large-v3-turbo")):
+            button = QPushButton(name)
+            button.setObjectName("whisperModel")
+            button.setCheckable(True)
+            button.setAutoDefault(False)
+            button.setChecked(name == self.config.model)
+            button.setAccessibleName(t("settings.model_name").format(model=name))
+            button.setToolTip(t("settings.whisper_model.help"))
+            self.models.addButton(button)
+            grid.addWidget(button, index // 4, index % 4)
 
         self.edit_language = QLineEdit()
         self.edit_language.setText(self.config.language)
@@ -252,12 +307,13 @@ class SettingsDialog(QDialog):
         self.combo_transcription_key.addItems(sorted(VALID_HOTKEY_KEYS))
         self.combo_transcription_key.setCurrentText(self.config.transcription_hotkey)
 
-        form_whisper.addRow(t("settings.whisper_model.label"), self.combo_model)
-        form_whisper.addRow(create_help_label(t("settings.whisper_model.help")))
-
         form_whisper.addRow(t("settings.transcription_backend.label"), self.combo_backend)
-        form_whisper.addRow(create_help_label(t("settings.transcription_backend.help")))
-
+        self.backend_hint = create_help_label("")
+        form_whisper.addRow(self.backend_hint)
+        self.combo_backend.currentTextChanged.connect(self._refresh_backend_hint)
+        self._refresh_backend_hint()
+        form_whisper.addRow(QLabel(t("settings.whisper_model.label")))
+        form_whisper.addRow(grid)
         form_whisper.addRow(t("settings.language.label"), self.edit_language)
         form_whisper.addRow(create_help_label(t("settings.language.help")))
 
@@ -282,19 +338,33 @@ class SettingsDialog(QDialog):
         self.edit_api_key_env.setText(self.config.openai_api_key_env)
         self.edit_api_key_env.setPlaceholderText("OPENAI_API_KEY")
         self.edit_api_key_env.textChanged.connect(lambda *_: self._refresh_api_key_status())
+        self.edit_api_key_env.textChanged.connect(self._move_pasted_key)
+        # The key itself: stored in secrets.env on save, never in config.json.
+        self.edit_api_key_value = QLineEdit()
+        self.edit_api_key_value.setEchoMode(QLineEdit.EchoMode.Password)
+        self.edit_api_key_value.setPlaceholderText(t("settings.api_key.paste"))
+        self.edit_api_key_value.setAccessibleName(t("settings.api_key.label"))
+        self.edit_api_key_value.textChanged.connect(lambda *_: self._refresh_api_key_status())
+        self.btn_show_key = QPushButton(t("settings.api_key.show"))
+        self.btn_show_key.setCheckable(True)
+        self.btn_show_key.setAutoDefault(False)
+        self.btn_show_key.toggled.connect(self._toggle_key_visibility)
+        key_row = QHBoxLayout()
+        key_row.addWidget(self.edit_api_key_value, 1)
+        key_row.addWidget(self.btn_show_key)
         # Key variable last used per provider, so a switch never carries one provider's
         # variable over to another and switching back restores what the user typed.
-        self._env_provider = self.config.llm_provider
-        self._env_by_provider = {self._env_provider: self.config.openai_api_key_env}
-        if self._env_provider != "openai" and self.config.openai_provider_key_env:
+        self._urls = {self.config.llm_provider: self.config.llm_base_url}
+        self._selected_provider = self.config.llm_provider
+        self._env_by_provider = {self._selected_provider: self.config.openai_api_key_env}
+        if self._selected_provider != "openai" and self.config.openai_provider_key_env:
             self._env_by_provider["openai"] = self.config.openai_provider_key_env
-        if self._env_provider != "openrouter" and self.config.openrouter_provider_key_env:
+        if self._selected_provider != "openrouter" and self.config.openrouter_provider_key_env:
             self._env_by_provider["openrouter"] = self.config.openrouter_provider_key_env
-        self._model_provider = self.config.llm_provider
-        self._model_by_provider = {self._model_provider: self.config.llm_model}
-        if self._model_provider != "openai" and self.config.openai_provider_model:
+        self._model_by_provider = {self.config.llm_provider: self.config.llm_model}
+        if self.config.llm_provider != "openai" and self.config.openai_provider_model:
             self._model_by_provider["openai"] = self.config.openai_provider_model
-        if self._model_provider != "openrouter" and self.config.openrouter_provider_model:
+        if self.config.llm_provider != "openrouter" and self.config.openrouter_provider_model:
             self._model_by_provider["openrouter"] = self.config.openrouter_provider_model
 
         self.lbl_api_key_status = QLabel()
@@ -313,19 +383,20 @@ class SettingsDialog(QDialog):
         else:
             self.lbl_legacy_api_key_notice = None
 
-        self._refresh_api_key_status()
-
         self.combo_llm_provider = QComboBox()
-        self.combo_llm_provider.addItem("OpenAI", "openai")
-        self.combo_llm_provider.addItem("OpenRouter", "openrouter")
+        self.combo_llm_provider.setAccessibleName(t("settings.llm_provider.label"))
+        self.combo_llm_provider.addItem(t("mainwindow.provider.openai"), "openai")
+        self.combo_llm_provider.addItem(t("mainwindow.provider.openrouter"), "openrouter")
         self.combo_llm_provider.addItem(t("settings.llm_provider.custom_endpoint"), "custom")
         provider_index = self.combo_llm_provider.findData(self.config.llm_provider)
         self.combo_llm_provider.setCurrentIndex(provider_index if provider_index >= 0 else 0)
         self.combo_llm_provider.currentIndexChanged.connect(lambda *_: self._on_llm_provider_changed())
 
+        self._refresh_api_key_status()
         self.edit_base_url = QLineEdit()
         self.edit_base_url.setText(self.config.llm_base_url)
-        self.edit_base_url.setPlaceholderText("https://openrouter.ai/api/v1")
+        if self.config.llm_provider == "openai":
+            self.edit_base_url.setPlaceholderText(t("settings.base_url.default"))
         self.edit_base_url.setEnabled(self.config.llm_provider != "openai")
         base_url_layout = QVBoxLayout()
         base_url_layout.addWidget(self.edit_base_url)
@@ -413,23 +484,43 @@ class SettingsDialog(QDialog):
         custom_terms_widget = QWidget()
         custom_terms_widget.setLayout(custom_terms_layout)
 
-        form_llm.addRow(t("settings.api_key_env.label"), api_key_layout)
-        form_llm.addRow(create_help_label(t("settings.api_key_env.help")))
+        self.test_button = QPushButton(t("settings.test.button"))
+        self.test_button.setAutoDefault(False)
+        self.test_button.clicked.connect(self._test_provider)
+        self.test_status = create_help_label(t("settings.test.help"))
+        test_row = QHBoxLayout()
+        test_row.setSpacing(12)
+        test_row.addWidget(self.test_button)
+        test_row.addWidget(self.test_status, 1)
+        self._testing = False
+        for field in (self.edit_api_key_env, self.edit_api_key_value, self.edit_base_url, self.edit_llm_model):
+            field.textChanged.connect(self._reset_test)
+        self.combo_llm_provider.currentIndexChanged.connect(self._reset_test)
 
         form_llm.addRow(t("settings.llm_provider.label"), self.combo_llm_provider)
         form_llm.addRow(create_help_label(t("settings.llm_provider.help")))
-        form_llm.addRow(t("settings.base_url.label"), base_url_layout)
-        form_llm.addRow(create_help_label(t("settings.base_url.help")))
         form_llm.addRow(t("settings.llm_model.label"), self.edit_llm_model)
         form_llm.addRow(create_help_label(t("settings.llm_model.help")))
-
+        form_llm.addRow(t("settings.base_url.label"), base_url_layout)
+        form_llm.addRow(create_help_label(t("settings.base_url.help")))
+        form_llm.addRow(t("settings.api_key.label"), key_row)
+        form_llm.addRow(t("settings.api_key_env.label"), api_key_layout)
+        form_llm.addRow(test_row)
+        form_llm.addRow(create_help_label(t("settings.api_key_env.help")))
+        QWidget.setTabOrder(self.combo_llm_provider, self.edit_llm_model)
+        QWidget.setTabOrder(self.edit_llm_model, self.edit_base_url)
+        QWidget.setTabOrder(self.edit_base_url, self.edit_api_key_value)
+        QWidget.setTabOrder(self.edit_api_key_value, self.btn_show_key)
+        QWidget.setTabOrder(self.btn_show_key, self.edit_api_key_env)
+        QWidget.setTabOrder(self.edit_api_key_env, self.test_button)
         form_llm.addRow(t("settings.tone.label"), self.combo_tone)
+        QWidget.setTabOrder(self.test_button, self.combo_tone)
         self._llm_form = form_llm
         self.combo_writing_preset.currentIndexChanged.connect(self._update_settings_tone)
         form_llm.addRow(t("settings.writing_preset.label"), self.combo_writing_preset)
         form_llm.addRow(create_help_label(t("settings.writing_preset.help")))
-        form_llm.insertRow(0, t("compose.custom.label"), self.edit_compose_custom_preset)
-        form_llm.insertRow(1, create_help_label(t("compose.custom.settings_help")))
+        form_llm.addRow(t("compose.custom.label"), self.edit_compose_custom_preset)
+        form_llm.addRow(create_help_label(t("compose.custom.settings_help")))
         form_llm.addRow(t("settings.emoji_density.label"), self.combo_emoji)
 
         form_llm.addRow(t("settings.dampf_prompt.label"), self.edit_dampf_prompt)
@@ -497,6 +588,7 @@ class SettingsDialog(QDialog):
         self.update_widget = UpdateWidget(self)
         self.tabs.addTab(self._scrollable(self.update_widget), t("updates.tab"))
 
+        theme.soft_shadow(self.tabs)
         layout.addWidget(self.tabs)
 
         def _target_widgets(item) -> list[QWidget]:
@@ -523,12 +615,17 @@ class SettingsDialog(QDialog):
         # Security notices and the direct prompt-editor link remain visible.
         for form in (form_whisper, form_llm, form_general):
             form.setVerticalSpacing(8)
+            form.setHorizontalSpacing(12)
+            form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
+            form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
             for row in range(form.rowCount()):
                 item = form.itemAt(row, QFormLayout.ItemRole.SpanningRole)
                 help_label = item.widget() if item is not None else None
                 if not isinstance(help_label, QLabel) or not help_label.property("fieldHelp"):
                     continue
-                if help_label.text() in (t("compose.custom.settings_help"), t("settings.api_key_env.help")):
+                if help_label is self.backend_hint or help_label.text() in (
+                    t("compose.custom.settings_help"), t("settings.api_key_env.help")
+                ):
                     continue
                 for role in (QFormLayout.ItemRole.LabelRole, QFormLayout.ItemRole.FieldRole):
                     previous = form.itemAt(row - 1, role) if row else None
@@ -541,16 +638,78 @@ class SettingsDialog(QDialog):
 
         # Dialog Button Box
         button_box = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
-        button_save = button_box.button(QDialogButtonBox.StandardButton.Save)
-        if button_save is not None:
-            button_save.setText(t("button.save"))
-            button_save.setObjectName("primaryAction")
-        button_cancel = button_box.button(QDialogButtonBox.StandardButton.Cancel)
-        if button_cancel is not None:
-            button_cancel.setText(t("button.cancel"))
-        button_box.accepted.connect(self.save_settings)
+        self.save_button = button_box.button(QDialogButtonBox.StandardButton.Save)
+        self.save_button.setText(t("button.save"))
+        self.save_button.setObjectName("primaryAction")
+        self.save_button.clicked.connect(self.save_settings)
+        self.download_warning = create_help_label("")
+        self.download_warning.setProperty("status", "warning")
+        self.download_warning.hide()
+        layout.addWidget(self.download_warning)
+        self.confirm_button = button_box.addButton(
+            t("settings.model.confirm"), QDialogButtonBox.ButtonRole.ActionRole
+        )
+        self.confirm_button.setObjectName("primaryAction")
+        self.confirm_button.setAutoDefault(False)
+        self.confirm_button.hide()
+        self.confirm_button.clicked.connect(lambda: self.save_settings(confirm_download=True))
+        self.models.buttonToggled.connect(self._refresh_download_warning)
+        button_box.button(QDialogButtonBox.StandardButton.Cancel).setText(t("button.cancel"))
         button_box.rejected.connect(self.reject)
         layout.addWidget(button_box)
+
+    def _refresh_backend_hint(self):
+        cloud = self.combo_backend.currentText() in ("openrouter", "openai-cloud")
+        self.backend_hint.setText(t("settings.backend.cloud" if cloud else "settings.backend.local"))
+
+    def _needs_download_confirmation(self, model: str) -> bool:
+        return model != self.config.model and model not in ("tiny", "base")
+
+    def _refresh_download_warning(self):
+        if self.models.checkedButton() is None:
+            return
+        model = self.models.checkedButton().text()
+        warn = self._needs_download_confirmation(model)
+        self.download_warning.setText(t("mainwindow.model.download.message").format(model=model))
+        self.download_warning.setVisible(warn)
+        self.save_button.setVisible(not warn)
+        self.confirm_button.setVisible(warn)
+
+    def _reset_test(self):
+        self._test_changed = True
+        self.test_status.setText(t("settings.test.help"))
+
+    def _test_provider(self):
+        if self._testing:
+            return
+        try:
+            draft = _provider_draft(self)
+        except ValueError:
+            self.test_status.setText(t("settings.test.invalid"))
+            return
+        key = self.edit_api_key_value.text().strip() or draft.resolve_llm_api_key()
+        if not key:
+            self.test_status.setText(t("mainwindow.provider.no_key.title"))
+            return
+        try:
+            key = secret_store.clean_value(key)
+        except secret_store.SecretError:
+            self.test_status.setText(t("settings.api_key.invalid"))
+            return
+        self._testing = True
+        self._test_changed = False
+        self.test_button.setEnabled(False)
+        self.test_status.setText(t("settings.test.running"))
+        job = _ProviderTest(draft, key)
+        job.signals.finished.connect(self._test_finished)
+        QThreadPool.globalInstance().start(job)
+
+    @pyqtSlot(bool)
+    def _test_finished(self, ok):
+        self._testing = False
+        self.test_button.setEnabled(True)
+        if not self._test_changed:
+            self.test_status.setText(t("settings.test.ok" if ok else "settings.test.failed"))
 
     def _update_settings_tone(self) -> None:
         """Expose the tone control only when the selected action needs it."""
@@ -558,8 +717,35 @@ class SettingsDialog(QDialog):
             self.combo_tone, self.combo_writing_preset.currentData() == "change_tone"
         )
 
+    def _toggle_key_visibility(self, shown: bool) -> None:
+        self.edit_api_key_value.setEchoMode(
+            QLineEdit.EchoMode.Normal if shown else QLineEdit.EchoMode.Password
+        )
+        self.btn_show_key.setText(t("settings.api_key.hide" if shown else "settings.api_key.show"))
+
+    def _move_pasted_key(self, text: str) -> None:
+        """A key pasted into the variable-name field belongs in the key field."""
+        if not secret_store.looks_like_key(text):
+            return
+        self.edit_api_key_value.setText(text.strip())
+        provider = self.combo_llm_provider.currentData()
+        self.edit_api_key_env.blockSignals(True)
+        self.edit_api_key_env.setText(
+            self._env_by_provider.get(provider) or _PROVIDER_DEFAULT_KEY_ENV.get(provider, "")
+        )
+        self.edit_api_key_env.blockSignals(False)
+        self._refresh_api_key_status()
+
     def _refresh_api_key_status(self) -> None:
-        env_name = self.edit_api_key_env.text().strip() or self.config.openai_api_key_env
+        if self.edit_api_key_value.text().strip():
+            self.lbl_api_key_status.setText(t("settings.api_key.pending"))
+            theme.set_status_role(self.lbl_api_key_status, "success")
+            return
+        env_name = self.edit_api_key_env.text().strip() or DEFAULTS["openai_api_key_env"]
+        if not self.edit_api_key_env.text().strip() and self.combo_llm_provider.currentData() != "openai":
+            self.lbl_api_key_status.setText(t("settings.api_key.external"))
+            theme.set_status_role(self.lbl_api_key_status, "warning")
+            return
         env_value = os.environ.get(env_name, "").strip()
         status = t(
             "settings.api_key.status_set" if env_value else "settings.api_key.status_unset"
@@ -573,36 +759,23 @@ class SettingsDialog(QDialog):
 
     def _on_llm_provider_changed(self) -> None:
         provider = self.combo_llm_provider.currentData()
-        model_field = getattr(self, "edit_llm_model", None)
-        if model_field is not None:
-            remembered_models = getattr(self, "_model_by_provider", {})
-            previous_model_provider = getattr(self, "_model_provider", None)
-            if previous_model_provider in {"openai", "openrouter"}:
-                remembered_models[previous_model_provider] = model_field.text().strip()
-            self._model_provider = provider
-            if provider in {"openai", "openrouter"}:
-                model_field.setText(
-                    remembered_models.get(provider) or DEFAULT_LLM_PROVIDER_MODELS[provider]
-                )
-        api_key_field = getattr(self, "edit_api_key_env", None)
-        if api_key_field is not None:
-            remembered = getattr(self, "_env_by_provider", {})
-            previous = getattr(self, "_env_provider", None)
-            if previous is not None:
-                remembered[previous] = api_key_field.text().strip()
-            self._env_provider = provider
-            api_key_field.setText(
-                remembered.get(provider) or _PROVIDER_DEFAULT_KEY_ENV.get(provider, "")
-            )
-        if provider == "openrouter":
-            if not self.edit_base_url.text().strip():
-                self.edit_base_url.setText("https://openrouter.ai/api/v1")
-            self.edit_base_url.setEnabled(True)
-        elif provider == "openai":
-            self.edit_base_url.setText("")
-            self.edit_base_url.setEnabled(False)
-        else:  # custom / eigener Endpunkt
-            self.edit_base_url.setEnabled(True)
+        previous = self._selected_provider
+        self._env_by_provider[previous] = self.edit_api_key_env.text().strip()
+        self._model_by_provider[previous] = self.edit_llm_model.text().strip()
+        self._urls[previous] = self.edit_base_url.text().strip()
+        self._selected_provider = provider
+        self.edit_llm_model.setText(
+            self._model_by_provider.get(provider) or DEFAULT_LLM_PROVIDER_MODELS.get(provider, "")
+        )
+        self.edit_api_key_env.setText(
+            self._env_by_provider.get(provider) or _PROVIDER_DEFAULT_KEY_ENV.get(provider, "")
+        )
+        # Never pair the previous provider's URL with a different key.
+        default_url = "https://openrouter.ai/api/v1" if provider == "openrouter" else ""
+        self.edit_base_url.setText("" if provider == "openai" else self._urls.get(provider) or default_url)
+        self.edit_base_url.setPlaceholderText(t("settings.base_url.default") if provider == "openai" else "")
+        self.edit_base_url.setEnabled(provider != "openai")
+        self._refresh_api_key_status()
 
     def _open_config_file(self) -> None:
         """Open the config.json in the desktop's default editor.
@@ -658,56 +831,76 @@ class SettingsDialog(QDialog):
             row = self.list_custom_terms.row(item)
             self.list_custom_terms.takeItem(row)
 
-    def save_settings(self) -> None:
-        try:
-            provider, base_url = validate_llm_provider_settings(
-                self.combo_llm_provider.currentData(), self.edit_base_url.text()
-            )
-            api_key_env = normalize_llm_api_key_env(self.edit_api_key_env.text())
-            if provider != "openai" and api_key_env == DEFAULTS["openai_api_key_env"]:
-                raise ValueError(
-                    "Für externe LLM-Anbieter muss eine eigene API-Key-Umgebungsvariable gesetzt sein"
-                )
+    def _restore_provider(self):
+        self.combo_llm_provider.setCurrentIndex(self.combo_llm_provider.findData(self.config.llm_provider))
+        self.edit_base_url.setText(self.config.llm_base_url)
+        self.edit_api_key_env.setText(self.config.openai_api_key_env)
+        self.edit_llm_model.setText(self.config.llm_model)
 
-            self.config.model = self.combo_model.currentText()
-            self.config.backend = self.combo_backend.currentText()
-            self.config.language = self.edit_language.text().strip()
-            self.config.audio_device = self.edit_audio_device.text().strip()
-            self.config.hotkey_mode = self.combo_hotkey_mode.currentText()
-            self.config.transcription_hotkey = self.combo_transcription_key.currentText()
+    def save_settings(self, *, confirm_download=False) -> None:
+        try:
+            model = self.models.checkedButton().text()
+            if self._needs_download_confirmation(model) and not confirm_download:
+                self._refresh_download_warning()
+                return
+            draft = _provider_draft(self)
+            provider = draft.llm_provider
+            typed_key = self.edit_api_key_value.text().strip()
+            if typed_key:
+                # Store the key first so the provider switch below sees it.
+                secret_store.write_secret(draft.openai_api_key_env, typed_key, self.config.config_dir)
+                self.edit_api_key_value.clear()
+            if provider != self.config.llm_provider and not draft.resolve_llm_api_key():
+                self.tabs.setCurrentIndex(1)
+                self._restore_provider()
+                QMessageBox.warning(
+                    self, t("mainwindow.provider.no_key.title"),
+                    t("mainwindow.provider.no_key.message").format(env=draft.openai_api_key_env),
+                )
+                self.combo_llm_provider.setFocus()
+                return
+            draft.model = model
+            draft.backend = self.combo_backend.currentText()
+            draft.language = self.edit_language.text().strip()
+            draft.audio_device = self.edit_audio_device.text().strip()
+            draft.hotkey_mode = self.combo_hotkey_mode.currentText()
+            draft.transcription_hotkey = self.combo_transcription_key.currentText()
 
             remembered = getattr(self, "_env_by_provider", {})
-            self.config.openai_provider_key_env = _parked_env(self.config, remembered, "openai", provider)
-            self.config.openrouter_provider_key_env = _parked_env(
+            draft.openai_provider_key_env = _parked_env(self.config, remembered, "openai", provider)
+            draft.openrouter_provider_key_env = _parked_env(
                 self.config, remembered, "openrouter", provider)
             remembered_models = getattr(self, "_model_by_provider", {})
-            self.config.openai_provider_model = (
+            draft.openai_provider_model = (
                 "" if provider == "openai" else remembered_models.get("openai", "")
             )
-            self.config.openrouter_provider_model = (
+            draft.openrouter_provider_model = (
                 "" if provider == "openrouter" else remembered_models.get("openrouter", "")
             )
-            self.config.openai_api_key_env = api_key_env
-            self.config.llm_provider = provider
-            self.config.llm_base_url = base_url
-            self.config.llm_model = self.edit_llm_model.text().strip()
-            self.config.text_improver_tone = self.combo_tone.currentData()
-            self.config.writing_preset = self.combo_writing_preset.currentData()
-            self.config.compose_custom_preset_text = self.edit_compose_custom_preset.toPlainText()
-            self.config.emoji_density = self.combo_emoji.currentData()
-            self.config.dampf_system_prompt = self.edit_dampf_prompt.toPlainText().strip()
-            self.config.custom_terms = self._collect_custom_terms()
+            draft.text_improver_tone = self.combo_tone.currentData()
+            draft.writing_preset = self.combo_writing_preset.currentData()
+            draft.compose_custom_preset_text = self.edit_compose_custom_preset.toPlainText()
+            draft.emoji_density = self.combo_emoji.currentData()
+            draft.dampf_system_prompt = self.edit_dampf_prompt.toPlainText().strip()
+            draft.custom_terms = self._collect_custom_terms()
 
-            self.config.autopaste = self.check_autopaste.isChecked()
-            self.config.notes_folder = self.edit_notes_folder.text().strip()
-            self.config.history_size = int(self.combo_history_size.currentText())
-            self.config.ui_language = self.combo_ui_language.currentData()
-            self.config.compose_signature_text = self.edit_compose_signature.toPlainText()
-            self.config.compose_signature_auto_append = self.check_compose_signature_auto_append.isChecked()
+            draft.autopaste = self.check_autopaste.isChecked()
+            draft.notes_folder = self.edit_notes_folder.text().strip()
+            draft.history_size = int(self.combo_history_size.currentText())
+            draft.ui_language = self.combo_ui_language.currentData()
+            draft.compose_signature_text = self.edit_compose_signature.toPlainText()
+            draft.compose_signature_auto_append = self.check_compose_signature_auto_append.isChecked()
 
-            self.config.save()
+            self.config.save_settings_from(draft)
             self.accept()
         except Exception as e:
+            if self.combo_llm_provider.currentData() != self.config.llm_provider:
+                self._restore_provider()
+            for button in self.models.buttons():
+                if button.text() == self.config.model:
+                    button.setChecked(True)
+                    self._refresh_download_warning()
+                    break
             QMessageBox.critical(
                 self,
                 t("settings.save_error.title"),
@@ -903,6 +1096,7 @@ class _RerunWorker(QRunnable):
         self.preset = preset
         self.llm = llm
         self.raw = None
+        self.result_entry = None
 
     def _transcribe(self, meta, audio):
         from tempfile import NamedTemporaryFile
@@ -1136,7 +1330,7 @@ class BlitztextApp(QObject):
         # Settings action
         self.action_settings = QAction(f"{t('tray.settings')}…", self)
         self.action_settings.setIcon(theme.create_ui_icon("settings"))
-        self.action_settings.triggered.connect(self.show_settings_dialog)
+        self.action_settings.triggered.connect(lambda: self.show_settings_dialog())
         self.menu.addAction(self.action_settings)
 
         # Quit action
@@ -1277,113 +1471,6 @@ class BlitztextApp(QObject):
         self._refresh_preset_menu()
         logger.info("Writing preset changed via main window: %s", key)
 
-    def main_window_provider_changed(self, provider: str) -> None:
-        """Switch between OpenAI and OpenRouter from the main window.
-
-        A custom endpoint is only changed in the settings dialog: leaving it here would
-        overwrite the user's URL and key variable, and entering it here could pair a stale
-        URL with an OpenAI key. Without a usable key the switch is refused.
-        """
-        cfg = self.config
-        if provider == cfg.llm_provider:
-            return
-        previous = (
-            cfg.llm_provider, cfg.llm_base_url, cfg.openai_api_key_env,
-            cfg.openai_provider_key_env, cfg.openrouter_provider_key_env,
-            cfg.llm_model, cfg.openai_provider_model, cfg.openrouter_provider_model,
-        )
-        problem = None
-        if provider == "custom" or cfg.llm_provider == "custom":
-            problem = (t("settings.save_error.title"), t("mainwindow.provider.custom_in_settings.message"))
-        else:
-            if cfg.llm_provider in {"openai", "openrouter"}:
-                setattr(cfg, f"{cfg.llm_provider}_provider_model", cfg.llm_model)
-            if cfg.llm_provider == "openai":
-                # Park a personal OpenAI key variable (its name only) in the config so the
-                # way back restores it, also after a restart.
-                cfg.openai_provider_key_env = cfg.openai_api_key_env
-            elif cfg.llm_provider == "openrouter":
-                cfg.openrouter_provider_key_env = (
-                    "" if cfg.openai_api_key_env == "OPENROUTER_API_KEY" else cfg.openai_api_key_env
-                )
-            cfg.llm_provider = provider
-            if provider == "openrouter":
-                cfg.llm_base_url = "https://openrouter.ai/api/v1"
-                cfg.openai_api_key_env = cfg.openrouter_provider_key_env or "OPENROUTER_API_KEY"
-                cfg.openrouter_provider_key_env = ""
-            else:
-                cfg.llm_base_url = ""
-                cfg.openai_api_key_env = (
-                    cfg.openai_provider_key_env or DEFAULTS["openai_api_key_env"]
-                )
-                cfg.openai_provider_key_env = ""
-            cfg.llm_model = (
-                getattr(cfg, f"{provider}_provider_model") or DEFAULT_LLM_PROVIDER_MODELS[provider]
-            )
-            if not cfg.resolve_llm_api_key():
-                problem = (
-                    t("mainwindow.provider.no_key.title"),
-                    t("mainwindow.provider.no_key.message").format(env=cfg.openai_api_key_env),
-                )
-        if problem is None:
-            try:
-                cfg.save()
-            except Exception as exc:
-                logger.error("Failed to save LLM provider: %s", exc)
-                problem = (
-                    t("settings.save_error.title"),
-                    t("settings.save_error.message").format(error=exc),
-                )
-        if problem is not None:
-            (cfg.llm_provider, cfg.llm_base_url, cfg.openai_api_key_env,
-             cfg.openai_provider_key_env, cfg.openrouter_provider_key_env,
-             cfg.llm_model, cfg.openai_provider_model, cfg.openrouter_provider_model) = previous
-            if self._main_window is not None:
-                self._main_window.set_llm_provider(cfg.llm_provider)
-            self.show_tray_warning(*problem)
-            return
-        self._rebuild_llm_service()
-        self.update_menu_availability()
-        if self._main_window is not None:
-            self._main_window.set_llm_provider(provider)
-        logger.info("LLM provider changed via main window: %s", provider)
-
-    def _confirm_model_download(self, model: str) -> bool:
-        if self._main_window is not None:
-            # The selector popup is a Qt.Popup; a modal box over it would be unreliable.
-            self._main_window.hide_options_popup()
-        answer = QMessageBox.question(
-            self._main_window,
-            t("mainwindow.model.download.title"),
-            t("mainwindow.model.download.message").format(model=model),
-        )
-        return answer == QMessageBox.StandardButton.Yes
-
-    def main_window_model_changed(self, model: str) -> None:
-        """Switch the Whisper model; larger models ask first because they may download."""
-        cfg = self.config
-        if model == cfg.model:
-            return
-        previous = cfg.model
-        if model not in ("tiny", "base") and not self._confirm_model_download(model):
-            if self._main_window is not None:
-                self._main_window.set_model(previous)
-            return
-        cfg.model = model
-        try:
-            cfg.save()
-        except Exception as exc:
-            cfg.model = previous
-            if self._main_window is not None:
-                self._main_window.set_model(previous)
-            logger.error("Failed to save model: %s", exc)
-            self.show_tray_warning(
-                t("settings.save_error.title"),
-                t("settings.save_error.message").format(error=exc),
-            )
-            return
-        logger.info("Whisper model changed via main window: %s", model)
-
     def start_hotkey_worker(self) -> None:
         self.stop_hotkey_worker()
 
@@ -1426,8 +1513,11 @@ class BlitztextApp(QObject):
         self._retired_hotkey_threads = [t for t in self._retired_hotkey_threads if not t.isFinished()]
         return not self._retired_hotkey_threads
 
-    def show_settings_dialog(self) -> None:
+    def show_settings_dialog(self, tab: int = 0) -> None:
         dialog = SettingsDialog(self.config)
+        if tab:
+            dialog.tabs.setCurrentIndex(tab)
+            dialog.combo_llm_provider.setFocus()
         if dialog.exec() == QDialog.DialogCode.Accepted:
             # Update LLM Service parameters from saved configuration
             self._rebuild_llm_service()
@@ -1437,8 +1527,7 @@ class BlitztextApp(QObject):
             self._refresh_preset_menu()
             if self._main_window is not None:
                 self._main_window.set_preset(self.config.writing_preset)
-                self._main_window.set_llm_provider(self.config.llm_provider)
-                self._main_window.set_model(self.config.model)
+                self._main_window.refresh_audio_route()
 
             # Restart hotkey listener if mode or key changed
             if self.hotkey_worker and (
@@ -1652,15 +1741,17 @@ class BlitztextApp(QObject):
 
     def _on_worker_result(self, result_text: str, route_to_compose: bool = False) -> None:
         logger.info("Transcription/Rewrite success. Result length: %d chars", len(result_text))
+        in_editor = False
         if route_to_compose:
             window = self._compose_window
             if window is not None and window.isVisible():
                 window.append_input_text(result_text)
+                in_editor = True
             elif self.config.autopaste:
                 self.paste_service.paste(result_text)
             else:
                 self.paste_service.clipboard_only(result_text)
-        self._add_to_history(result_text, is_dictation=self._dictation_mode)
+        entry = self._add_to_history(result_text, is_dictation=self._dictation_mode)
         if self._dictation_mode:
             notify_service.notify(
                 t("notify.dictation.title"),
@@ -1668,6 +1759,17 @@ class BlitztextApp(QObject):
             )
         self.current_workflow = None
         self._set_state("IDLE", "worker result")
+        if entry and self._main_window:
+            self._main_window.show_result(entry, self._history_panel.can_rewrite(entry), in_editor)
+
+    def rewrite_result(self, entry):
+        panel = self._history_panel
+        if panel:
+            panel.refresh_actions()
+            if panel.can_rewrite(entry):
+                panel._rewrite(entry)
+            else:
+                self.show_history_panel()
 
     @pyqtSlot()
     def _on_no_speech(self) -> None:
@@ -1700,6 +1802,8 @@ class BlitztextApp(QObject):
     def _refresh_history_actions(self, worker):
         if self._history_panel is not None:
             self._history_panel.refresh_actions()
+            if self._main_window and self._main_window.result_entry:
+                self._main_window.refresh_result(self._history_panel.can_rewrite(self._main_window.result_entry))
 
     @pyqtSlot(str, str)
     def _recording_cached(self, key, failed_raw):
@@ -1761,8 +1865,9 @@ class BlitztextApp(QObject):
     @pyqtSlot(object, str)
     def _rerun_result(self, worker, text):
         if self._history_panel is not None:
-            self._history_panel.add_entry(text, cache_key=worker.entry.cache_key,
-                                          raw_override=worker.raw, preserve=worker.entry)
+            worker.result_entry = self._history_panel.add_entry(
+                text, cache_key=worker.entry.cache_key, raw_override=worker.raw, preserve=worker.entry
+            )
             self._history_panel.show_status(t("history.status.copied"))
 
     @pyqtSlot(object)
@@ -1771,6 +1876,9 @@ class BlitztextApp(QObject):
         self._set_state("IDLE", "history rerun finished")
         if self._history_panel is not None:
             self._history_panel.refresh_actions()
+            entry = worker.result_entry
+            if entry and self._main_window:
+                self._main_window.show_result(entry, self._history_panel.can_rewrite(entry))
 
     def _ensure_history_panel(self) -> HistoryPanel:
         if self._history_panel is None:
@@ -1790,11 +1898,11 @@ class BlitztextApp(QObject):
             self._history_panel.set_max_entries(self.config.history_size)
         return self._history_panel
 
-    def _add_to_history(self, text: str, is_dictation: bool) -> None:
+    def _add_to_history(self, text: str, is_dictation: bool):
         if not text or not text.strip():
             return
         panel = self._ensure_history_panel()
-        panel.add_entry(text, is_dictation=is_dictation)
+        return panel.add_entry(text, is_dictation=is_dictation)
 
     def show_history_panel(self) -> None:
         panel = self._ensure_history_panel()
@@ -1894,8 +2002,6 @@ class BlitztextApp(QObject):
                 window.set_history_count(self._history_panel.entry_count)
             window.update_state(self.state, self.current_workflow, self._tray_error_message)
             window.set_preset(self.config.writing_preset)
-            window.set_llm_provider(self.config.llm_provider)
-            window.set_model(self.config.model)
             self._main_window = window
         return self._main_window
 
@@ -2025,6 +2131,23 @@ def main() -> int:
         datefmt="%H:%M:%S",
     )
 
+    if any(arg in {"--transcribe", "--read", "--help", "-h"} for arg in sys.argv[1:]):
+        import argparse
+
+        from app.transcribe_cli import run
+
+        config = Config.load()
+        set_language(config.ui_language)
+        parser = argparse.ArgumentParser(prog="blitztext-linux", allow_abbrev=False)
+        parser.add_argument("--transcribe", nargs="+", type=Path, metavar=t("cli.file"),
+                            required=True, help=t("cli.transcribe"))
+        parser.add_argument("--read", action="store_true", help=t("cli.read"))
+        args = parser.parse_args()
+        if args.read:
+            _require_display_environment()
+            _configure_qt_platform()
+        return run(args.transcribe, config, args.read)
+
     _require_display_environment()
     _configure_qt_platform()
 
@@ -2051,6 +2174,7 @@ def main() -> int:
 
     blitztext = BlitztextApp(app)
     blitztext.show_main_window()
+    blitztext._ensure_main_window().show_upgrade_hint(blitztext.config)
 
     exit_code = app.exec()
 

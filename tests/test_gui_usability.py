@@ -46,10 +46,12 @@ def test_every_task_reached_its_goal(report):
 @gui_only
 def test_switching_provider_or_model_stays_cheap(report):
     by_id = {t["id"]: t for t in report["tasks"]}
-    assert by_id["A_provider"]["clicks"] <= 3
+    assert by_id["A_provider"]["clicks"] == 5
     assert by_id["A_action"]["clicks"] <= 2
     assert by_id["C_dictate"]["clicks"] <= 3
     assert by_id["D_model"]["clicks"] <= 3
+    assert by_id["D_confirm"]["clicks"] <= 3
+    assert by_id["H_record"]["clicks"] == 1
     assert by_id["E_settings"]["clicks"] == 1
 
 
@@ -91,18 +93,12 @@ def test_ai_controls_and_keyboard():
     app.processEvents()
     assert window._action_combo.isVisible()
     assert window._preset_combo.isVisible()
-    assert not window._options_popup.isVisible()
-    button = window._mode_label
-    assert "Cloud" in button.text() and not button.icon().isNull()
+    assert "Whisper" in window._route.toolTip()
     window._seg_ai.setFocus()
     QTest.keyClick(window._seg_ai, Qt.Key.Key_Tab)
-    assert button.hasFocus()
-    QTest.keyClick(button, Qt.Key.Key_Return)
-    assert window._options_popup.isVisible()
-    assert window._providers.button(1).isVisible()
-    assert "Whisper" in window._caption_model.toolTip()
-    QTest.keyClick(window._options_popup, Qt.Key.Key_Escape)
-    assert not window._options_popup.isVisible()
+    assert window._action_combo.hasFocus()
+    QTest.keyClick(window._action_combo, Qt.Key.Key_Backtab)
+    assert window._seg_ai.hasFocus()
     switch = window._btn_dictation
     label = switch.text()
     QTest.keyClick(switch, Qt.Key.Key_Space)
@@ -130,7 +126,7 @@ def test_mode_button_contrast():
 
 
 @gui_only
-def test_provider_and_action_by_mouse():
+def test_action_by_mouse():
     from PyQt6.QtCore import Qt
     from PyQt6.QtTest import QTest
     from PyQt6.QtWidgets import QApplication
@@ -143,13 +139,8 @@ def test_provider_and_action_by_mouse():
     window.show()
     app.processEvents()
     left = Qt.MouseButton.LeftButton
-    for target in (window._seg_ai, window._mode_label, window._providers.button(1)):
-        assert target.isVisible()
-        QTest.mouseClick(target, left)
-        app.processEvents()
-    assert ("main_window_provider_changed", "openrouter") in controller.calls
-    window.hide_options_popup()
-
+    QTest.mouseClick(window._seg_ai, left)
+    app.processEvents()
     combo = window._action_combo
     QTest.mouseClick(combo, left)
     app.processEvents()

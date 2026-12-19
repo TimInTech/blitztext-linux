@@ -11,7 +11,9 @@ Design:
 """
 from __future__ import annotations
 
+from array import array
 import logging
+import math
 import os
 import shutil
 import signal
@@ -67,6 +69,10 @@ class AudioRecorder:
         self._runtime_dir = Path(rt)
         self._process: Optional[subprocess.Popen] = None
         self._pidfd: Optional[int] = None
+        self._meter_fd: int | None = None
+        self._meter_size = 0
+        self._meter_time = 0.0
+        self._level = 0.0
         self._runtime_fd: int | None = None
         self._job_fd: int | None = None
         self._new_job()
@@ -193,7 +199,7 @@ class AudioRecorder:
             self._close_job_handles()
 
     def _close_job_handles(self) -> None:
-        for attr in ("_job_fd", "_runtime_fd"):
+        for attr in ("_meter_fd", "_job_fd", "_runtime_fd"):
             fd = getattr(self, attr, None)
             if fd is not None:
                 os.close(fd)
@@ -237,6 +243,34 @@ class AudioRecorder:
     def is_recording(self) -> bool:
         """True only while this instance's recording child is alive."""
         return self._live_pid() is not None
+
+    def input_level(self) -> float:
+        """Read at most 100 ms of the same mono PCM16 stream, never the WAV header."""
+        fd = self._meter_fd
+        if fd is None:
+            return 0.0
+        try:
+            end = os.fstat(fd).st_size & ~1
+            now = time.monotonic()
+            if end <= _WAV_HEADER_BYTES:
+                return 0.0
+            if end == self._meter_size:
+                return self._level if now - self._meter_time < 0.20 else 0.0
+            start = max(_WAV_HEADER_BYTES, end - _RATE // 5)
+            data = os.pread(fd, end - start, start)
+        except OSError:
+            return 0.0
+        if not data or len(data) % 2:
+            return 0.0
+        samples = array("h", data)
+        if sys.byteorder != "little":
+            samples.byteswap()
+        rms = math.sqrt(sum(x * x for x in samples) / len(samples)) / 32768
+        # Map the speech range (-54 to -9 dBFS) to the visual envelope.
+        db = 20 * math.log10(max(1e-6, rms))
+        self._level = min(1.0, max(0.0, (db + 54) / 45))
+        self._meter_size, self._meter_time = end, now
+        return self._level
 
     def start_recording(self, device: str = "@DEFAULT_SOURCE@") -> Path:
         return self.start(device)
@@ -304,12 +338,20 @@ class AudioRecorder:
             self._finish_job()
             raise AudioRecorderError("Recorder-Dateien konnten nicht sicher erstellt werden.") from exc
         try:
+            # Reopen the already pinned private file read-only. Meter failure must
+            # never prevent recording, and pread cannot move parec's write offset.
+            try:
+                self._meter_fd = os.open(f"/proc/self/fd/{wav_fh.fileno()}", os.O_RDONLY | os.O_CLOEXEC)
+                self._meter_size = 0
+            except OSError:
+                self._meter_fd = None
             proc = subprocess.Popen(
                 [
                     sys.executable, "-I", "-S", "-c", _START_GATE,
                     "parec",
                     f"--device={device}",
                     "--file-format=wav",
+                    "--format=s16le",
                     f"--rate={_RATE}",
                     f"--channels={_CHANNELS}",
                     f"--latency-msec={_LATENCY_MS}",

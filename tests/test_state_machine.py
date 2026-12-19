@@ -758,7 +758,7 @@ class TestMainWindowControl:
         gui_app.app.setQuitOnLastWindowClosed(False)
         win = gui_app._ensure_main_window()
         win.show()
-        win._btn_options.click()
+        win._seg_ai.click()
         gui_app.app.processEvents()
 
         assert win.windowFlags() & Qt.WindowType.FramelessWindowHint
@@ -768,7 +768,7 @@ class TestMainWindowControl:
         gui_app.app.processEvents()
 
         assert win.isVisible() is False
-        assert win._options_popup.isVisible() is False
+        assert not win._action_combo.isVisible()
         assert gui_app.tray_icon.isVisible() is True
         assert gui_app.app.quitOnLastWindowClosed() is False
 

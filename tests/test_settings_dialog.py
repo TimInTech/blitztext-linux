@@ -112,6 +112,9 @@ class _Edit:
         self._text = text
         self.enabled = True
 
+    def clear(self):
+        self._text = ""
+
     def text(self):
         return self._text
 
@@ -120,9 +123,6 @@ class _Edit:
 
     def setText(self, value):
         self._text = value
-
-    def setEnabled(self, value):
-        self.enabled = bool(value)
 
 
 class _Check:
@@ -133,17 +133,25 @@ class _Check:
         return self._checked
 
 
+@pytest.fixture(autouse=True)
+def _router_key(monkeypatch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "dummy-for-settings")
+
+
 def _fake_save_self(config_dir, preset_key, ui_language="de"):
     config = BlitztextConfig(config_dir=config_dir)
     return SimpleNamespace(
         config=config,
-        combo_model=_Combo("base"),
+        models=SimpleNamespace(checkedButton=lambda: _Edit("base"), buttons=lambda: []),
+        _restore_provider=Mock(),
+        _needs_download_confirmation=lambda model: model != "base",
         combo_backend=_Combo("openai-whisper"),
         edit_language=_Edit("de"),
         edit_audio_device=_Edit("@DEFAULT_SOURCE@"),
         combo_hotkey_mode=_Combo("hold"),
         combo_transcription_key=_Combo("KEY_LEFTALT"),
         edit_api_key_env=_Edit("OPENROUTER_API_KEY"),
+        edit_api_key_value=_Edit(""),
         combo_llm_provider=_Combo(text="OpenRouter", data="openrouter"),
         edit_base_url=_Edit("https://openrouter.ai/api/v1"),
         edit_llm_model=_Edit("openai/gpt-4o"),
@@ -382,34 +390,24 @@ def test_migrated_unsafe_base_url_shows_bilingual_notice_and_uses_empty_service_
         set_language(DEFAULT_LANGUAGE)
 
 
-def test_provider_change_prefills_openrouter_base_url():
-    fake = SimpleNamespace(
-        combo_llm_provider=_Combo(text="OpenRouter", data="openrouter"),
-        edit_base_url=_Edit(""),
-        edit_api_key_env=_Edit("OPENAI_API_KEY"),
-    )
-    SettingsDialog._on_llm_provider_changed(fake)
-    assert fake.edit_base_url.text() == "https://openrouter.ai/api/v1"
-    assert fake.edit_api_key_env.text() == "OPENROUTER_API_KEY"
+def test_provider_change_prefills_and_restores_the_matching_url(tmp_path):
+    from PyQt6.QtWidgets import QApplication
 
-
-def test_provider_change_to_openai_clears_and_disables_base_url():
-    fake = SimpleNamespace(
-        combo_llm_provider=_Combo(text="OpenAI", data="openai"),
-        edit_base_url=_Edit("https://openrouter.ai/api/v1"),
-    )
-    SettingsDialog._on_llm_provider_changed(fake)
-    assert fake.edit_base_url.text() == ""
-    assert fake.edit_base_url.enabled is False
-
-
-def test_provider_change_does_not_overwrite_existing_base_url():
-    fake = SimpleNamespace(
-        combo_llm_provider=_Combo(text="OpenRouter", data="openrouter"),
-        edit_base_url=_Edit("https://my-proxy/api/v1"),
-    )
-    SettingsDialog._on_llm_provider_changed(fake)
-    assert fake.edit_base_url.text() == "https://my-proxy/api/v1"
+    app = QApplication.instance() or QApplication([])
+    dialog = SettingsDialog(BlitztextConfig(tmp_path))
+    provider = dialog.combo_llm_provider
+    provider.setCurrentIndex(provider.findData("openrouter"))
+    assert dialog.edit_base_url.text() == "https://openrouter.ai/api/v1"
+    assert dialog.edit_api_key_env.text() == "OPENROUTER_API_KEY"
+    dialog.edit_base_url.setText("https://my-proxy/api/v1")
+    provider.setCurrentIndex(provider.findData("openai"))
+    assert dialog.edit_base_url.text() == "" and not dialog.edit_base_url.isEnabled()
+    provider.setCurrentIndex(provider.findData("custom"))
+    assert dialog.edit_base_url.text() == "" and dialog.edit_base_url.isEnabled()
+    provider.setCurrentIndex(provider.findData("openrouter"))
+    assert dialog.edit_base_url.text() == "https://my-proxy/api/v1"
+    dialog.close()
+    app.processEvents()
 
 
 def test_save_settings_keeps_standard_preset(tmp_path):
@@ -470,6 +468,7 @@ def test_refresh_api_key_status_shows_env_name_not_secret(
 
     fake = SimpleNamespace(
         edit_api_key_env=FakeLineEdit(),
+        edit_api_key_value=SimpleNamespace(text=lambda: ""),
         config=SimpleNamespace(openai_api_key_env="OPENAI_API_KEY"),
         lbl_api_key_status=FakeLabel(),
     )
@@ -543,3 +542,99 @@ def test_settings_dialog_attaches_help_to_layout_fields_and_editors(tmp_path):
     finally:
         dialog.close()
         qapp.processEvents()
+
+
+def test_provider_test_uses_unsaved_values_and_only_fixed_text(tmp_path, monkeypatch):
+    from PyQt6.QtWidgets import QApplication
+    from app.i18n import t
+
+    app = QApplication.instance() or QApplication([])
+    cfg = BlitztextConfig(tmp_path)
+    dialog = SettingsDialog(cfg)
+    dialog.combo_llm_provider.setCurrentIndex(dialog.combo_llm_provider.findData("openrouter"))
+    dialog.edit_llm_model.setText("company/own-model")
+    jobs = []
+    with patch("app.blitztext_linux.QThreadPool") as pool, patch("app.blitztext_linux.LLMService") as service:
+        pool.globalInstance.return_value.start.side_effect = jobs.append
+        dialog.edit_base_url.setText("http://api.example.org/v1")
+        dialog.test_button.click()
+        assert not jobs and dialog.test_status.text() == t("settings.test.invalid")
+        dialog.edit_base_url.setText("https://openrouter.ai/api/v1")
+        dialog.edit_api_key_env.setText("OPENAI_API_KEY")
+        dialog.test_button.click()
+        assert not jobs
+        dialog.edit_api_key_env.setText("OPENROUTER_API_KEY")
+        dialog.test_button.click()
+        assert not dialog.test_button.isEnabled()
+        jobs.pop().run()
+        assert service.call_args.kwargs["model"] == "company/own-model"
+        assert service.call_args.kwargs["base_url"] == "https://openrouter.ai/api/v1"
+        service.return_value.rewrite_raw.assert_called_once_with("Reply with OK.", "Test")
+        assert dialog.test_status.text() == t("settings.test.ok")
+        assert dialog.test_button.isEnabled()
+        dialog.test_button.click()
+        dialog.edit_llm_model.setText("new")
+        jobs.pop().run()
+        assert dialog.test_status.text() == t("settings.test.help")
+        service.return_value.rewrite_raw.side_effect = RuntimeError("private error")
+        dialog.test_button.click()
+        jobs.pop().run()
+        assert dialog.test_status.text() == t("settings.test.failed")
+        monkeypatch.delenv("OPENROUTER_API_KEY")
+        dialog.test_button.click()
+        assert not jobs and dialog.test_status.text() == t("mainwindow.provider.no_key.title")
+    assert cfg.llm_provider == "openai" and not cfg.config_file.exists()
+    dialog.close()
+    app.processEvents()
+
+
+def test_model_grid_and_backend_disclosure(tmp_path):
+    from PyQt6.QtWidgets import QApplication
+    from app.config import VALID_MODELS
+    from app.i18n import t
+
+    app = QApplication.instance() or QApplication([])
+    dialog = SettingsDialog(BlitztextConfig(tmp_path))
+    dialog.show()
+    app.processEvents()
+    assert {b.text() for b in dialog.models.buttons()} == VALID_MODELS
+    assert all(b.isVisible() and b.toolTip() and b.accessibleName() for b in dialog.models.buttons())
+    assert dialog.backend_hint.isVisible() and dialog.backend_hint.text() == t("settings.backend.local")
+    dialog.combo_backend.setCurrentText("openai-cloud")
+    assert dialog.backend_hint.text() == t("settings.backend.cloud")
+    dialog.tabs.setCurrentIndex(1)
+    app.processEvents()
+    assert dialog.test_button.visibleRegion().contains(dialog.test_button.rect().center())
+    assert dialog.combo_llm_provider.visibleRegion().contains(dialog.combo_llm_provider.rect().center())
+    dialog.close()
+
+
+def test_dialog_stores_a_pasted_key_and_tests_with_it(tmp_path, monkeypatch):
+    import os
+    from PyQt6.QtWidgets import QApplication
+
+    app = QApplication.instance() or QApplication([])  # noqa: F841 - keep alive
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    config = BlitztextConfig(config_dir=tmp_path / "cfg")
+    dialog = SettingsDialog(config)
+    key = "sk-" + "test-" + "0123456789abcdef"
+
+    # A key pasted into the variable-name field moves to the key field.
+    dialog.edit_api_key_env.setText(key)
+    assert dialog.edit_api_key_value.text() == key
+    assert dialog.edit_api_key_env.text() == "OPENAI_API_KEY"
+
+    started = []
+    with patch("app.blitztext_linux.QThreadPool.globalInstance") as pool:
+        pool.return_value.start.side_effect = started.append
+        dialog._test_provider()
+    assert started and started[0].api_key == key
+
+    with patch("app.blitztext_linux.QMessageBox"):
+        dialog.save_settings()
+    secrets = (tmp_path / "cfg" / "secrets.env").read_text(encoding="utf-8")
+    assert secrets == "OPENAI_API_" + f"KEY='{key}'\n"
+    assert os.environ["OPENAI_API_KEY"] == key
+    assert dialog.edit_api_key_value.text() == ""
+    assert key not in config.config_file.read_text(encoding="utf-8")
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
