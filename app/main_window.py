@@ -20,7 +20,7 @@ from app import theme
 from app.i18n import t
 from app.llm_service import LLM_WORKFLOWS, WorkflowType
 from app.transcribe import (DEFAULT_OPENAI_CLOUD_TRANSCRIBE_MODEL,
-                            DEFAULT_OPENROUTER_TRANSCRIBE_MODEL)
+                            DEFAULT_OPENROUTER_TRANSCRIBE_MODEL, local_model_cached)
 from app.writing_presets import WRITING_PRESET_KEYS
 
 _AI_ACTIONS = (
@@ -604,8 +604,19 @@ class MainWindow(QWidget):
         if (config.ui_upgrade_hint_seen or not self.isVisible() or self._state != "IDLE"
                 or self._seg_ai.isChecked() or self._result_entry is not None):
             return
-        self._hint_text.setText(t("mainwindow.hint"))
-        self._hint_settings.hide()
+        cloud = config.backend in ("openrouter", "openai-cloud")
+        self._hint_tab = 0
+        if cloud and not config.resolve_transcription_api_key():
+            message = t("mainwindow.hint.cloud")
+        elif not local_model_cached("faster-whisper" if cloud else config.backend, config.model):
+            message = t("mainwindow.hint.model").format(model=config.model)
+        elif not config.resolve_llm_api_key():
+            message = t("mainwindow.hint.key")
+            self._hint_tab = 1
+        else:
+            message = ""
+        self._hint_text.setText((message + "\n" if message else "") + t("mainwindow.hint"))
+        self._hint_settings.setVisible(bool(message))
         self._cover_controls(self._hint)
         config.mark_ui_upgrade_hint_seen()
 

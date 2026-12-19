@@ -301,3 +301,46 @@ def test_panel_keeps_three_control_rows_or_fewer(panel):
             assert right.mapTo(panel._main_panel, right.rect().center()).y() == tools[0].geometry().center().y()
             for left, other in zip(tools, tools[1:]):
                 assert left.geometry().right() < other.x()
+
+@pytest.mark.parametrize("panel", ["de", "en"], indirect=True)
+@pytest.mark.parametrize("backend,cached,key,issue,tab", [
+    ("openai-whisper", False, False, "model", 0),
+    ("faster-whisper", True, False, "key", 1),
+    ("openai-cloud", True, False, "cloud", 0),
+    ("openai-whisper", True, True, None, None),
+])
+def test_hint_routes_missing_setup(panel, monkeypatch, backend, cached, key, issue, tab):
+    cfg = panel._controller.config
+    cfg.backend = backend
+    monkeypatch.setattr("app.main_window.local_model_cached", lambda *_: cached)
+    monkeypatch.setattr(cfg, "resolve_llm_api_key", lambda: "dummy" if key else "")
+    monkeypatch.setattr(cfg, "resolve_transcription_api_key", lambda: "")
+    panel.show_upgrade_hint(cfg)
+    QApplication.processEvents()
+    assert t("mainwindow.hint") in panel._hint_text.text()
+    assert panel._hint_settings.isVisible() == bool(issue)
+    assert panel.width() <= 232 and panel.height() <= 245
+    if issue:
+        assert t(f"mainwindow.hint.{issue}").format(model=cfg.model) in panel._hint_text.text()
+        panel._hint_settings.click()
+        panel._controller.show_settings_dialog.assert_called_once_with(tab)
+    else:
+        QTest.keyClick(panel, Qt.Key.Key_Escape)
+    assert panel._seg_local.isVisible() and not panel._hint.isVisible()
+    assert cfg.ui_upgrade_hint_seen
+
+
+def test_model_hint_uses_cache_files_without_loading_an_engine(tmp_path, monkeypatch):
+    from app.transcribe import local_model_cached
+
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    monkeypatch.setenv("HF_HUB_CACHE", str(tmp_path))
+    assert not local_model_cached("openai-whisper", "base")
+    (tmp_path / "whisper").mkdir()
+    (tmp_path / "whisper/base.pt").touch()
+    assert local_model_cached("openai-whisper", "base")
+    assert not local_model_cached("faster-whisper", "base")
+    snapshot = tmp_path / "models--Systran--faster-whisper-base/snapshots/fixture"
+    snapshot.mkdir(parents=True)
+    (snapshot / "model.bin").touch()
+    assert local_model_cached("faster-whisper", "base")
