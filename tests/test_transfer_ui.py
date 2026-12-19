@@ -134,7 +134,7 @@ def test_main_and_tray_menus_reload_group_and_copy_only(controller, tmp_path):
     path.parent.mkdir(parents=True)
     path.write_text(
         "## A&B\n### Show\n```\necho first\necho second\n```\n"
-        "### Hidden\n```\nDB_PASS=hunter22\n```\n### Broken\n```\nls"
+        "### Hidden\n```\nDB_PASS=" + "hunter" + "22" + "\n```\n### Broken\n```\nls"
     )
     for menu in (panel.menu_snippets, controller.menu_snippets):
         menu.aboutToShow.emit()

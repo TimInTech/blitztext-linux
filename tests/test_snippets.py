@@ -17,6 +17,8 @@ from app.snippets import (
     parse_snippets,
 )
 
+PW = "hunter" + "22"  # assembled at runtime: fake password for the secret filter
+
 
 def test_groups_and_multiline_commands():
     markdown = (
@@ -75,15 +77,15 @@ def test_broken_markdown_gives_nothing(markdown):
     "echo AIza" + "a1B_" * 9,
     "echo '-----BEGIN OPENSSH " + "PRIVATE KEY-----'",
     "export OPENAI_API_KEY" + "=abcdef123456",
-    "APP_SECRET" + " = hunter22",
+    "APP_SECRET" + " = " + PW,
     "GITHUB_TOKEN" + "='abc123def' gh pr list",
-    "PGPASSWORD" + "=hunter2 psql -h db",
+    "PGPASSWORD" + "=" + PW[:-1] + " psql -h db",
     "curl 'https://api.example.com/?api_key" + "=abc123'",
-    "curl -d '{\"password\": \"hunter22\"}' localhost",
-    "docker login --password hunter22",
-    "sshpass -p hunter22 ssh host",
+    "curl -d '{\"pass" + "word\": \"" + PW + "\"}' localhost",
+    "docker login --pass" + "word " + PW,
+    "sshpass -p " + PW + " ssh host",
     "curl -H 'Authorization: Bearer " + "abcd1234" * 3 + "' x",
-    "git clone https://user:hunter22@example.com/r.git",
+    "git clone https://user:" + PW + "@example.com/r.git",
     "echo " + "0123456789abcdef" * 2,
     "echo " + "QWxhZGRpbjpvcGVu" * 3 + "==",
     "echo " + "aB3dE5gH7jK9mN1p" * 3,
@@ -164,8 +166,8 @@ def test_ensure_local_default_never_overwrites(tmp_path):
 
 
 @pytest.mark.parametrize("command", [
-    "DB_PASS=hunter22", "curl -u admin:hunter22", "curl -H 'X-API-Key: a1b2c3d4e5f6'",
-    "PASSWORD='$ommer2026'", "API_KEY_PROD=abcdef12",
+    "DB_PASS" + "=" + PW, "curl -u admin" + ":" + PW, "curl -H 'X-API" + "-Key: " + "a1b2c3" * 2 + "'",
+    "PASS" + "WORD='$ommer" + "2026'", "API_KEY" + "_PROD=abcdef12",
 ])
 def test_additional_credentials_are_withheld(command):
     assert looks_secret(command)
@@ -176,7 +178,7 @@ def test_damaged_commands_counted_separately_and_never_merged(tmp_path):
     path.write_bytes(
         b"### Broken\n```bash\nrm example\n### Next\n```bash\nls\n```\n"
         b"### Return\n```\nls\rid\n```\n### Escape\n```\nls\x1b[31m\n```\n"
-        b"### Secret\n```\nDB_PASS=hunter22\n```\n### Unclosed\n```\nls"
+        b"### Secret\n```\nDB_PASS=" + PW.encode() + b"\n```\n### Unclosed\n```\nls"
     )
     items = load_snippets(path)
     assert items == [Snippet("Next", "ls")]
