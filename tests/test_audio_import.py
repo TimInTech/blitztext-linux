@@ -72,3 +72,45 @@ def test_natural_order_and_symlinked_parent(tmp_path):
         paths.append(tmp_path / "link" / name)
     ordered = ai.sort_inputs(paths)
     assert [p.name for p in ordered] == ["Audio 1.ogg", "Audio 2.ogg", "Audio 10.ogg"]
+
+
+def _sorted_names(tmp_path, names):
+    """Sort empty files that all share one modification time, as after copying."""
+    paths = []
+    for name in reversed(names):
+        path = tmp_path / name
+        path.touch()
+        os.utime(path, (1000, 1000))
+        paths.append(path)
+    return [path.name for path in ai.sort_inputs(paths)]
+
+
+@pytest.mark.parametrize("expected", [
+    # Android: ten messages of one chat, counter order across PTT and AUD.
+    [f"{'AUD' if n % 3 == 0 else 'PTT'}-20261219-WA{n:04d}.opus" for n in range(1, 11)],
+    # Android: the date wins over the counter.
+    ["PTT-20261231-WA0009.opus", "PTT-20270101-WA0001.opus"],
+    # iOS export: timestamp across midnight, then the chat sequence number.
+    ["00000015-AUDIO-2026-12-19-23-59-58.opus", "00000016-AUDIO-2026-12-20-00-00-03.opus",
+     "00000017-AUDIO-2026-12-20-00-00-03.opus"],
+    # Web/desktop download, 24 hour clock, mixed prefixes and extensions.
+    ["WhatsApp Audio 2026-12-19 at 9.05.00.ogg", "WhatsApp Ptt 2026-12-19 at 13.20.14.opus",
+     "WhatsApp Audio 2026-12-19 at 23.59.59.m4a", "WhatsApp Audio 2026-12-20 at 00.00.01.mp3"],
+    # 12 hour clock: 12 AM is midnight, 12 PM is noon.
+    ["WhatsApp Ptt 2026-12-19 at 12.10.00 AM.ogg", "WhatsApp Ptt 2026-12-19 at 5.32.47 AM.ogg",
+     "WhatsApp Ptt 2026-12-19 at 12.00.00 PM.ogg", "WhatsApp Ptt 2026-12-19 at 1.00.00 PM.ogg"],
+    # Copies follow their original in numeric order.
+    ["PTT-20261219-WA0001.opus", "PTT-20261219-WA0001 (1).opus",
+     "PTT-20261219-WA0001 (2).opus", "PTT-20261219-WA0001 (10).opus",
+     "PTT-20261219-WA0002.opus"],
+    # Recognised names come first, unknown names keep natural order.
+    ["PTT-20261219-WA0001.opus", "Audio.ogg", "Audio (1).ogg", "Audio 2.mp3",
+     "Audio 10.wav", "memo.m4a"],
+])
+def test_whatsapp_order(tmp_path, expected):
+    assert _sorted_names(tmp_path, expected) == expected
+
+
+def test_dialog_filter():
+    assert ai.dialog_filter() == "Audio (*.m4a *.mp3 *.ogg *.opus *.wav)"
+    assert ai.dialog_filter("Sprachnachrichten").startswith("Sprachnachrichten (*.")

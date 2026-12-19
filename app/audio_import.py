@@ -14,6 +14,18 @@ MAX_FILES = 50
 MAX_BYTES = 100 * 1024 * 1024
 _FORMATS = {".ogg": "ogg", ".opus": "ogg", ".m4a": "mov", ".mp3": "mp3", ".wav": "wav"}
 
+# Suffix added by browsers and file managers to a second copy: "name (1)".
+_COPY = re.compile(r" \((\d+)\)$")
+# WhatsApp file name patterns; sources and limits are listed in docs/audio-import.md.
+_ANDROID = re.compile(r"(?:PTT|AUD)-(?P<date>\d{8})-WA(?P<number>\d+)", re.IGNORECASE)
+_IOS = re.compile(
+    r"(?:(?P<number>\d+)-)?AUDIO-(?P<year>\d{4})-(?P<month>\d\d)-(?P<day>\d\d)"
+    r"-(?P<hour>\d\d)-(?P<minute>\d\d)-(?P<second>\d\d)", re.IGNORECASE)
+_DOWNLOAD = re.compile(
+    r"WhatsApp (?:Audio|Ptt) (?P<year>\d{4})-(?P<month>\d\d)-(?P<day>\d\d)"
+    r" at (?P<hour>\d{1,2})\.(?P<minute>\d\d)\.(?P<second>\d\d)(?:\s*(?P<half>[AP]M))?",
+    re.IGNORECASE)
+
 
 def _check(path, info):
     if path.suffix.lower() not in _FORMATS or not stat.S_ISREG(info.st_mode):
@@ -35,6 +47,38 @@ def _natural(name):
             for part in re.split(r"(\d+)", name)]
 
 
+def _whatsapp_key(stem):
+    """Return (date, has time, time, running number), or None for other names."""
+    match = _ANDROID.fullmatch(stem)
+    if match:
+        # Android names carry no time of day, only a counter per date.
+        return int(match["date"]), 0, 0, int(match["number"])
+    match = _IOS.fullmatch(stem) or _DOWNLOAD.fullmatch(stem)
+    if not match:
+        return None
+    fields = match.groupdict()
+    hour = int(fields["hour"])
+    if fields.get("half"):
+        hour = hour % 12 + (12 if fields["half"].upper() == "PM" else 0)
+    date = int(fields["year"] + fields["month"] + fields["day"])
+    time = hour * 10000 + int(fields["minute"]) * 100 + int(fields["second"])
+    return date, 1, time, int(fields.get("number") or 0)
+
+
+def _sort_key(path, mtime_ns):
+    """WhatsApp names chronologically first, then other names in natural order.
+
+    The modification time only breaks ties, because copying often resets it.
+    """
+    stem, copy = path.stem, 0
+    match = _COPY.search(stem)
+    if match:
+        stem, copy = stem[:match.start()], int(match[1])
+    known = _whatsapp_key(stem)
+    group = (0, known) if known else (1, _natural(stem))
+    return *group, copy, _natural(path.suffix), mtime_ns
+
+
 def _ordered(paths, errors):
     items = []
     for index, value in enumerate(islice(paths, MAX_FILES + 1)):
@@ -46,7 +90,7 @@ def _ordered(paths, errors):
             items.append((path, _inspect(path).st_mtime_ns))
         except (OSError, ValueError, RuntimeError) as exc:
             errors.append((path, str(exc)))
-    items.sort(key=lambda pair: (_natural(pair[0].name), pair[1]))
+    items.sort(key=lambda pair: _sort_key(*pair))
     return [path for path, _ in items]
 
 
@@ -56,6 +100,11 @@ def sort_inputs(paths):
     if errors:
         raise ValueError(errors)
     return ordered
+
+
+def dialog_filter(label="Audio"):
+    """Name filter for a file dialog, for example "Audio (*.m4a *.ogg)"."""
+    return f"{label} ({' '.join(f'*{suffix}' for suffix in sorted(_FORMATS))})"
 
 
 @contextmanager
