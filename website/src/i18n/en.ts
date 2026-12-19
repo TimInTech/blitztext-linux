@@ -11,9 +11,9 @@ export const en: typeof de = {
   htmlLang: 'en',
   otherLangUrl: '/',
   meta: {
-    title: 'Blitztext Linux: Speech becomes text on Linux',
+    title: 'Blitztext Linux – Dictation and read aloud for the Linux desktop',
     description:
-      'Blitztext Linux is an open-source desktop app for KDE Plasma and Wayland: record speech via hotkey, transcribe locally with Whisper, optionally improve it with AI, and paste it straight into the active application.',
+      'Dictate with a hotkey and listen to text on your desktop. Blitztext Linux is an unofficial Linux port with local Whisper and Piper support and optional AI tools.',
     ogImage: '/images/og-en.png',
     ogImageAlt: 'Blitztext Linux: Your local AI voice assistant for KDE Plasma and Wayland',
   },
@@ -27,128 +27,74 @@ export const en: typeof de = {
     github: 'GitHub',
     githubLabel: 'Blitztext Linux on GitHub (opens the app repository)',
     langSwitch: 'Deutsch',
-    langSwitchLabel: 'Zur deutschen Version wechseln',
     menuLabel: 'Menu',
     menuOpen: 'Open menu',
     menuClose: 'Close menu',
     homeLabel: 'Blitztext Linux: Home',
   },
   hero: {
-    badge: `Version ${product.version}`,
-    badgeLabel: `Version ${product.version}: view release notes on GitHub`,
-    title: 'Speech becomes text on Linux.',
-    lead: 'Blitztext Linux records your voice via hotkey or click, transcribes it locally with Whisper by default, and puts the text on your clipboard, with optional automatic pasting into the active application. Optional AI workflows polish the text before you use it.',
-    ctaPrimary: 'See installation',
-    ctaSecondary: 'Source code on GitHub',
-    imgAlt: 'Blitztext Linux single-panel widget with a gold microphone button, a Local | With AI switch, and a tool row for compose, history, and read aloud; the settings gear sits in the title bar',
-    imgCaption: 'The real Blitztext Linux single-panel widget',
-    facts: [
-      { label: 'License', value: 'MIT, open source' },
-      { label: 'Focus', value: 'KDE Plasma & Wayland' },
-      { label: 'Transcription', value: 'Local with Whisper' },
-    ],
-  },
-  benefits: {
-    kicker: 'What it does',
-    title: 'Why Blitztext Linux?',
-    items: [
-      {
-        title: 'Dictate fast',
-        text: 'Press a hotkey or click, speak, done. Recording, transcription, and output run without detours through other programs.',
-      },
-      {
-        title: 'Transcribe locally',
-        text: 'Speech recognition runs on your machine by default, with openai-whisper or faster-whisper, without audio leaving your computer.',
-      },
-      {
-        title: 'Improve optionally',
-        text: 'AI workflows rephrase, smooth the tone, or add emojis, only when you deliberately select them and have configured an API key.',
-      },
-      {
-        title: 'Copy or auto-paste',
-        text: 'The finished text lands on the clipboard. With a running ydotoold service, Blitztext can paste it right at your cursor position.',
-      },
-      {
-        title: 'Compact desktop app',
-        text: 'A lean, frameless PyQt6 widget with a tray icon and a German/English interface, built for KDE Plasma on Wayland.',
-      },
-    ],
+    port: 'Unofficial Linux port',
+    title: 'Dictate & listen',
+    platform: 'on Linux.',
+    lead: 'Hold Alt and speak. Blitztext Linux types what you say or reads text aloud. Both work locally on your desktop. You can also use AI to polish your dictation.',
+    ctaPrimary: 'Install',
+    demo: 'Watch demo',
+    demoAlt: 'Blitztext pastes a dictation, then turns it into a prompt for a coding agent.',
+    close: 'Close demo',
+    facts: 'Open source · MIT license · KDE Plasma & GNOME',
   },
   flow: {
-    kicker: 'Three steps',
-    title: 'How it works',
-    stateReady: 'Ready',
-    stateRecording: 'Recording',
-    stateProcessing: 'Processing',
+    title: 'Dictation and read aloud',
     steps: [
       {
-        title: 'Start recording',
-        text: 'Via global hotkey (hold Alt) or a click on the gold microphone in the widget or the tray menu. Widget and tray icon show the state: green ready, recording with a live timer and wave bars.',
+        title: 'From microphone to cursor',
+        text: 'Hold Alt or click the microphone. When you stop recording, Whisper transcribes your speech locally by default and Blitztext copies the text to your clipboard. With ydotoold running, Blitztext can paste it at your cursor.',
       },
       {
-        title: 'Transcribe and optionally rewrite',
-        text: 'By default, Whisper turns the recording into text locally. If you want, an AI workflow rewrites the result with a selectable text action.',
-      },
-      {
-        title: 'Copy or paste',
-        text: 'The text is on your clipboard. With auto-paste enabled, Blitztext inserts it directly into the application where your cursor is.',
+        title: 'Listen to text and save the audio',
+        text: 'Open Read aloud and paste your text. Install Piper and a voice for local playback or choose OpenAI Cloud TTS. Export the audio as MP3, Ogg Opus or WAV.',
       },
     ],
-    imgAlt: 'Blitztext Linux single-panel widget during an active recording with a timer and animated wave bars',
   },
   features: {
-    title: 'Features',
-    lead: 'Everything described here is documented in the app repository and visible in the interface.',
-    cards: [
-      {
-        title: 'Five workflows via hotkey',
-        text: 'From plain dictation to AI rephrasing: every workflow has its own global hotkey and is also reachable via the tray menu and the widget.',
+    title: 'New features',
+    lead: `In development since version ${product.version}`,
+    ctrl: 'Ctrl',
+    shift: 'Shift',
+    window: 'In the main window',
+    anyWindow: 'In any Blitztext window',
+    items: {
+      prompt: {
+        title: 'Prompt from dictation',
+        text: 'Dictate or paste a task and choose a target such as Claude Code or Codex. Your AI provider receives the task text and generates a prompt. Edit and copy it yourself before sharing it with an agent.',
+        alt: 'Prompt window showing a dictated task, analysis and editable result',
       },
-      {
-        title: 'Single-panel widget',
-        text: 'A compact, frameless window with a gold microphone button, status dot, timer, wave bars, and a tool row for compose, history, read aloud, and settings.',
+      agent: {
+        title: 'Start a coding agent',
+        text: 'Pick a saved workspace and profile. Blitztext previews the launch command for you to review and copy. You run it yourself in your terminal.',
+        alt: 'Start agent dialog with workspace, profile and terminal command preview',
       },
-      {
-        title: 'Five text actions',
-        text: 'Improve text, Shorten, Expand, Change tone, or a custom instruction, selectable in the widget, the Compose window, and the settings.',
+      collections: {
+        title: 'Dictation collections',
+        text: 'Keep project ideas in a named Markdown file on your computer or in an existing Obsidian vault. Each entry gets a timestamp. Edit the collection and send the text to the prompt generator when you’re ready.',
+        alt: 'Collections editor with entries in the Project ideas collection',
       },
-      {
-        title: 'Compose window',
-        text: 'Type, paste, or dictate text and let the AI rewrite it without a microphone detour, with text action, tone selection, and signature support.',
+      commands: {
+        title: 'Commands menu',
+        text: 'Open Commands in the tray to copy a terminal command from your Markdown file. Blitztext never pastes or runs it. Entries that appear to contain secrets stay hidden.',
+        alt: 'Commands submenu with Docker and Git groups and two Docker commands',
       },
-      {
-        title: 'Variant history',
-        text: 'The AI results of a session stay available in the Compose window, step through them with the arrows above the result pane.',
+      settings: {
+        title: 'Transfer settings',
+        text: 'Export your settings as JSON from the General tab. API key values, history, audio and collections stay on the old computer. Review each change on import and confirm cloud connections separately.',
+        alt: 'General settings showing the Export and Import buttons',
       },
-      {
-        title: 'Prompt transparency',
-        text: 'In the Compose window, you can view and edit the system prompt and user message before the AI call.',
+      whatsapp: {
+        title: 'WhatsApp voice messages',
+        text: 'Drop saved voice messages onto the main window. Blitztext sorts WhatsApp files by the date and time in their names. You can change the order before Blitztext transcribes the recordings locally.',
+        alt: 'Blitztext main window in Local mode where you can drop audio files',
       },
-      {
-        title: 'Discard recordings and updates',
-        text: 'Discard an active recording without transcribing it. Download and install public stable releases from inside the app when you choose.',
-      },
-      {
-        title: 'Dictation mode and history',
-        text: 'In dictation mode every transcript is saved as a Markdown note and can be merged on demand. The history keeps your recent transcripts at hand.',
-      },
-      {
-        title: 'Read aloud with audio export',
-        text: 'Have any text read aloud, locally with Piper TTS (default) or optionally via OpenAI Cloud TTS, and export the output as an audio file.',
-      },
-      {
-        title: 'Custom terms',
-        text: 'Store names, technical terms, and special vocabulary so transcription and AI workflows spell them correctly.',
-      },
-      {
-        title: 'German and English',
-        text: 'The app interface is fully available in German and English, switchable in the settings.',
-      },
-      {
-        title: 'Configuration and secrets kept apart',
-        text: 'The configuration lives under ~/.config/blitztext-linux/ with restrictive permissions (0600). API keys are never stored in the config, they come from environment variables (secrets.env).',
-      },
-    ],
+    },
     workflowsTitle: 'The five workflows',
     workflowsNote:
       'Workflows marked as AI require an API key for OpenAI, OpenRouter, or a custom OpenAI-compatible endpoint. Without a key they stay disabled, dictation and local transcription keep working.',
@@ -167,9 +113,8 @@ export const en: typeof de = {
     ],
   },
   screenshots: {
-    kicker: 'Real captures',
     title: 'Screenshots',
-    lead: 'Real views from Blitztext Linux, no mockups.',
+    lead: 'From your first dictation to exporting audio.',
     groupWidget: 'The widget',
     groupCompose: 'Edit text',
     groupSettings: 'Settings',
@@ -246,11 +191,11 @@ export const en: typeof de = {
     ],
   },
   localCloud: {
-    title: 'Local-first: cloud only if you want it',
+    title: 'What stays on your computer?',
     lead: 'Blitztext draws a clear line between local processing and optional cloud features.',
     localTitle: 'Runs locally on your machine',
     localItems: [
-      'Whisper transcription (openai-whisper or faster-whisper), the “Blitztext Local” workflow even enforces it explicitly',
+      'Whisper transcription (openai-whisper or faster-whisper), including the “Dictate · local” workflow',
       'Read aloud with Piper TTS (the default provider)',
       'Dictation notes and history, stored exclusively inside your home directory',
       'Configuration under ~/.config/blitztext-linux/ with 0600 file permissions',
@@ -258,7 +203,7 @@ export const en: typeof de = {
     cloudTitle: 'Optional: cloud features',
     cloudItems: [
       'Cloud transcription through OpenAI or OpenRouter sends the audio recording to the selected provider',
-      'AI workflows (Dictate & improve, Make it factual, Add emojis) and the Compose window use an LLM provider: OpenAI, OpenRouter, or a custom OpenAI-compatible endpoint',
+      'AI workflows (Dictate & improve, Make it factual, Add emojis) as well as Compose and the prompt generator use an LLM provider: OpenAI, OpenRouter, or a custom OpenAI-compatible endpoint',
       'Cloud TTS via OpenAI as an alternative to Piper, with a one-time, explicit confirmation before first use',
       'Cloud transcription, AI workflows, and Cloud TTS require an API key provided as an environment variable, never stored in the configuration file',
     ],
@@ -267,29 +212,30 @@ export const en: typeof de = {
   install: {
     kicker: 'Setup',
     title: 'Installation',
-    lead: 'The recommended path is the install script from the app repository. It is idempotent, checks your system (Ubuntu/Debian base), and sets everything up, including the Python virtual environment and Whisper.',
+    lead: 'Copy the commands into your terminal. The installer checks your Ubuntu or Debian system and sets up the Python virtual environment and Whisper. You can run it more than once.',
     steps: [
       {
         title: '1. Install',
-        cmd: 'git clone https://github.com/TimInTech/blitztext-linux.git\ncd blitztext-linux\nbash scripts/install.sh',
+        cmd: product.install.quick,
         text: 'The script asks for the operating mode: global hotkeys (requires the input group) or window/tray-only operation.',
       },
       {
         title: '2. Verify the installation',
-        cmd: 'bash scripts/verify.sh',
+        cmd: product.install.verify,
         text: 'Important for hotkey mode: log out and back in (or reboot) once so the input group becomes active. The script provides diagnostics for X11/Wayland and clipboard backends.',
       },
       {
         title: '3. Start manually',
-        cmd: './run.sh',
+        cmd: product.install.run,
         text: 'Does the tray icon appear and do the hotkeys respond? Then everything is set up.',
       },
       {
         title: '4. Start the autostart service (optional)',
-        cmd: 'systemctl --user start blitztext-linux',
+        cmd: product.install.autostart,
         text: 'Starts the systemd user service already enabled by the installer.',
       },
     ],
+    failed: 'Please copy manually',
     copy: 'Copy command',
     copied: 'Copied!',
     docsText: 'All details, manual installation, and troubleshooting:',
@@ -332,7 +278,7 @@ export const en: typeof de = {
       },
       {
         q: 'Do I need an API key?',
-        a: 'Cloud transcription, AI workflows, the Compose window, and Cloud TTS require an API key. Dictation with local Whisper works without a key. The key is provided as an environment variable (e.g. in ~/.config/blitztext-linux/secrets.env), never stored in the configuration file.',
+        a: 'Cloud transcription, AI workflows, AI in Compose, prompt generation, and Cloud TTS require an API key. Dictation with local Whisper works without a key. The key is provided as an environment variable (e.g. in ~/.config/blitztext-linux/secrets.env), never stored in the configuration file.',
       },
       {
         q: 'Which Linux systems are tested?',
@@ -362,7 +308,7 @@ export const en: typeof de = {
   },
   cta: {
     title: 'Ready to dictate?',
-    text: 'Blitztext Linux is open source, free, and set up in a few minutes.',
+    text: 'Blitztext Linux is free and open source.',
     primary: 'Install now',
     secondary: 'View the latest release',
   },
@@ -376,7 +322,10 @@ export const en: typeof de = {
       setupDocs: 'Setup documentation',
     },
     websiteTitle: 'This website',
-    tagline: 'Blitztext Linux is an open-source project under the MIT license.',
+    tagline: 'Unofficial Linux port of Blitztext. The source code is available under the MIT license.',
+    original: 'Original project',
+    imprint: 'Imprint',
+    privacy: 'Privacy policy',
     langNote: 'This page is also available in German.',
   },
   notFound: {

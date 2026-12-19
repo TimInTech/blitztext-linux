@@ -19,7 +19,6 @@ const year = new Date().getFullYear();
     <div class="footer-grid">
       <div class="footer-brand">
         <a class="brand" href={home} aria-label={dict.nav.homeLabel}>
-          <img src={withBase('/brand/logo-mark-dark.svg')} alt="" width="30" height="30" />
           <span>Blitztext Linux</span>
         </a>
         <p>{dict.footer.tagline}</p>
@@ -33,6 +32,15 @@ const year = new Date().getFullYear();
           <li><a href={`${home}#install`}>{dict.footer.links.install}</a></li>
           <li><a href={product.setupDocUrl} rel="noopener">{dict.footer.links.setupDocs}</a></li>
           <li><a href={product.licenseUrl} rel="noopener">{dict.footer.links.license}</a></li>
+        </ul>
+      </nav>
+
+      <nav aria-label={dict.footer.original}>
+        <h2>{dict.footer.original}</h2>
+        <ul>
+          <li><a href={product.originalUrl}>Blitztext (macOS)</a></li>
+          <li><a href={product.imprintUrl}>{dict.footer.imprint}</a></li>
+          <li><a href={product.privacyUrl}>{dict.footer.privacy}</a></li>
         </ul>
       </nav>
 
@@ -102,7 +110,7 @@ const year = new Date().getFullYear();
   }
 
   .site-footer li {
-    margin-bottom: 0.45rem;
+    margin-bottom: 0.65rem;
   }
 
   .site-footer nav a {
