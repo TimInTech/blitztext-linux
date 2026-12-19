@@ -495,7 +495,11 @@ class MainWindow(QWidget):
             self._preset_combo.addItem(name, userData=key)
             self._preset_combo.setItemData(self._preset_combo.count() - 1, t(f"preset.{key}.name"),
                                            Qt.ItemDataRole.ToolTipRole)
-        # Editing the instruction is a command, distinct from applying the saved preset.
+        # Commands restore the selected style before opening another window.
+        self._agent_index = self._preset_combo.count()
+        self._preset_combo.addItem(t("agent.launch"))
+        shortcut = QShortcut(QKeySequence("Ctrl+Shift+A"), self)
+        shortcut.activated.connect(lambda: self._controller.show_agent_dialog())
         self._preset_combo.addItem(t("compose.custom.edit"))
         self._preset_index = self._preset_combo.currentIndex()
         self._preset_combo.currentIndexChanged.connect(self._on_preset_changed)
@@ -875,10 +879,14 @@ class MainWindow(QWidget):
         if self._preset_combo.currentIndex() < 0:
             return
         if key is None:
+            agent = self._preset_combo.currentIndex() == self._agent_index
             self._preset_combo.blockSignals(True)
             self._preset_combo.setCurrentIndex(self._preset_index)
             self._preset_combo.blockSignals(False)
-            self._controller.show_custom_prompt()
+            if agent:
+                self._controller.show_agent_dialog()
+            else:
+                self._controller.show_custom_prompt()
             return
         self._preset_index = self._preset_combo.currentIndex()
         self._controller.main_window_preset_changed(key)

@@ -31,6 +31,7 @@ PROJECT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if PROJECT_DIR not in sys.path:
     sys.path.insert(0, PROJECT_DIR)
 
+from app.agent_ui import AgentDialog, AgentSettings
 from app.config import (
     Config,
     DEFAULTS,
@@ -588,6 +589,8 @@ class SettingsDialog(QDialog):
         self.update_widget = UpdateWidget(self)
         self.tabs.addTab(self._scrollable(self.update_widget), t("updates.tab"))
 
+        self.agent_settings = AgentSettings(self.config)
+        self.agent_tab = self.tabs.addTab(self._scrollable(self.agent_settings), t("agent.tab"))
         theme.soft_shadow(self.tabs)
         layout.addWidget(self.tabs)
 
@@ -891,6 +894,8 @@ class SettingsDialog(QDialog):
             draft.compose_signature_text = self.edit_compose_signature.toPlainText()
             draft.compose_signature_auto_append = self.check_compose_signature_auto_append.isChecked()
 
+            if hasattr(self, "agent_settings"):
+                self.agent_settings.apply_to(draft)
             self.config.save_settings_from(draft)
             self.accept()
         except Exception as e:
@@ -1172,6 +1177,7 @@ class BlitztextApp(QObject):
         self._compose_window: Optional[ComposeWindow] = None
         self._tts_window: Optional[TtsWindow] = None
         self._main_window: Optional[MainWindow] = None
+        self._agent_dialog: Optional[AgentDialog] = None
 
         # Tray setup
         self.setup_tray()
@@ -1255,6 +1261,9 @@ class BlitztextApp(QObject):
         self.action_custom_prompt.setIcon(theme.create_ui_icon("edit", theme.BLITZ_400))
         self.action_custom_prompt.triggered.connect(self.show_custom_prompt)
         self.menu.addAction(self.action_custom_prompt)
+        self.action_agent = QAction(t("agent.launch"), self)
+        self.action_agent.triggered.connect(self.show_agent_dialog)
+        self.menu.addAction(self.action_agent)
         self.action_discard = QAction(t("mainwindow.button.discard"), self)
         self.action_discard.setVisible(self.state == "RECORDING")
         self.action_discard.setEnabled(self.state == "RECORDING")
@@ -1380,6 +1389,8 @@ class BlitztextApp(QObject):
             self.action_show_window.setText(t("tray.show_window"))
         if hasattr(self, "action_compose"):
             self.action_compose.setText(t("tray.compose"))
+        if hasattr(self, "action_agent"):
+            self.action_agent.setText(t("agent.launch"))
         if hasattr(self, "action_custom_prompt"):
             self.action_custom_prompt.setText(t("compose.custom.edit"))
         if hasattr(self, "action_discard"):
@@ -1513,12 +1524,31 @@ class BlitztextApp(QObject):
         self._retired_hotkey_threads = [t for t in self._retired_hotkey_threads if not t.isFinished()]
         return not self._retired_hotkey_threads
 
-    def show_settings_dialog(self, tab: int = 0) -> None:
+    def show_agent_dialog(self) -> None:
+        dialog = self._agent_dialog
+        prompt = getattr(getattr(self, "_prompt_window", None), "prompt_text", "")
+        if dialog is None or not dialog.isVisible():
+            dialog = AgentDialog(self.config, prompt)
+            _apply_window_icon(dialog)
+            dialog.settings.clicked.connect(lambda: self.show_settings_dialog(tab="agent"))
+            self._agent_dialog = dialog
+            dialog.show()
+        elif prompt and not dialog.prompt.document().isModified():
+            dialog.prompt.setPlainText(prompt)
+        dialog.raise_()
+        dialog.activateWindow()
+
+    def show_settings_dialog(self, tab: int | str = 0) -> None:
         dialog = SettingsDialog(self.config)
-        if tab:
+        if tab == "agent":
+            dialog.tabs.setCurrentIndex(dialog.agent_tab)
+        elif tab:
             dialog.tabs.setCurrentIndex(tab)
             dialog.combo_llm_provider.setFocus()
         if dialog.exec() == QDialog.DialogCode.Accepted:
+            agent_dialog = getattr(self, "_agent_dialog", None)
+            if agent_dialog is not None and agent_dialog.isVisible():
+                agent_dialog.reload(self.config)
             # Update LLM Service parameters from saved configuration
             self._rebuild_llm_service()
             self._refresh_i18n_texts()

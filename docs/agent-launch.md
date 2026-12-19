@@ -6,6 +6,23 @@ den Agenten. Schlägt der Verzeichniswechsel fehl, verhindert `&&` den Start.
 Prüfe vor dem Einfügen besonders die Ordner, die Umgebungsvariablen und die
 Rechte.
 
+## Bedienung
+
+1. Öffne **Einstellungen → Agenten**. Lege einen Arbeitsbereich und ein
+   Profil an. Trage Zusatzordner und Umgebungsvariablen jeweils zeilenweise
+   ein, etwa `CODEX_HOME=~/arbeit`. Verwende keine Zugangsdaten. Klicke pro
+   Eintrag auf **Übernehmen** und zum Schluss auf **Speichern**.
+2. Wähle **Agent starten** im Tray oder im Stilmenü des Textverbesserers.
+   Im Hauptfenster funktioniert auch **Strg+Umschalt+A**. Wähle Arbeitsbereich
+   und Profil. Du kannst den vorgeschlagenen Prompt ändern oder leeren.
+3. Prüfe den vollständigen Befehl, die Variablen und die Rechte.
+   Zusatzordner kannst du für diesen Start abwählen. Bei **Nur lesen** mit
+   Codex und bei Hermes bleiben sie automatisch ausgeschlossen. Der
+   gespeicherte Arbeitsbereich bleibt erhalten.
+4. Klicke auf **Befehl kopieren** und füge den Befehl im Terminal ein.
+   Bei Hermes kannst du danach **Prompt kopieren** und den Text in die
+   laufende Sitzung einfügen.
+
 ## Belegte Optionen
 
 Die Zeilennummern beziehen sich jeweils auf **z2 / t14** in
