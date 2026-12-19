@@ -19,9 +19,9 @@
 </div>
 
 <div align="center">
-  <img src="docs/screenshots/linux/demo-de.gif" alt="Demo: Hotkey drücken, sprechen, und Blitztext fügt den transkribierten Text direkt in die aktive Anwendung ein" width="720">
+  <img src="docs/screenshots/linux/demo-de.gif" alt="Demo: Hotkey drücken, sprechen, und Blitztext fügt den transkribierten Text direkt in die aktive Anwendung ein; danach macht das Prompt-Fenster aus dem Diktat einen kopierbaren Agenten-Prompt" width="720">
   <br>
-  <sub><kbd>Alt</kbd> gedrückt halten (Standard-Hotkey), sprechen, loslassen — das Transkript landet direkt in der aktiven Anwendung.</sub>
+  <sub><kbd>Alt</kbd> gedrückt halten (Standard-Hotkey), sprechen, loslassen — das Transkript landet direkt in der aktiven Anwendung. Mit <kbd>Strg</kbd>+<kbd>P</kbd> wird daraus ein Prompt für deinen Coding-Agenten.</sub>
 </div>
 
 > [!IMPORTANT]
@@ -39,6 +39,12 @@ Blitztext Linux ist ein Hotkey-gesteuerter Sprachassistent, der gesprochene Spra
 
 - **Mehrsprachige Oberfläche (EN/DE):** Schalte die App-Oberfläche zwischen Deutsch und Englisch um – unter **Einstellungen → Allgemein → „Sprache der Oberfläche"** (die Änderung greift nach einem Neustart der App).
 - **Compose-Fenster:** Text eintippen, einfügen oder hineindiktieren, eine Text-Aktion wählen und von der KI umschreiben lassen — ganz ohne Mikrofon. Mit Tonfall-Auswahl, eigener Anweisung samt Prompt-Prüfung, Varianten-Navigation und Signatur-Unterstützung.
+- **Prompt-Generator:** Ein diktiertes oder eingefügtes Vorhaben wird zu einem bearbeitbaren Prompt für einen Coding-Agenten (Claude Code, Codex, Antigravity, Gemini, Hermes oder allgemein). Siehe [Prompt-Generator](#prompt-generator).
+- **Agent starten:** Aus gespeichertem Arbeitsbereich und Profil entsteht ein Terminalbefehl zum Kopieren; Blitztext führt ihn nie selbst aus. Siehe [Coding-Agenten starten](#coding-agenten-starten).
+- **Diktat-Sammlungen:** Diktate in benannten Markdown-Dateien sammeln, lokal oder in einem Obsidian-Vault, und in einem kleinen Editor bearbeiten. Siehe [Diktat-Sammlungen](#diktat-sammlungen).
+- **Befehle-Menü:** Gespeicherte Terminalbefehle aus einer Markdown-Datei über das Tray kopieren. Siehe [Befehle-Menü](#befehle-menü).
+- **Einstellungen exportieren/importieren:** Deine Einstellungen (ohne API-Schlüssel) mit Änderungsvorschau auf einen anderen Rechner übertragen. Siehe [Einstellungen exportieren und importieren](#einstellungen-exportieren-und-importieren).
+- **Eine Instanz:** Ein zweiter Start von Blitztext zeigt das laufende Fenster, statt ein weiteres Tray-Symbol anzulegen.
 - **OpenRouter & eigene LLM-Endpunkte:** Nutze OpenRouter oder eine beliebige OpenAI-kompatible API als Alternative zu OpenAI für alle KI-Workflows.
 - **Audio-Export:** Speichere die Vorlese-Ausgabe direkt am Player als MP3, Ogg Opus oder WAV; bereits erzeugtes Audio wird wiederverwendet statt neu erzeugt.
 - **Audio-Import:** Ziehe Sprachnachrichten und andere Audiodateien auf das Hauptfenster, um sie lokal in wählbarer Reihenfolge zu transkribieren; siehe [docs/audio-import.md](docs/audio-import.md).
@@ -143,6 +149,95 @@ Das **Compose-Fenster** (`✍ Text bearbeiten…` im Tray-Menü oder über das S
 > [!NOTE]
 > Signatur und eigener Preset-Text werden unter **Einstellungen → Allgemein** konfiguriert („Signatur für Compose-Fenster“ und „Automatisch nach Generierung anfügen“). Gängige KI-Platzhalter wie `[Ihr Name]` oder `[Your Name]` werden dabei automatisch sauber ersetzt.
 
+### Prompt-Generator
+
+Der Prompt-Generator macht aus einem diktierten oder eingefügten Vorhaben einen Prompt für einen Coding-Agenten. Öffne ihn mit dem Prompt-Button im Hauptfenster, mit <kbd>Strg</kbd>+<kbd>P</kbd> (funktioniert in jedem Blitztext-Fenster) oder über **Prompt aus Diktat** im Tray-Menü.
+
+<div align="center">
+  <br>
+  <img src="docs/screenshots/linux/prompt-de.png" alt="Prompt-Fenster mit diktierter Aufgabe, Analyse und erzeugtem Prompt" width="560">
+  <br>
+  <sub>Beispieltext; das Ergebnis kommt von deinem eingestellten KI-Anbieter.</sub>
+  <br><br>
+</div>
+
+- **Aufgabe:** Lokal diktieren (**Lokal diktieren**), das **Letzte Diktat** laden oder Text eintippen bzw. einfügen. Weitere Diktate ergänzen deinen Entwurf.
+- **Ziel:** Allgemein, Claude Code, OpenAI Codex, Google Antigravity, Gemini / AI Studio oder Hermes Agent — jedes Ziel hat ein eigenes Prompt-Profil (siehe [docs/prompt-targets.md](docs/prompt-targets.md), englisch).
+- **Optionen:** *Verbessern*, *Kürzen* und *Offen* bestimmen die Formulierung; *Vertiefen* ergänzt einen Abschnitt mit vorgeschlagenem Ausgangsmaterial, Methoden und unabhängigen Prüfungen, *Analyse zeigen* blendet die vier Leitantworten dazu ein, *Prüfungen bündeln* ergänzt Arbeitsregeln für einen gemeinsamen Prüfdurchgang am Ende.
+- **Ergebnis:** Der Prompt ist bearbeitbar. **Prompt kopieren** (<kbd>Strg</kbd>+<kbd>Umschalt</kbd>+<kbd>C</kbd>) ist die einzige Aktion, die die Zwischenablage berührt — Blitztext schickt den Prompt an keinen Agenten. Beim erneuten Erzeugen fragt das Fenster nach, bevor es einen von dir bearbeiteten Prompt ersetzt.
+
+Zum Erzeugen brauchst du einen KI-Anbieter mit Modell und Schlüssel (**Einstellungen → Text & KI**); der Aufgabentext geht an diesen Anbieter. Das Diktieren ins Fenster funktioniert auch ohne.
+
+### Coding-Agenten starten
+
+**Agent starten** erstellt einen Terminalbefehl für einen interaktiven Coding-Agenten. Blitztext kopiert ihn nur; du prüfst ihn und fügst ihn in dein eigenes Terminal ein.
+
+<div align="center">
+  <br>
+  <img src="docs/screenshots/linux/agent-de.png" alt="Dialog „Agent starten“ mit Arbeitsbereich, Profil und Befehlsvorschau" width="480">
+  <br><br>
+</div>
+
+1. Lege unter **Einstellungen → Agenten** einen Arbeitsbereich (Hauptordner plus optionale Zusatzordner) und ein Profil an (Agenten-CLI, Modell, Denkstufe, „Nur lesen“ oder „Alle Rechte“, Umgebungsvariablen).
+2. Öffne **Agent starten** über das Tray-Menü, das Stilmenü im Hauptfenster oder mit <kbd>Strg</kbd>+<kbd>Umschalt</kbd>+<kbd>A</kbd>. Wähle Arbeitsbereich und Profil; ein Prompt aus dem Prompt-Fenster ist vorbelegt und änderbar.
+3. Prüfe die Befehlsvorschau und klicke auf **Befehl kopieren**. Bei Hermes, das keinen Startprompt annimmt, kopiert **Prompt kopieren** ihn separat.
+
+Unterstützte Agenten-CLIs: `claude`, `codex`, `agy` (Google Antigravity), `gemini` und `hermes`. Details und Optionsreferenz: [docs/agent-launch.md](docs/agent-launch.md).
+
+### Diktat-Sammlungen
+
+Statt im einfachen Verlauf lassen sich Diktate in benannten Sammlungen sammeln — eine Markdown-Datei pro Sammlung, mit Zeitstempel für jeden Eintrag.
+
+<div align="center">
+  <br>
+  <img src="docs/screenshots/linux/collections-de.png" alt="Sammlungen-Editor mit der Beispielsammlung Projektideen" width="560">
+  <br><br>
+</div>
+
+- **Sammeln:** Schalte im Hauptfenster den Sammel-Schalter ein (oder **Diktate sammeln** im Tray-Menü) und wähle mit dem Pfeil daneben eine Sammlung. *Verlauf (Standard)* behält das bisherige Verhalten.
+- **Speicherort:** **Einstellungen → Allgemein → Sammlungen**: ein lokaler Ordner (Standard `~/Blitztext-Notizen/Sammlungen`) oder ein Unterordner eines vorhandenen Obsidian-Vaults. Schlägt das Speichern fehl, bleibt das Diktat im Verlauf und in der Zwischenablage.
+- **Editor:** <kbd>Strg</kbd>+<kbd>Umschalt</kbd>+<kbd>K</kbd> oder **Sammlungen bearbeiten…** im Auswahlmenü. Sammlungen anlegen, umbenennen und bearbeiten, die aktive festlegen (**Hier sammeln**), mit <kbd>Strg</kbd>+<kbd>S</kbd> speichern, die Datei in Obsidian öffnen (Vault-Speicher) oder den Text an den Prompt-Generator (**Als Prompt verwenden**) bzw. das Compose-Fenster (**Im Text-Editor**) übergeben. Ändert ein Diktat die Datei während du bearbeitest, entscheidest du beim Speichern.
+
+### Befehle-Menü
+
+**Befehle** im Tray-Menü listet Terminalbefehle aus einer Markdown-Datei (`## Gruppe`, `### Titel`, erster Codeblock = Befehl). Ein Klick auf einen Eintrag kopiert den Befehl; Blitztext führt ihn nie aus und fügt ihn nicht ein, Einträge mit Secret-Verdacht werden ausgeblendet. Die Datei ist `~/.config/blitztext-linux/snippets.md` (beim ersten Gebrauch mit Beispielen angelegt) oder eine Datei in deinem Vault.
+
+<div align="center">
+  <br>
+  <img src="docs/screenshots/linux/tray-commands-de.png" alt="Befehle-Menü mit den Gruppen Docker und Git" width="380">
+  <br><br>
+</div>
+
+### Einstellungen exportieren und importieren
+
+**Einstellungen → Allgemein → Exportieren… / Importieren…** überträgt deine Konfiguration auf einen anderen Rechner.
+
+<div align="center">
+  <br>
+  <img src="docs/screenshots/linux/settings-transfer-de.png" alt="Einstellungen: Reiter Allgemein mit den Schaltflächen Exportieren und Importieren" width="420">
+  <br><br>
+</div>
+
+Die JSON-Datei enthält nie API-Schlüsselwerte (nur die Namen der Umgebungsvariablen), keinen Verlauf, kein Audio und keine Sammlungen. Der Import zeigt jede Änderung zuerst als *Alt → Neu*; Cloud-Verbindungen brauchen eine eigene Bestätigung. Vor dem Übernehmen wird die bisherige `config.json` als `config.json.bak-<Zeitstempel>` gesichert. Details: [docs/snippets-and-settings-transfer.md](docs/snippets-and-settings-transfer.md).
+
+### Tastenkürzel
+
+Kürzel in der App (die globalen Aufnahme-Hotkeys stehen [oben](#die-5-workflows-und-hotkeys)):
+
+| Wo | Kürzel | Aktion |
+| :--- | :--- | :--- |
+| Hauptfenster | <kbd>Strg</kbd>+<kbd>E</kbd> | Compose-Fenster öffnen |
+| Jedes Blitztext-Fenster | <kbd>Strg</kbd>+<kbd>P</kbd> | Prompt-Generator öffnen |
+| Hauptfenster | <kbd>Strg</kbd>+<kbd>Umschalt</kbd>+<kbd>A</kbd> | **Agent starten** öffnen |
+| Hauptfenster | <kbd>Strg</kbd>+<kbd>Umschalt</kbd>+<kbd>K</kbd> | Sammlungen-Editor öffnen |
+| Prompt-Fenster | <kbd>Strg</kbd>+<kbd>Enter</kbd> / <kbd>Strg</kbd>+<kbd>Umschalt</kbd>+<kbd>C</kbd> | Prompt erzeugen / Prompt kopieren |
+| Sammlungen-Editor | <kbd>Strg</kbd>+<kbd>S</kbd> | Sammlung speichern |
+| Compose-Fenster | <kbd>Strg</kbd>+<kbd>Enter</kbd> | Verbessern (Entwurf) / Einfügen (Ergebnis) |
+| Vorlese-Fenster | <kbd>Strg</kbd>+<kbd>Leertaste</kbd>, <kbd>Alt</kbd>+<kbd>←</kbd>/<kbd>→</kbd>, <kbd>Strg</kbd>+<kbd>E</kbd> | Wiedergabe/Pause, 10 s springen, Export |
+| Verlaufsfenster | <kbd>Esc</kbd> | Schließen |
+
+Weitere Dokumentation: [docs/agent-launch.md](docs/agent-launch.md) · [docs/prompt-targets.md](docs/prompt-targets.md) · [docs/snippets-and-settings-transfer.md](docs/snippets-and-settings-transfer.md) · [docs/audio-import.md](docs/audio-import.md)
+
 ### Tray-Symbol und Kontextmenü
 
 Das Mikrofon im System-Tray ist dein Indikator für den aktuellen Zustand:
@@ -174,7 +269,7 @@ Das Mikrofon im System-Tray ist dein Indikator für den aktuellen Zustand:
   </table>
 </div>
 
-Das Tray-Kontextmenü gibt dir schnellen Zugriff auf alle Workflows, das Compose-Fenster, Text-Aktionen, Diktat-Modus, Verlauf und Einstellungen:
+Das Tray-Kontextmenü gibt dir schnellen Zugriff auf alle Workflows, das Compose-Fenster, den Prompt-Generator, Agent starten, Text-Aktionen, Diktat-Modus und Sammlungen, Verlauf, Vorlesen, das Befehle-Menü und die Einstellungen:
 
 <div align="center">
   <br>
@@ -227,7 +322,8 @@ Das Hauptfenster ist ein kompaktes, rahmenloses Desktop-Widget mit einheitlicher
   - ✍ **Compose-Button** (hervorgehobenes Stift-Symbol): Öffnet das Entwurfsfenster für Texteingabe und KI-Verfeinerung.
   - 🕒 **Verlauf-Button** (mit Zähler-Badge): Öffnet den Transkript- und Diktat-Verlauf.
   - 🔊 **Vorlesen-Button** (Lautsprecher-Symbol): Öffnet das TTS-Fenster zur Sprachausgabe.
-- **Sammeln** öffnet den Verlauf. Während der Aufnahme kannst du das Diktat an derselben Stelle verwerfen.
+  - **Prompt-Button** (Sprechblase mit Prompt-Zeichen): Öffnet den [Prompt-Generator](#prompt-generator) (<kbd>Strg</kbd>+<kbd>P</kbd>).
+- **Sammel-Schalter** sammelt Diktate; der Pfeil daneben wählt eine [Sammlung](#diktat-sammlungen). Während der Aufnahme kannst du das Diktat an derselben Stelle verwerfen.
 - **Zahnrad** – Unter „Spracherkennung“ wählst du Backend, Whisper-Modell und Sprache. Bei größeren Modellen bestätigst du den möglichen Download beim Speichern. „Text & KI“ enthält Anbieter, Modellname, Endpunkt und Schlüsselvariable. Ein Wechsel erfordert den passenden Schlüssel. „Verbindung testen“ sendet einen festen Testtext an den ausgewählten Anbieter und kann Kosten verursachen.
 
 *Das Widget öffnet sich beim Start sowie über den Tray-Eintrag **Fenster anzeigen** oder einen Klick auf das Tray-Icon. Schließen blendet das Widget aus — die App läuft im Hintergrund im Tray weiter.*
@@ -611,6 +707,7 @@ Das Original-Projekt ist ein experimentelles, nicht-kommerzielles Open-Source-Pr
 
 ### Unveröffentlicht (auf `main` seit v0.9.1)
 
+- Neu: Prompt-Generator, Agent starten (nur Kopieren), Diktat-Sammlungen, Befehle-Menü und Einstellungen exportieren/importieren; pro Benutzer läuft nur eine Instanz. Siehe [CHANGELOG.md](CHANGELOG.md).
 - Das Hauptfenster behält nach einer Aufnahme den gewählten Modus *Mit KI*, statt zurückzuspringen.
 - GUI-Aufnahmen im Modus *Lokal* nutzen nie ein konfiguriertes Cloud-Transkriptions-Backend.
 - Beim Wechsel zwischen OpenAI und OpenRouter bleibt das zuletzt genutzte Modell je Anbieter erhalten; veraltete Recorder-Fehler werden nach dem Stoppen gelöscht.
