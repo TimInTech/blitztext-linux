@@ -1,6 +1,8 @@
 # Blitztext Linux · Entwurf für das UI-Update
 
-**Phase 1 · Freigabe durch Tim ausstehend**
+**Freigegebener Entwurf · [Umsetzung und Abnahme mit Bildfolgen](ui-upgrade-review.md)**
+
+Der Zusatz zur Freigabe erweitert den Entwurf um den Live-Pegel, eine Ergebnisvorschau, den einmaligen Einstiegshinweis mit dem Merker `ui_upgrade_hint_seen` und gemeinsame Tiefenwirkung. Im Folgenden bleibt der ursprüngliche Entwurf zum Vergleich erhalten.
 
 Basis ist `TimInTech/blitztext-linux`, `origin/main` bei `27570324998a8798e6449c59664f429602b1bbcc` mit #96 und #97. Alle Bilder zeigen diesen Stand. Die Skizze und die Zielwerte beschreiben den Vorschlag.
 
