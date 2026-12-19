@@ -61,6 +61,7 @@ from app.compose_window import ComposeWindow
 from app.prompt_window import PromptWindow
 from app.tts_window import TtsWindow
 from app.main_window import MainWindow
+from app.single_instance import SingleInstance
 from app.snippet_menu import SnippetMenu
 from app.transfer_dialog import export_file, import_file
 from app.i18n import LANGUAGES, LANGUAGE_DISPLAY_NAMES, set_language, t, tq
@@ -2625,11 +2626,19 @@ def main() -> int:
     except Exception as exc:  # pragma: no cover - rein kosmetisch
         logging.warning("Theme/App-Icon konnte nicht angewendet werden: %s", exc)
 
+    guard = SingleInstance()
+    holder: list = []
+    if not guard.acquire(lambda: holder and holder[0].show_main_window()):
+        logging.info("Blitztext is already running; brought the existing window to the front")
+        return 0
+
     blitztext = BlitztextApp(app)
+    holder.append(blitztext)
     blitztext.show_main_window()
     blitztext._ensure_main_window().show_upgrade_hint(blitztext.config)
 
     exit_code = app.exec()
+    guard.release()
 
     return _finish_hotkey_shutdown(blitztext, exit_code)
 
