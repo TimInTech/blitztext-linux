@@ -375,7 +375,7 @@ class DictationSwitch(QCheckBox):
         painter.setPen(Qt.PenStyle.NoPen)
         on = self.isChecked()
         painter.setBrush(QColor(theme.APP_SURFACE_SUNK if on else theme.APP_TEXT))
-        painter.drawEllipse(QPointF(20 if on else 10, self.height() / 2), 5, 5)
+        painter.drawEllipse(QPointF(18 if on else 10, self.height() / 2), 5, 5)
 
 
 class MainWindow(QWidget):
@@ -560,7 +560,7 @@ class MainWindow(QWidget):
         self._btn_discard.clicked.connect(self._on_discard_clicked)
         discard_container = QWidget(self._main_panel)
         discard_container.setObjectName("discardContainer")
-        discard_container.setFixedWidth(86)
+        discard_container.setFixedWidth(82)
         discard_row = QHBoxLayout(discard_container)
         discard_row.setSpacing(0)
         discard_row.setContentsMargins(0, 0, 0, 0)

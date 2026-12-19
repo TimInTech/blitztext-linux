@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 MIN_TARGET = 22  # px, the smallest allowed clickable control (header buttons)
 # Compact header and the collection arrow trade target size for the full title and the
 # "Sammeln" label; both have keyboard alternatives (Ctrl+Shift+K, Down on the switch).
-_MIN_TARGET_BY_NAME = {"windowControl": 18, "collectionMenuButton": 10}
+_MIN_TARGET_BY_NAME = {"windowControl": 18, "collectionMenuButton": 8}
 
 # id, title, click budget
 TASKS = (

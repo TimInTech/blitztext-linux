@@ -465,7 +465,7 @@ QCheckBox#dictationToggle {{
 }}
 QCheckBox#dictationToggle:focus {{ border-color: {BLITZ_300}; }}
 QCheckBox#dictationToggle::indicator {{
-    width: 24px; height: 16px; border-radius: 9px;
+    width: 20px; height: 16px; border-radius: 9px;
     border: 1px solid #838991; background: {APP_SURFACE_HOVER};
 }}
 QCheckBox#dictationToggle::indicator:checked {{ background: {BLITZ_300}; }}
@@ -476,8 +476,8 @@ QPushButton#collectionMenuButton {{
     color: {APP_TEXT_DIM};
     font-size: 11px;
     padding: 0;
-    min-width: 10px;
-    max-width: 10px;
+    min-width: 8px;
+    max-width: 8px;
     min-height: 22px;
     max-height: 22px;
 }}
