@@ -225,7 +225,8 @@ class BlitztextConfig:
             self._data = payload
             self._legacy_openai_api_key_present = False
             self._legacy_openai_api_key_value = ""
-            self._has_unsafe_llm_base_url = False
+            if self.llm_base_url:
+                self._has_unsafe_llm_base_url = False
         except (OSError, TypeError, ValueError) as exc:
             raise ConfigError(f"Config konnte nicht gespeichert werden: {exc}") from exc
 
@@ -689,8 +690,8 @@ class BlitztextConfig:
             payload.pop("tts_openai_api_key_env", None)
         return payload
 
-    def replace_settings(self, data: dict[str, Any]) -> None:
-        """Replace all settings after the checks of a file load; no change on error."""
+    def replace_settings(self, data: dict[str, Any], *, persist: bool = False) -> None:
+        """Validate in memory and optionally save before changing the live object."""
         draft = copy.copy(self)
         draft._tts_env_explicit = "tts_openai_api_key_env" in data
         draft._has_unsafe_llm_base_url = False
@@ -699,6 +700,11 @@ class BlitztextConfig:
         # The notice about a removed URL stays until there is a new one.
         if self._has_unsafe_llm_base_url and not draft._data["llm_base_url"]:
             draft._has_unsafe_llm_base_url = True
+        if persist:
+            # Unlike save_settings_from, an import can change TTS derivation.
+            # Save on the draft so both the data and its flags commit together.
+            draft.save()
+            draft._loaded_valid_config = True
         # Takes over every field, including ones added later.
         self.__dict__.update(draft.__dict__)
 

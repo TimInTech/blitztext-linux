@@ -161,3 +161,23 @@ def test_ensure_local_default_never_overwrites(tmp_path):
     assert path.read_text(encoding="utf-8") == "mine"
     assert stat.S_IMODE(path.stat().st_mode) == 0o640
     assert stat.S_IMODE(tmp_path.stat().st_mode) == folder_mode
+
+
+@pytest.mark.parametrize("command", [
+    "DB_PASS=hunter22", "curl -u admin:hunter22", "curl -H 'X-API-Key: a1b2c3d4e5f6'",
+    "PASSWORD='$ommer2026'", "API_KEY_PROD=abcdef12",
+])
+def test_additional_credentials_are_withheld(command):
+    assert looks_secret(command)
+
+
+def test_damaged_commands_counted_separately_and_never_merged(tmp_path):
+    path = tmp_path / "commands.md"
+    path.write_bytes(
+        b"### Broken\n```bash\nrm example\n### Next\n```bash\nls\n```\n"
+        b"### Return\n```\nls\rid\n```\n### Escape\n```\nls\x1b[31m\n```\n"
+        b"### Secret\n```\nDB_PASS=hunter22\n```\n### Unclosed\n```\nls"
+    )
+    items = load_snippets(path)
+    assert items == [Snippet("Next", "ls")]
+    assert items.skipped_invalid == 4 and items.skipped_secrets == 1

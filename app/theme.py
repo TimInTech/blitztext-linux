@@ -607,6 +607,11 @@ def create_ui_icon(name: str, color: str = APP_TEXT_DIM, size: int = 22) -> QIco
         painter.drawPath(path)
         painter.drawArc(QRectF(11, 7, 7, 8), -55 * 16, 110 * 16)
         painter.drawArc(QRectF(10, 4.5, 10.5, 13), -52 * 16, 104 * 16)
+    elif name == "terminal":
+        painter.drawRoundedRect(QRectF(1, 3, 20, 16), 2, 2)
+        painter.drawLine(5, 7, 9, 11)
+        painter.drawLine(9, 11, 5, 15)
+        painter.drawLine(11, 15, 16, 15)
     elif name == "settings":
         painter.drawEllipse(QRectF(center - 2.4, center - 2.4, 4.8, 4.8))
         painter.drawEllipse(QRectF(center - 6, center - 6, 12, 12))

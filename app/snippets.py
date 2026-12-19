@@ -30,9 +30,10 @@ class Snippet:
 class SnippetList(list):
     """``list[Snippet]`` that also reports how many snippets were withheld."""
 
-    def __init__(self, items: Iterable[Snippet] = (), skipped_secrets: int = 0) -> None:
+    def __init__(self, items: Iterable[Snippet] = (), skipped_secrets: int = 0, skipped_invalid: int = 0) -> None:
         super().__init__(items)
         self.skipped_secrets = skipped_secrets
+        self.skipped_invalid = skipped_invalid
 
 
 _FENCE_RE = re.compile(r"^( {0,3})(`{3,}|~{3,})(.*)$")
@@ -44,9 +45,14 @@ def _heading_text(raw: str) -> str:
     return re.sub(r"(^|[ \t])#+$", "", raw.strip()).strip()
 
 
-def parse_snippets(markdown: str) -> list[Snippet]:
+def _unsafe_text(value: str) -> bool:
+    return any(c not in "\n\t" and unicodedata.category(c) in {"Cc", "Cf", "Zl", "Zp"} for c in value)
+
+
+def parse_snippets(markdown: str) -> SnippetList:
     """Parse snippets; unterminated code blocks are dropped, not guessed."""
-    snippets: list[Snippet] = []
+    snippets = SnippetList()
+    next_title = None
     group = ""
     title = ""
     fence = ""  # opening marker while inside a code block
@@ -56,6 +62,17 @@ def parse_snippets(markdown: str) -> list[Snippet]:
     for line in markdown.lstrip("\ufeff").replace("\r\n", "\n").split("\n"):
         match = _FENCE_RE.match(line)
         if fence:
+            # A new H3 followed by a fence usually means a missing closing
+            # fence. Never copy the heading or the second command into the first.
+            if next_title is not None and match and len(match.group(2)) >= len(fence):
+                if title:
+                    snippets.skipped_invalid += 1
+                title, next_title = next_title, None
+                indent, fence, body = len(match.group(1)), match.group(2), []
+                continue
+            heading = _HEADING_RE.match(line)
+            if heading and heading.group(1) == "###":
+                next_title = _heading_text(heading.group(2) or "")
             closes = (
                 match is not None
                 and match.group(2)[0] == fence[0]
@@ -68,20 +85,25 @@ def parse_snippets(markdown: str) -> list[Snippet]:
                 body.append(line[min(indent, leading):])
                 continue
             fence = ""
-            while body and not body[0].strip():
-                body.pop(0)
+            if title and (_unsafe_text(title + group) or any(_unsafe_text(row) for row in body)):
+                snippets.skipped_invalid += 1
+                title = ""
+                continue
+            start = next((i for i, row in enumerate(body) if row.strip()), len(body))
+            body = body[start:]
             while body and not body[-1].strip():
                 body.pop()
             # A trailing newline is never part of the command: pasting must not execute it.
             if title and body:
                 snippets.append(Snippet(title=title, command="\n".join(body), group=group))
-                title = ""  # only the first block below a title counts
+            title = ""  # only the first block below a title counts
             continue
 
         # A backtick fence cannot have backticks in its info string (inline code).
         if match is not None and not (match.group(2)[0] == "`" and "`" in match.group(3)):
             indent = len(match.group(1))
             fence = match.group(2)
+            next_title = None
             body = []
             continue
 
@@ -97,6 +119,8 @@ def parse_snippets(markdown: str) -> list[Snippet]:
         elif level == 3:
             title = text
 
+    if fence and title:
+        snippets.skipped_invalid += 1
     return snippets
 
 
@@ -121,13 +145,15 @@ _KNOWN_KEY_RE = re.compile(
 _AUTH_HEADER_RE = re.compile(
     r"(?i)(?:\bbearer|\bauthorization:[ \t]*(?:token|basic|apikey))[ \t]+[A-Za-z0-9._~+/=-]{16,}"
 )
-_URL_PASSWORD_RE = re.compile(r"(?i)\b[a-z][a-z0-9+.-]*://[^\s/:@'\"]*:([^\s/@'\"]+)@")
+_URL_PASSWORD_RE = re.compile(r"(?i)\b[a-z][a-z0-9+.-]{0,31}://[^\s/:@'\"]*:([^\s/@'\"]+)@")
 _VALUE = r"(\"[^\"\n]*\"|'[^'\n]*'|[^\s\"';&|]*)"
 # NAME=value and "name": "value" where the name ends like a credential.
 _ASSIGNMENT_RE = re.compile(
-    r"(?i)(?:password|passwd|_pwd|token|secret|(?:(?<![a-z])|api|access|private)key)s?"
+    r"(?i)(?:password|passwd|passphrase|_pass|_pwd|token|secret|(?:(?<![a-z])|api|access|private)key)s?(?:_[a-z0-9_]{1,64})?"
     r"(?:[\"']?[ \t]*:[ \t]*(?=[\"'])|[ \t]*=[ \t]*)" + _VALUE
 )
+_HEADER_RE = re.compile(r"(?i)\b(?:x-)?api[-_]key:[ \t]*" + _VALUE)
+_USER_RE = re.compile(r"""(?:^|\s)(?:-u[ \t]*|--user[= \t]+)["']?[^:\s"']+:([^\s"']+)""")
 _FLAG_RE = re.compile(
     r"(?i)(?:--(?:password|passwd|token|secret|api[-_]?key|client[-_]secret|access[-_]token)"
     r"(?:=|[ \t]+)|\bsshpass[ \t]+-p[ \t]*)" + _VALUE
@@ -143,20 +169,22 @@ _HARMLESS_VALUE_RE = re.compile(
     r"|(?:your|dein)[_-].*|platzhalter)$"
 )
 _HEX_RE = re.compile(r"(?<![A-Za-z0-9])(?<!sha256:)(?<!sha512:)[0-9a-fA-F]{32,}(?![A-Za-z0-9])")
-_PADDED_BASE64_RE = re.compile(r"[A-Za-z0-9+/]{40,}={1,2}")
+_PADDED_BASE64_RE = re.compile(r"(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{40,}={1,2}")
 _TOKEN_RUN_RE = re.compile(r"[A-Za-z0-9+_-]{32,}")
 
 
 def _is_literal(value: str) -> bool:
+    if value.startswith("'$"):
+        return True  # single quotes prevent shell expansion
     value = value.strip().strip("\"'").strip()
-    return len(value) >= 4 and _HARMLESS_VALUE_RE.match(value) is None
+    return bool(value) and _HARMLESS_VALUE_RE.match(value) is None
 
 
 def contains_known_key(text: str) -> bool:
     """Strict check: recognisable key shapes, auth headers and URL passwords."""
     if _KNOWN_KEY_RE.search(text) or _AUTH_HEADER_RE.search(text):
         return True
-    return any(_is_literal(m.group(1)) for m in _URL_PASSWORD_RE.finditer(text))
+    return bool(_URL_PASSWORD_RE.search(text))
 
 
 def _has_random_chain(text: str) -> bool:
@@ -179,7 +207,7 @@ def looks_secret(command: str) -> bool:
     """Heuristic filter for the menu; errs on the side of hiding."""
     if contains_known_key(command):
         return True
-    for pattern in (_ASSIGNMENT_RE, _FLAG_RE):
+    for pattern in (_ASSIGNMENT_RE, _FLAG_RE, _HEADER_RE, _USER_RE):
         if any(_is_literal(m.group(1)) for m in pattern.finditer(command)):
             return True
     return _has_random_chain(command)
@@ -188,7 +216,7 @@ def looks_secret(command: str) -> bool:
 # --- files ------------------------------------------------------------------
 
 
-def load_snippets(path: Path) -> list[Snippet]:
+def load_snippets(path: Path) -> SnippetList:
     """Return displayable snippets; a missing or unreadable file gives ``[]``.
 
     The result is a :class:`SnippetList`; ``skipped_secrets`` counts the
@@ -198,7 +226,7 @@ def load_snippets(path: Path) -> list[Snippet]:
     try:
         if not path.is_file():
             return SnippetList()
-        parsed = parse_snippets(path.read_text(encoding="utf-8-sig"))
+        parsed = parse_snippets(path.read_bytes().decode("utf-8-sig"))
     except (OSError, UnicodeDecodeError):
         logger.warning("Snippet file could not be read", exc_info=True)
         return SnippetList()
@@ -211,7 +239,7 @@ def load_snippets(path: Path) -> list[Snippet]:
     if skipped:
         # Only the number: neither title nor command belongs in the log.
         logger.warning("Withheld %d snippet(s) that look like they contain a secret", skipped)
-    return SnippetList(visible, skipped)
+    return SnippetList(visible, skipped, parsed.skipped_invalid)
 
 
 def default_local_path() -> Path:
