@@ -2,7 +2,7 @@
 
 ## Copy a saved command
 
-Open **Commands** with the terminal button in the main window or from the tray.
+Open **Commands** from the tray menu.
 Select a title to copy its command to the clipboard. Blitztext never runs or
 pastes it. Review multi-line commands before pasting them into a shell.
 
