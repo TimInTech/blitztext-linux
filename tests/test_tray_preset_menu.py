@@ -607,7 +607,9 @@ class TestProviderKeyMemo:
         assert cfg.openai_api_key_env == "WORK_OPENAI_KEY"
         assert cfg.llm_provider == "openai"
 
-    def test_settings_dialog_parks_and_clears_the_memo(self, tray_app):
+    def test_settings_dialog_parks_and_clears_the_memo(self, tray_app, monkeypatch):
+        for env in ("OPENAI_API_KEY", "WORK_OPENAI_KEY", "OPENROUTER_API_KEY", "MY_CUSTOM_KEY"):
+            monkeypatch.setenv(env, "dummy-for-settings")
         from app.blitztext_linux import SettingsDialog
 
         cfg = tray_app.config
@@ -759,7 +761,9 @@ class TestSettingsDialogKeyVariables:
         self._select(dialog, "openrouter")
         assert dialog.edit_api_key_env.text() == "MY_ROUTER"
 
-    def test_openai_to_openrouter_to_openai_through_save_and_restart(self, tray_app):
+    def test_openai_to_openrouter_to_openai_through_save_and_restart(self, tray_app, monkeypatch):
+        for env in ("OPENAI_API_KEY", "WORK_OPENAI_KEY", "OPENROUTER_API_KEY", "MY_CUSTOM_KEY"):
+            monkeypatch.setenv(env, "dummy-for-settings")
         from app.config import BlitztextConfig
 
         cfg = tray_app.config
@@ -779,7 +783,9 @@ class TestSettingsDialogKeyVariables:
         assert (reloaded.llm_provider, reloaded.openai_api_key_env) == ("openai", "WORK_OPENAI_KEY")
         assert reloaded.openai_provider_key_env == ""
 
-    def test_custom_endpoint_with_typed_variable_and_back(self, tray_app):
+    def test_custom_endpoint_with_typed_variable_and_back(self, tray_app, monkeypatch):
+        for env in ("OPENAI_API_KEY", "WORK_OPENAI_KEY", "OPENROUTER_API_KEY", "MY_CUSTOM_KEY"):
+            monkeypatch.setenv(env, "dummy-for-settings")
         from app.config import BlitztextConfig
 
         cfg = tray_app.config

@@ -168,6 +168,16 @@ class BlitztextConfig:
             logger.warning("Config file could not be read, using defaults", exc_info=True)
             return _deep_merge(DEFAULTS, {})
 
+    def save_settings_from(self, draft: "BlitztextConfig") -> None:
+        """Commit a validated settings draft without losing live state on failure."""
+        previous = self._data
+        self._data = draft._data
+        try:
+            self.save()
+        except Exception:
+            self._data = previous
+            raise
+
     def save(self) -> None:
         """Speichert Config als JSON mit Berechtigungen 0o600 ab erstem Schreibvorgang."""
         try:

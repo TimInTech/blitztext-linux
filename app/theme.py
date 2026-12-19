@@ -160,6 +160,10 @@ QPushButton:checked {{
     border-color: rgba(214, 178, 96, 0.48);
     color: {BLITZ_300};
 }}
+QPushButton#whisperModel {{ padding: 2px 4px; min-height: 24px; }}
+QPushButton#whisperModel:checked {{ background: {BLITZ_400}; color: #1b1608; }}
+QPushButton#whisperModel:focus {{ border: 2px solid {BLITZ_300}; }}
+QPushButton#whisperModel:checked:focus {{ border-color: #1b1608; }}
 QPushButton#iconButton, QPushButton#toolbarButton {{ padding: 0; min-height: 0; }}
 QPushButton#recordButton {{
     background: transparent;
