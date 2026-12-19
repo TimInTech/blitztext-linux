@@ -1,76 +1,98 @@
 ---
-/**
- * Terminalbefehl mit Copy-Schaltfläche.
- * Der Button erhält sein Feedback über data-copied + aria-live.
- */
 interface Props {
   cmd: string;
   copyLabel: string;
   copiedLabel: string;
+  failedLabel: string;
 }
 
-const { cmd, copyLabel, copiedLabel } = Astro.props;
+const { cmd, copyLabel, copiedLabel, failedLabel } = Astro.props;
 ---
 
-<figure class="codeblock">
+<div class="codeblock">
   <pre><code>{cmd}</code></pre>
   <button
     type="button"
-    class="copy-btn"
-    data-copy={cmd}
-    data-label-copied={copiedLabel}
-    aria-label={copyLabel}
-    title={copyLabel}
+    data-copy-label={copyLabel}
+    data-copied-label={copiedLabel}
+    data-failed-label={failedLabel}
   >
-    <span aria-hidden="true">⧉</span>
-    <span class="visually-hidden" aria-live="polite"></span>
+    <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+      <rect x="8" y="8" width="13" height="13" rx="2" />
+      <path d="M15 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h1" />
+    </svg>
+    <span aria-live="polite">{copyLabel}</span>
   </button>
-</figure>
-
-<style>
-  .visually-hidden {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    margin: -1px;
-    padding: 0;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
-    border: 0;
-  }
-</style>
+</div>
 
 <script>
-  // Ein Handler für alle Copy-Buttons der Seite; Feedback visuell (✓)
-  // und für Screenreader über die aria-live-Region.
-  document.querySelectorAll<HTMLButtonElement>('.copy-btn[data-copy]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const text = btn.dataset.copy ?? '';
+  document.querySelectorAll<HTMLButtonElement>('[data-copy-label]').forEach((button) => {
+    const code = button.previousElementSibling!.querySelector('code')!;
+    const label = button.querySelector('span')!;
+    let timer: number;
+    button.addEventListener('click', async () => {
+      clearTimeout(timer);
       try {
-        await navigator.clipboard.writeText(text);
+        await navigator.clipboard.writeText(code.textContent ?? '');
+        label.textContent = button.dataset.copiedLabel!;
       } catch {
-        // Fallback für Kontexte ohne Clipboard-API (z. B. file://)
-        const ta = document.createElement('textarea');
-        ta.value = text;
-        ta.setAttribute('readonly', '');
-        ta.style.position = 'absolute';
-        ta.style.left = '-9999px';
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand('copy');
-        ta.remove();
+        window.getSelection()?.selectAllChildren(code);
+        label.textContent = button.dataset.failedLabel!;
       }
-      btn.dataset.copied = 'true';
-      const icon = btn.querySelector('[aria-hidden]');
-      const live = btn.querySelector('[aria-live]');
-      if (icon) icon.textContent = '✓';
-      if (live) live.textContent = btn.dataset.labelCopied ?? '';
-      window.setTimeout(() => {
-        delete btn.dataset.copied;
-        if (icon) icon.textContent = '⧉';
-        if (live) live.textContent = '';
-      }, 2000);
+      timer = window.setTimeout(() => {
+        label.textContent = button.dataset.copyLabel!;
+      }, 3000);
     });
   });
 </script>
+
+<style>
+  .codeblock {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 13rem;
+    align-items: start;
+    gap: 0.5rem;
+    padding: 0.75rem;
+    background: #09090b;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+  }
+
+  pre {
+    margin: 0;
+    padding: 0.5rem;
+    white-space: pre-wrap;
+  }
+
+  code {
+    font-size: 0.89rem;
+    background: none;
+    border: none;
+    padding: 0;
+    overflow-wrap: anywhere;
+  }
+
+  button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 44px;
+    background: var(--accent-dim);
+    color: var(--accent);
+    border: 1px solid var(--accent-line);
+    border-radius: var(--radius-sm);
+    font-size: 0.88rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  button:hover {
+    color: var(--accent-ink);
+    background: var(--accent);
+  }
+
+  @media (max-width: 49rem) {
+    .codeblock { grid-template-columns: minmax(0, 1fr); }
+  }
+</style>

@@ -10,9 +10,9 @@ export const de = {
   htmlLang: 'de',
   otherLangUrl: '/en/',
   meta: {
-    title: 'Blitztext Linux: Sprache wird unter Linux zu Text',
+    title: 'Blitztext Linux – Diktieren und Vorlesen auf dem Linux-Desktop',
     description:
-      'Blitztext Linux ist eine Open-Source-Desktop-App für KDE Plasma und Wayland: Sprache per Hotkey aufnehmen, lokal mit Whisper transkribieren, optional per KI verbessern und direkt in die aktive Anwendung einfügen.',
+      'Mit Blitztext Linux diktierst du per Tastendruck und lässt dir Texte vorlesen. Die inoffizielle Linux-Portierung läuft lokal mit Whisper und Piper, auf Wunsch mit KI.',
     ogImage: '/images/og-de.png',
     ogImageAlt: 'Blitztext Linux: Dein lokaler KI-Sprachassistent für KDE Plasma und Wayland',
   },
@@ -26,128 +26,74 @@ export const de = {
     github: 'GitHub',
     githubLabel: 'Blitztext Linux auf GitHub (öffnet das App-Repository)',
     langSwitch: 'English',
-    langSwitchLabel: 'Switch to the English version',
     menuLabel: 'Menü',
     menuOpen: 'Menü öffnen',
     menuClose: 'Menü schließen',
     homeLabel: 'Blitztext Linux: Startseite',
   },
   hero: {
-    badge: `Version ${product.version}`,
-    badgeLabel: `Version ${product.version}: Release-Notes auf GitHub ansehen`,
-    title: 'Sprache wird unter Linux zu Text.',
-    lead: 'Blitztext Linux nimmt deine Stimme per Hotkey oder Klick auf, transkribiert sie standardmäßig lokal mit Whisper und legt den Text in die Zwischenablage, auf Wunsch mit automatischem Einfügen in die aktive Anwendung. Optionale KI-Workflows verbessern den Text, bevor du ihn weiterverwendest.',
-    ctaPrimary: 'Installation ansehen',
-    ctaSecondary: 'Quellcode auf GitHub',
-    imgAlt: 'Single-Panel-Widget von Blitztext Linux mit goldenem Mikrofon-Button, Umschalter „Lokal | Mit KI“ und Werkzeugleiste für Compose, Verlauf und Vorlesen; das Einstellungs-Zahnrad sitzt in der Titelleiste',
-    imgCaption: 'Das echte Single-Panel-Widget von Blitztext Linux',
-    facts: [
-      { label: 'Lizenz', value: 'MIT, Open Source' },
-      { label: 'Fokus', value: 'KDE Plasma & Wayland' },
-      { label: 'Transkription', value: 'Lokal mit Whisper' },
-    ],
-  },
-  benefits: {
-    kicker: 'Was es leistet',
-    title: 'Warum Blitztext Linux?',
-    items: [
-      {
-        title: 'Schnell diktieren',
-        text: 'Hotkey drücken oder klicken, sprechen, fertig. Aufnahme, Transkription und Ausgabe laufen ohne Umwege durch andere Programme.',
-      },
-      {
-        title: 'Lokal transkribieren',
-        text: 'Die Spracherkennung läuft standardmäßig auf deinem Rechner, mit openai-whisper oder faster-whisper, ohne dass Audio deinen Computer verlässt.',
-      },
-      {
-        title: 'Optional verbessern',
-        text: 'KI-Workflows formulieren um, glätten den Ton oder ergänzen Emojis, nur wenn du sie bewusst auswählst und einen API-Key hinterlegt hast.',
-      },
-      {
-        title: 'Kopieren oder automatisch einfügen',
-        text: 'Der fertige Text landet in der Zwischenablage. Mit aktivem ydotoold fügt Blitztext ihn auf Wunsch direkt an der Cursorposition ein.',
-      },
-      {
-        title: 'Kompakte Desktop-App',
-        text: 'Ein schlankes, rahmenloses PyQt6-Widget mit Tray-Icon und deutsch-englischer Oberfläche, gebaut für KDE Plasma unter Wayland.',
-      },
-    ],
+    port: 'Inoffizielle Linux-Portierung',
+    title: 'Diktieren & vorlesen',
+    platform: 'unter Linux.',
+    lead: 'Halte Alt gedrückt und sprich. Blitztext Linux schreibt mit und liest dir Texte vor. Beides funktioniert lokal auf deinem Desktop. Auf Wunsch überarbeitet KI dein Diktat.',
+    ctaPrimary: 'Installieren',
+    demo: 'Demo ansehen',
+    demoAlt: 'Ein Diktat wird eingefügt und danach im Prompt-Fenster für einen Coding-Agenten aufbereitet.',
+    close: 'Demo schließen',
+    facts: 'Open Source · MIT-Lizenz · KDE Plasma & GNOME',
   },
   flow: {
-    kicker: 'Drei Schritte',
-    title: 'So funktioniert es',
-    stateReady: 'Bereit',
-    stateRecording: 'Nimmt auf',
-    stateProcessing: 'Verarbeitet',
+    title: 'Diktieren und vorlesen',
     steps: [
       {
-        title: 'Aufnahme starten',
-        text: 'Per globalem Hotkey (Alt halten) oder per Klick auf das goldene Mikrofon im Widget bzw. im Tray-Menü. Widget und Tray-Icon zeigen den Status: grün bereit, Aufnahme mit laufendem Timer und Wellenbalken.',
+        title: 'Vom Mikrofon zum Cursor',
+        text: 'Halte Alt gedrückt oder klicke auf das Mikrofon. Whisper transkribiert deine Aufnahme standardmäßig lokal und Blitztext kopiert den Text in die Zwischenablage. Mit laufendem ydotoold kann Blitztext den Text direkt am Cursor einfügen.',
       },
       {
-        title: 'Transkribieren und optional überarbeiten',
-        text: 'Standardmäßig wandelt Whisper die Aufnahme lokal in Text um. Auf Wunsch überarbeitet ein KI-Workflow das Ergebnis mit wählbarer Text-Aktion.',
-      },
-      {
-        title: 'Kopieren oder einfügen',
-        text: 'Der Text liegt in der Zwischenablage. Ist Auto-Paste aktiv, fügt Blitztext ihn direkt in die Anwendung ein, in der dein Cursor steht.',
+        title: 'Texte anhören und speichern',
+        text: 'Öffne „Vorlesen“ und füge deinen Text ein. Für die lokale Wiedergabe installierst du Piper und eine Stimme, alternativ kannst du OpenAI Cloud TTS wählen. Du kannst die Sprachausgabe als MP3, Ogg Opus oder WAV exportieren.',
       },
     ],
-    imgAlt: 'Single-Panel-Widget von Blitztext Linux während einer laufenden Aufnahme mit Timer und animierten Wellenbalken',
   },
   features: {
-    title: 'Funktionen',
-    lead: 'Alles hier Beschriebene ist im App-Repository dokumentiert und in der Oberfläche nachvollziehbar.',
-    cards: [
-      {
-        title: 'Fünf Workflows per Hotkey',
-        text: 'Vom reinen Diktat bis zur KI-Umformulierung: Jeder Workflow hat einen eigenen globalen Hotkey und ist auch per Tray-Menü und Widget erreichbar.',
+    title: 'Neue Funktionen',
+    lead: `In Entwicklung seit Version ${product.version}`,
+    ctrl: 'Strg',
+    shift: 'Umschalt',
+    window: 'Im Hauptfenster',
+    anyWindow: 'In jedem Blitztext-Fenster',
+    items: {
+      prompt: {
+        title: 'Prompt aus Diktat',
+        text: 'Diktiere eine Aufgabe oder füge Text ein und wähle ein Ziel wie Claude Code oder Codex. Dein KI-Anbieter erhält den Aufgabentext und erstellt einen Prompt. Du bearbeitest und kopierst ihn selbst, ohne dass Blitztext ihn an einen Agenten sendet.',
+        alt: 'Prompt-Fenster mit diktierter Aufgabe, Analyse und bearbeitbarem Ergebnis',
       },
-      {
-        title: 'Single-Panel-Widget',
-        text: 'Ein kompaktes, rahmenloses Fenster mit goldenem Mikrofon-Button, Statuspunkt, Timer, Wellenbalken und einer Werkzeugleiste für Compose, Verlauf, Vorlesen und Einstellungen.',
+      agent: {
+        title: 'Coding-Agenten starten',
+        text: 'Wähle einen gespeicherten Arbeitsbereich und ein Profil aus. Blitztext zeigt dir den Startbefehl zum Prüfen und Kopieren. Du führst ihn selbst in deinem Terminal aus.',
+        alt: 'Agentenstart mit Arbeitsbereich, Profil und Vorschau des Terminalbefehls',
       },
-      {
-        title: 'Fünf Text-Aktionen',
-        text: 'Text verbessern, Kürzen, Ausformulieren, Tonfall ändern oder eine eigene Anweisung, wählbar im Widget, im Compose-Fenster und in den Einstellungen.',
+      collections: {
+        title: 'Diktat-Sammlungen',
+        text: 'Sammle Ideen zu einem Projekt in einer eigenen Markdown-Datei, lokal oder in einem bestehenden Obsidian-Vault. Jeder Eintrag erhält einen Zeitstempel. Im Editor kannst du die Sammlung überarbeiten und an den Prompt-Generator weitergeben.',
+        alt: 'Sammlungseditor mit den Einträgen der Sammlung Projektideen',
       },
-      {
-        title: 'Compose-Fenster',
-        text: 'Text tippen, einfügen oder hineindiktieren und ohne Mikrofon-Umweg per KI überarbeiten lassen, mit Text-Aktion, Tonfall-Auswahl und Signatur-Unterstützung.',
+      commands: {
+        title: 'Befehle-Menü',
+        text: 'Öffne „Befehle“ im Tray, um einen Terminalbefehl aus deiner Markdown-Datei zu kopieren. Du entscheidest selbst, wo du ihn einfügst und ausführst. Einträge, die wie Zugangsdaten aussehen, bleiben ausgeblendet.',
+        alt: 'Untermenü „Befehle“ mit Docker- und Git-Gruppen und zwei Docker-Befehlen',
       },
-      {
-        title: 'Variantenverlauf',
-        text: 'Die KI-Ergebnisse einer Sitzung bleiben im Compose-Fenster erhalten, jederzeit über die Pfeile am Ergebnisfeld durchblättern.',
+      settings: {
+        title: 'Einstellungen mitnehmen',
+        text: 'Exportiere unter „Allgemein“ deine Einstellungen als JSON-Datei. API-Schlüssel, Verlauf, Audio und Sammlungen bleiben auf dem alten Rechner. Beim Import siehst du jede Änderung im Vergleich und bestätigst Cloud-Verbindungen separat.',
+        alt: 'Allgemeine Einstellungen mit den Schaltflächen für Export und Import',
       },
-      {
-        title: 'Prompt-Transparenz',
-        text: 'Im Compose-Fenster lassen sich System-Prompt und Nutzernachricht vor dem KI-Aufruf anzeigen und bearbeiten.',
+      whatsapp: {
+        title: 'WhatsApp-Sprachnachrichten',
+        text: 'Ziehe gespeicherte Sprachnachrichten ins Hauptfenster. Blitztext sortiert WhatsApp-Dateien nach Datum und Uhrzeit im Dateinamen. Du kannst die Reihenfolge ändern, bevor Blitztext die Aufnahmen lokal in Text umwandelt.',
+        alt: 'Das Blitztext-Hauptfenster im lokalen Modus als Ablageziel für Audiodateien',
       },
-      {
-        title: 'Aufnahmen verwerfen und Updates',
-        text: 'Laufende Aufnahmen lassen sich ohne Transkription verwerfen. Öffentliche stabile Releases können auf Wunsch direkt in der App geladen und installiert werden.',
-      },
-      {
-        title: 'Diktatmodus und Verlauf',
-        text: 'Im Diktatmodus wird jedes Transkript als Markdown-Notiz gespeichert und auf Wunsch zusammengeführt. Der Verlauf hält die letzten Transkripte bereit.',
-      },
-      {
-        title: 'Vorlesen mit Audio-Export',
-        text: 'Beliebigen Text vorlesen lassen, lokal mit Piper TTS (Standard) oder optional per OpenAI Cloud TTS, und die Ausgabe als Audiodatei exportieren.',
-      },
-      {
-        title: 'Eigene Begriffe',
-        text: 'Namen, Fachwörter und Spezialbegriffe lassen sich hinterlegen, damit Transkription und KI-Workflows sie korrekt schreiben.',
-      },
-      {
-        title: 'Deutsch und Englisch',
-        text: 'Die App-Oberfläche gibt es vollständig auf Deutsch und Englisch, umschaltbar in den Einstellungen.',
-      },
-      {
-        title: 'Konfiguration und Secrets getrennt',
-        text: 'Die Konfiguration liegt mit restriktiven Rechten (0600) unter ~/.config/blitztext-linux/. API-Keys stehen nie in der Config, sondern kommen aus Umgebungsvariablen (secrets.env).',
-      },
-    ],
+    },
     workflowsTitle: 'Die fünf Workflows',
     workflowsNote:
       'Workflows mit KI-Kennzeichnung benötigen einen API-Key für OpenAI, OpenRouter oder einen eigenen OpenAI-kompatiblen Endpoint. Ohne Key bleiben sie deaktiviert, Diktat und lokale Transkription funktionieren weiterhin.',
@@ -166,9 +112,8 @@ export const de = {
     ],
   },
   screenshots: {
-    kicker: 'Echte Aufnahmen',
     title: 'Screenshots',
-    lead: 'Echte Ansichten aus Blitztext Linux, keine Mockups.',
+    lead: 'Vom ersten Diktat bis zum Audio-Export.',
     groupWidget: 'Das Widget',
     groupCompose: 'Texte bearbeiten',
     groupSettings: 'Einstellungen',
@@ -245,11 +190,11 @@ export const de = {
     ],
   },
   localCloud: {
-    title: 'Local-first: Cloud nur, wenn du willst',
+    title: 'Was bleibt auf deinem Rechner?',
     lead: 'Blitztext trennt klar zwischen lokaler Verarbeitung und optionalen Cloud-Funktionen.',
     localTitle: 'Läuft lokal auf deinem Rechner',
     localItems: [
-      'Whisper-Transkription (openai-whisper oder faster-whisper), der Workflow „Blitztext Local“ erzwingt sie sogar ausdrücklich',
+      'Whisper-Transkription (openai-whisper oder faster-whisper), auch bei „Diktieren · lokal“',
       'Vorlesen mit Piper TTS (Standard-Anbieter)',
       'Diktat-Notizen und Verlauf, gespeichert ausschließlich in deinem Home-Verzeichnis',
       'Konfiguration unter ~/.config/blitztext-linux/ mit Dateirechten 0600',
@@ -257,7 +202,7 @@ export const de = {
     cloudTitle: 'Optional: Cloud-Funktionen',
     cloudItems: [
       'Cloud-Transkription über OpenAI oder OpenRouter überträgt die Aufnahme als Audio an den gewählten Anbieter',
-      'KI-Workflows (Diktieren & verbessern, Sachlich formulieren, Emojis ergänzen) und das Compose-Fenster nutzen einen LLM-Anbieter: OpenAI, OpenRouter oder einen eigenen OpenAI-kompatiblen Endpoint',
+      'KI-Workflows (Diktieren & verbessern, Sachlich formulieren, Emojis ergänzen) sowie Compose und Prompt-Generator nutzen einen LLM-Anbieter: OpenAI, OpenRouter oder einen eigenen OpenAI-kompatiblen Endpoint',
       'Cloud-TTS über OpenAI als Alternative zu Piper, mit einmaliger, ausdrücklicher Bestätigung vor der ersten Nutzung',
       'Für Cloud-Transkription, KI-Workflows und Cloud-TTS wird ein API-Key als Umgebungsvariable benötigt, nie in der Konfigurationsdatei gespeichert',
     ],
@@ -266,29 +211,30 @@ export const de = {
   install: {
     kicker: 'Einrichtung',
     title: 'Installation',
-    lead: 'Der empfohlene Weg ist das Installationsskript aus dem App-Repository. Es ist idempotent, prüft dein System (Ubuntu/Debian-Basis) und richtet alles ein, inklusive virtueller Python-Umgebung und Whisper.',
+    lead: 'Kopiere die Befehle ins Terminal. Das Installationsskript prüft dein System (Ubuntu oder Debian) und richtet die Python-Umgebung und Whisper ein. Du kannst es mehrmals ausführen.',
     steps: [
       {
         title: '1. Installieren',
-        cmd: 'git clone https://github.com/TimInTech/blitztext-linux.git\ncd blitztext-linux\nbash scripts/install.sh',
+        cmd: product.install.quick,
         text: 'Das Skript fragt den Betriebsmodus ab: globale Hotkeys (erfordert die input-Gruppe) oder Bedienung nur über Fenster und Tray.',
       },
       {
         title: '2. Installation prüfen',
-        cmd: 'bash scripts/verify.sh',
+        cmd: product.install.verify,
         text: 'Wichtig bei Hotkey-Modus: einmal neu anmelden oder neu starten, damit die input-Gruppe aktiv wird. Das Skript liefert Diagnose zu X11/Wayland und Clipboard-Backends.',
       },
       {
         title: '3. Manuell starten',
-        cmd: './run.sh',
+        cmd: product.install.run,
         text: 'Erscheint das Tray-Icon und reagieren die Hotkeys? Dann ist alles eingerichtet.',
       },
       {
         title: '4. Autostart-Dienst starten (optional)',
-        cmd: 'systemctl --user start blitztext-linux',
+        cmd: product.install.autostart,
         text: 'Startet den vom Installer bereits aktivierten systemd-User-Service.',
       },
     ],
+    failed: 'Bitte manuell kopieren',
     copy: 'Befehl kopieren',
     copied: 'Kopiert!',
     docsText: 'Alle Details, manuelle Installation und Fehlersuche:',
@@ -331,7 +277,7 @@ export const de = {
       },
       {
         q: 'Brauche ich einen API-Key?',
-        a: 'Für Cloud-Transkription, KI-Workflows, das Compose-Fenster und Cloud-TTS brauchst du einen API-Key. Diktat mit lokalem Whisper funktioniert ohne Key. Der Key wird als Umgebungsvariable hinterlegt (z. B. in ~/.config/blitztext-linux/secrets.env), nie in der Konfigurationsdatei.',
+        a: 'Für Cloud-Transkription, KI-Workflows, die KI in Compose, die Prompt-Erstellung und Cloud-TTS brauchst du einen API-Key. Diktat mit lokalem Whisper funktioniert ohne Key. Der Key wird als Umgebungsvariable hinterlegt (z. B. in ~/.config/blitztext-linux/secrets.env), nie in der Konfigurationsdatei.',
       },
       {
         q: 'Welche Linux-Systeme sind getestet?',
@@ -361,7 +307,7 @@ export const de = {
   },
   cta: {
     title: 'Bereit zum Diktieren?',
-    text: 'Blitztext Linux ist Open Source, kostenlos und in wenigen Minuten eingerichtet.',
+    text: 'Blitztext Linux ist kostenlos und quelloffen.',
     primary: 'Jetzt installieren',
     secondary: 'Neuestes Release ansehen',
   },
@@ -375,7 +321,10 @@ export const de = {
       setupDocs: 'Setup-Dokumentation',
     },
     websiteTitle: 'Diese Website',
-    tagline: 'Blitztext Linux ist ein Open-Source-Projekt unter MIT-Lizenz.',
+    tagline: 'Inoffizielle Linux-Portierung von Blitztext. Der Quellcode steht unter der MIT-Lizenz.',
+    original: 'Originalprojekt',
+    imprint: 'Impressum (Originalprojekt)',
+    privacy: 'Datenschutz (Originalprojekt)',
     langNote: 'Diese Seite gibt es auch auf Englisch.',
   },
   notFound: {

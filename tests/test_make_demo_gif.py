@@ -169,6 +169,31 @@ def test_build_frames_produces_uniform_frames_with_positive_durations(lang):
         assert duration > 0
 
 
+def test_build_frames_adds_prompt_part_when_prompt_states_given():
+    # Arrange: Platzhalter für die vier Zustände des echten Prompt-Fensters
+    prompt_window = Image.new("RGBA", (656, 440), (30, 34, 40, 255))
+    prompt_states = {name: prompt_window for name in ("ready", "busy", "result", "copied")}
+    base = demo._build_frames("en", _demo_icons(), _demo_app_states())
+
+    # Act
+    frames = demo._build_frames(
+        "en", _demo_icons(), _demo_app_states(), prompt_states, button_box=(100, 100, 150, 150)
+    )
+
+    # Assert: Prompt-Teil hängt Frames an, alle in Canvas-Größe
+    assert len(frames) > len(base)
+    for image, duration in frames:
+        assert image.size == demo.CANVAS_SIZE
+        assert duration > 0
+
+
+@pytest.mark.parametrize("lang", ["en", "de"])
+def test_prompt_copy_is_complete_for_both_languages(lang):
+    # Assert: alle Texte des Prompt-Teils sind vorhanden und nicht leer
+    for key in ("prompt_hint", "prompt_badge", "prompt_result", "prompt_model"):
+        assert demo.LANG_COPY[lang][key].strip()
+
+
 def test_save_gif_writes_animated_gif(tmp_path):
     # Arrange: zwei minimale Frames
     frames = [

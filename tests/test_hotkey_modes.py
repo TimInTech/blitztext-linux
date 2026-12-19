@@ -454,6 +454,7 @@ class TestTranscribeWorkerMissingApiKey:
         class _CaptureSignals:
             status_changed = _CaptureSignal("status_changed")
             result = _CaptureSignal("result")
+            recognized = _CaptureSignal("recognized")
             error = _CaptureSignal("error")
             finished = _CaptureSignal("finished")
 

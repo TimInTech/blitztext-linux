@@ -12,6 +12,9 @@ export const product = {
   // Origin der GitHub-Pages-Auslieferung. Der Unterpfad (`base`) wird zentral
   // über `withBase` bzw. `import.meta.env.BASE_URL` ergänzt.
   siteUrl: 'https://timintech.github.io',
+  originalUrl: 'https://github.com/cmagnussen/blitztext-app',
+  imprintUrl: 'https://www.blackboat.com/impressum',
+  privacyUrl: 'https://www.blackboat.com/datenschutz',
   repoUrl: 'https://github.com/TimInTech/blitztext-linux',
   releasesUrl: 'https://github.com/TimInTech/blitztext-linux/releases',
   latestReleaseUrl: 'https://github.com/TimInTech/blitztext-linux/releases/tag/v0.9.1',
@@ -19,7 +22,7 @@ export const product = {
   licenseUrl: 'https://github.com/TimInTech/blitztext-linux/blob/main/LICENSE',
   // Installationsbefehle: wörtlich aus dem README des App-Repositorys übernommen.
   install: {
-    quick: 'git clone https://github.com/TimInTech/blitztext-linux.git\ncd blitztext-linux\nbash scripts/install.sh',
+    quick: 'sudo apt install git\ngit clone https://github.com/TimInTech/blitztext-linux.git\ncd blitztext-linux\nbash scripts/install.sh',
     verify: 'bash scripts/verify.sh',
     run: './run.sh',
     autostart: 'systemctl --user start blitztext-linux',

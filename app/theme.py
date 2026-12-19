@@ -460,15 +460,38 @@ QPushButton#toolbarButton {{
 QPushButton#toolbarButton:hover {{ background: #433922; border-color: {BLITZ_500}; }}
 QPushButton#toolbarButton:focus {{ border: 2px solid {BLITZ_300}; min-height: 32px; max-height: 32px; }}
 QCheckBox#dictationToggle {{
-    color: {APP_TEXT}; font-size: 11px; padding: 0; spacing: 2px;
+    color: {APP_TEXT}; font-size: 10px; padding: 0; spacing: 2px;
     border: 1px solid transparent; min-height: 22px;
 }}
 QCheckBox#dictationToggle:focus {{ border-color: {BLITZ_300}; }}
 QCheckBox#dictationToggle::indicator {{
-    width: 24px; height: 16px; border-radius: 9px;
+    width: 20px; height: 16px; border-radius: 9px;
     border: 1px solid #838991; background: {APP_SURFACE_HOVER};
 }}
 QCheckBox#dictationToggle::indicator:checked {{ background: {BLITZ_300}; }}
+QPushButton#collectionMenuButton {{
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    color: {APP_TEXT_DIM};
+    font-size: 11px;
+    padding: 0;
+    min-width: 8px;
+    max-width: 8px;
+    min-height: 22px;
+    max-height: 22px;
+}}
+QPushButton#collectionMenuButton:hover {{
+    background: {APP_SURFACE_HOVER};
+    border-color: {APP_LINE_STRONG};
+    color: {APP_TEXT};
+}}
+QPushButton#collectionMenuButton[activeCollection="true"] {{
+    background: #3b3424;
+    border-color: rgba(214, 178, 96, 0.55);
+    color: {BLITZ_300};
+}}
+QPushButton#collectionMenuButton:focus {{ border-color: {BLITZ_300}; }}
 QPushButton#discardButton {{ color: {STATE_ERROR}; }}
 QFrame#resultCard, QFrame#hintCard {{
     background: {CARD_FACE}; border: 1px solid #62563d; border-top-color: #b89a5c; border-radius: 12px;
@@ -596,6 +619,24 @@ def create_ui_icon(name: str, color: str = APP_TEXT_DIM, size: int = 22) -> QIco
         painter.drawLine(QPointF(3, 8), QPointF(7, 8))
         painter.drawLine(QPointF(center, 7), QPointF(center, center + .5))
         painter.drawLine(QPointF(center, center + .5), QPointF(14.5, 13.5))
+    elif name == "prompt":
+        # Speech bubble with a command-line chevron: "create a prompt".
+        path = QPainterPath(QPointF(5, 3.5))
+        path.lineTo(17, 3.5)
+        path.quadTo(19.5, 3.5, 19.5, 6)
+        path.lineTo(19.5, 12)
+        path.quadTo(19.5, 14.5, 17, 14.5)
+        path.lineTo(10, 14.5)
+        path.lineTo(6, 18.5)
+        path.lineTo(6, 14.5)
+        path.lineTo(5, 14.5)
+        path.quadTo(2.5, 14.5, 2.5, 12)
+        path.lineTo(2.5, 6)
+        path.quadTo(2.5, 3.5, 5, 3.5)
+        painter.drawPath(path)
+        painter.drawLine(QPointF(7, 6.8), QPointF(10, 9))
+        painter.drawLine(QPointF(10, 9), QPointF(7, 11.2))
+        painter.drawLine(QPointF(12, 11.2), QPointF(15, 11.2))
     elif name == "speaker":
         path = QPainterPath(QPointF(4, 9))
         path.lineTo(8, 9)

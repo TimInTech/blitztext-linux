@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from app.safe_paths import trusted_env_dir
 from app.writing_presets import (
     DEFAULT_PRESET_KEY,
     LEGACY_PRESET_MIGRATIONS,
@@ -134,12 +135,18 @@ class ConfigError(Exception):
     """Raised for config file errors."""
 
 
+def default_config_dir() -> Path:
+    """Config directory: $XDG_CONFIG_HOME/blitztext-linux (absolute only), else ~/.config."""
+    base = trusted_env_dir("XDG_CONFIG_HOME") or Path.home() / ".config"
+    return base / "blitztext-linux"
+
+
 class BlitztextConfig:
     """Laedt, validiert und speichert die BlitztextLinux-Konfiguration."""
 
     def __init__(self, config_dir: Path | None = None) -> None:
         if config_dir is None:
-            self.config_dir = Path.home() / ".config" / "blitztext-linux"
+            self.config_dir = default_config_dir()
         else:
             self.config_dir = Path(config_dir)
         self.config_file = self.config_dir / "config.json"
@@ -201,9 +208,7 @@ class BlitztextConfig:
         try:
             self.config_dir.mkdir(parents=True, exist_ok=True)
             # Build the payload first: nothing is opened or left behind if it cannot be built.
-            payload = _deep_copy_without_legacy_key(self._data)
-            if not self._tts_env_explicit:
-                payload.pop("tts_openai_api_key_env", None)
+            payload = self.stored_dict()
             tmp = self.config_file.with_suffix(".json.tmp")
             flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
             fd = os.open(str(tmp), flags, 0o600)
@@ -227,7 +232,8 @@ class BlitztextConfig:
             self._data = payload
             self._legacy_openai_api_key_present = False
             self._legacy_openai_api_key_value = ""
-            self._has_unsafe_llm_base_url = False
+            if self.llm_base_url:
+                self._has_unsafe_llm_base_url = False
         except (OSError, TypeError, ValueError) as exc:
             raise ConfigError(f"Config konnte nicht gespeichert werden: {exc}") from exc
 
@@ -683,6 +689,31 @@ class BlitztextConfig:
             block = copy.deepcopy(DEFAULTS["features"])
             self._data["features"] = block
         block[key] = copy.deepcopy(value)
+
+    def stored_dict(self) -> dict[str, Any]:
+        """Copy of what save() writes: no legacy key, no derived Cloud TTS variable."""
+        payload = _deep_copy_without_legacy_key(self._data)
+        if not self._tts_env_explicit:
+            payload.pop("tts_openai_api_key_env", None)
+        return payload
+
+    def replace_settings(self, data: dict[str, Any], *, persist: bool = False) -> None:
+        """Validate in memory and optionally save before changing the live object."""
+        draft = copy.copy(self)
+        draft._tts_env_explicit = "tts_openai_api_key_env" in data
+        draft._has_unsafe_llm_base_url = False
+        draft._data = _deep_merge(DEFAULTS, data)
+        draft._validate_and_sanitize()
+        # The notice about a removed URL stays until there is a new one.
+        if self._has_unsafe_llm_base_url and not draft._data["llm_base_url"]:
+            draft._has_unsafe_llm_base_url = True
+        if persist:
+            # Unlike save_settings_from, an import can change TTS derivation.
+            # Save on the draft so both the data and its flags commit together.
+            draft.save()
+            draft._loaded_valid_config = True
+        # Takes over every field, including ones added later.
+        self.__dict__.update(draft.__dict__)
 
     def as_dict(self) -> dict[str, Any]:
         return copy.deepcopy(self._data)

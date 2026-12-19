@@ -15,6 +15,9 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 MIN_TARGET = 22  # px, the smallest allowed clickable control (header buttons)
+# Compact header and the collection arrow trade target size for the full title and the
+# "Sammeln" label; both have keyboard alternatives (Ctrl+Shift+K, Down on the switch).
+_MIN_TARGET_BY_NAME = {"windowControl": 18, "collectionMenuButton": 8}
 
 # id, title, click budget
 TASKS = (
@@ -178,10 +181,11 @@ def audit_widgets(window) -> list[dict]:
             findings.append({"widget": name, "severity": "high", "issue": "no accessible name, tooltip or text"})
         if widget.focusPolicy() == Qt.FocusPolicy.NoFocus:
             findings.append({"widget": name, "severity": "medium", "issue": "not reachable by keyboard"})
-        if min(size.width(), size.height()) < MIN_TARGET:
+        minimum = _MIN_TARGET_BY_NAME.get(widget.objectName(), MIN_TARGET)
+        if min(size.width(), size.height()) < minimum:
             findings.append({
                 "widget": name, "severity": "high",
-                "issue": f"target {size.width()}x{size.height()} px is below {MIN_TARGET} px",
+                "issue": f"target {size.width()}x{size.height()} px is below {minimum} px",
             })
     return findings
 

@@ -19,9 +19,9 @@
 </div>
 
 <div align="center">
-  <img src="docs/screenshots/linux/demo-en.gif" alt="Demo: press the hotkey, speak, and Blitztext pastes the transcribed text into the active application" width="720">
+  <img src="docs/screenshots/linux/demo-en.gif" alt="Demo: press the hotkey, speak, and Blitztext pastes the transcribed text into the active application; then the prompt window turns the dictation into a copyable agent prompt" width="720">
   <br>
-  <sub>Hold <kbd>Alt</kbd> (default hotkey), speak, release — the transcript lands directly in the active application.</sub>
+  <sub>Hold <kbd>Alt</kbd> (default hotkey), speak, release — the transcript lands directly in the active application. Then <kbd>Ctrl</kbd>+<kbd>P</kbd> turns it into a prompt for your coding agent.</sub>
 </div>
 
 > [!IMPORTANT]
@@ -39,8 +39,15 @@ Blitztext Linux is a hotkey-driven voice assistant that turns speech into text a
 
 - **Multilingual interface (EN/DE):** Switch the app interface between German and English under **Settings → General → "Interface language"** (takes effect after restarting the app).
 - **Compose window:** Type, paste, or dictate any text, pick a text action, and let the AI rewrite it — no microphone needed. Includes tone selector, custom instruction with prompt inspection, variant navigation, and signature support.
+- **Prompt generator:** Turn a dictated or pasted task into an editable prompt for a coding agent (Claude Code, Codex, Antigravity, Gemini, Hermes or generic). See [Prompt generator](#prompt-generator).
+- **Agent start:** Build a copy-only terminal command for a coding agent from a saved workspace and profile; Blitztext never runs it. See [Start a coding agent](#start-a-coding-agent).
+- **Dictation collections:** Collect dictations in named Markdown files, locally or in an Obsidian vault, and edit them in a small editor. See [Dictation collections](#dictation-collections).
+- **Commands menu:** Copy saved terminal commands from a Markdown file via the tray. See [Commands menu](#commands-menu).
+- **Settings export/import:** Move your settings (without API keys) to another computer with a change preview. See [Settings export and import](#settings-export-and-import).
+- **Single instance:** Starting Blitztext a second time shows the running window instead of opening another tray icon.
 - **OpenRouter & custom LLM endpoints:** Use OpenRouter or any OpenAI-compatible API as an alternative to OpenAI for all AI workflows.
 - **Audio export:** Save read-aloud output as MP3, Ogg Opus, or WAV directly from the player; already generated audio is reused instead of being synthesized again.
+- **Audio import:** Drop voice messages and other audio files onto the main window to transcribe them locally in a chosen order; see [docs/audio-import.md](docs/audio-import.md).
 - **Custom names / terms:** Extend the AI's vocabulary with your own terms, names, or technical words for perfect transcriptions.
 - **Local transcript cleanup:** Before pasting or rewriting, hesitation sounds („äh“) and stutters are removed, words that spell one of your terms with the same letters get your spelling („Blitz Text“ → „Blitztext“), and optional fixed rules from `workflows.replacements` in `config.json` (`{"spoken": "n acht n", "written": "n8n"}`) are applied. No AI involved, nothing else is changed.
 - **Global hotkeys:** Record from anywhere in the system at any time.
@@ -141,6 +148,95 @@ The **Compose window** (`✍ Edit text…` in the tray menu or the pen button in
 > [!NOTE]
 > Signature and custom preset text are configured under **Settings → General**. Set "Compose Window Signature" and toggle "Auto-append after generation" if you want your signature automatically added to every result. Common AI placeholders (like `[Your Name]`) are cleanly replaced.
 
+### Prompt generator
+
+The prompt generator turns a dictated or pasted task into a prompt for a coding agent. Open it with the prompt button in the main window, <kbd>Ctrl</kbd>+<kbd>P</kbd> (works from every Blitztext window) or **Prompt from dictation** in the tray menu.
+
+<div align="center">
+  <br>
+  <img src="docs/screenshots/linux/prompt-en.png" alt="Prompt window with a dictated task, the analysis and the generated prompt" width="560">
+  <br>
+  <sub>Sample text; the result comes from your configured AI provider.</sub>
+  <br><br>
+</div>
+
+- **Task:** Dictate locally (**Dictate locally**), load the **Last dictation**, or type or paste text. Further dictations are appended to your draft.
+- **Target:** General, Claude Code, OpenAI Codex, Google Antigravity, Gemini / AI Studio or Hermes Agent — each target has its own prompt profile (see [docs/prompt-targets.md](docs/prompt-targets.md)).
+- **Options:** *Improve*, *Shorten* and *Open* shape the wording; *Deepen* adds a section with suggested material, methods and independent checks, *Show analysis* shows the four guiding answers behind it, and *Bundle checks* adds working rules for one combined check at the end.
+- **Result:** The prompt is editable. **Copy prompt** (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd>) is the only action that touches the clipboard — Blitztext sends the prompt to no agent. Re-generating asks before it replaces a prompt you edited.
+
+Generating needs an AI provider with a model and key (**Settings → Text & AI**); the task text is sent to that provider. Dictating into the window works without one.
+
+### Start a coding agent
+
+**Start agent** builds a terminal command for an interactive coding agent. Blitztext only copies it; you review it and paste it into your own terminal.
+
+<div align="center">
+  <br>
+  <img src="docs/screenshots/linux/agent-en.png" alt="Agent start dialog with workspace, profile and command preview" width="480">
+  <br><br>
+</div>
+
+1. Under **Settings → Agents**, add a workspace (main folder plus optional extra folders) and a profile (agent CLI, model, effort, read-only or full-rights mode, environment variables).
+2. Open **Start agent** from the tray menu, the style menu in the main window or with <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>A</kbd>. Choose workspace and profile; a prompt from the prompt window is prefilled and can be changed.
+3. Check the command preview, then **Copy command**. For Hermes, which takes no start prompt, **Copy prompt** copies it separately.
+
+Supported agent CLIs: `claude`, `codex`, `agy` (Google Antigravity), `gemini` and `hermes`. Details and the option reference: [docs/agent-launch.md](docs/agent-launch.md) (German).
+
+### Dictation collections
+
+Instead of the plain history, dictations can be collected in named collections — one Markdown file per collection, with a timestamp for every entry.
+
+<div align="center">
+  <br>
+  <img src="docs/screenshots/linux/collections-en.png" alt="Collections editor with the sample collection Project ideas" width="560">
+  <br><br>
+</div>
+
+- **Collect:** Switch on the collect switch in the main window (or **Collect dictations** in the tray menu) and pick a collection with the arrow next to it. *History (default)* keeps the previous behaviour.
+- **Storage:** **Settings → General → Collections**: a local folder (default `~/Blitztext-Notizen/Sammlungen`) or a subfolder of an existing Obsidian vault. If saving fails, the dictation stays in the history and on the clipboard.
+- **Editor:** <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd> or **Edit collections…** in the picker. Create, rename and edit collections, set the active one (**Collect here**), save with <kbd>Ctrl</kbd>+<kbd>S</kbd>, open the file in Obsidian (vault storage), or send the text to the prompt generator (**Use as prompt**) or the Compose window (**In text editor**). If a dictation changes the file while you edit, you choose on save.
+
+### Commands menu
+
+**Commands** in the tray menu lists terminal commands from a Markdown file (`## Group`, `### Title`, first code block = command). Selecting an entry copies the command; Blitztext never runs or pastes it, and entries that look like they contain a secret are hidden. The file is `~/.config/blitztext-linux/snippets.md` (created with examples on first use) or a file in your vault.
+
+<div align="center">
+  <br>
+  <img src="docs/screenshots/linux/tray-commands-en.png" alt="Commands menu with the groups Docker and Git" width="380">
+  <br><br>
+</div>
+
+### Settings export and import
+
+**Settings → General → Export… / Import…** moves your configuration to another computer.
+
+<div align="center">
+  <br>
+  <img src="docs/screenshots/linux/settings-transfer-en.png" alt="Settings: General tab with Export and Import buttons" width="420">
+  <br><br>
+</div>
+
+The JSON file never contains API key values (only the names of the environment variables), history, audio or collections. Import first shows every change as *Old → New*; cloud connections need a separate confirmation. Before applying, the previous `config.json` is saved as `config.json.bak-<timestamp>`. Details: [docs/snippets-and-settings-transfer.md](docs/snippets-and-settings-transfer.md).
+
+### Keyboard shortcuts
+
+In-app shortcuts (the global recording hotkeys are listed [above](#the-5-workflows-and-hotkeys)):
+
+| Where | Shortcut | Action |
+| :--- | :--- | :--- |
+| Main window | <kbd>Ctrl</kbd>+<kbd>E</kbd> | Open the Compose window |
+| Any Blitztext window | <kbd>Ctrl</kbd>+<kbd>P</kbd> | Open the prompt generator |
+| Main window | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>A</kbd> | Open **Start agent** |
+| Main window | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd> | Open the collections editor |
+| Prompt window | <kbd>Ctrl</kbd>+<kbd>Enter</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> | Generate prompt / copy prompt |
+| Collections editor | <kbd>Ctrl</kbd>+<kbd>S</kbd> | Save the collection |
+| Compose window | <kbd>Ctrl</kbd>+<kbd>Enter</kbd> | Improve (draft pane) / insert (result pane) |
+| Read-aloud window | <kbd>Ctrl</kbd>+<kbd>Space</kbd>, <kbd>Alt</kbd>+<kbd>←</kbd>/<kbd>→</kbd>, <kbd>Ctrl</kbd>+<kbd>E</kbd> | Play/pause, skip 10 s, export |
+| History window | <kbd>Esc</kbd> | Close |
+
+More documentation: [docs/agent-launch.md](docs/agent-launch.md) · [docs/prompt-targets.md](docs/prompt-targets.md) · [docs/snippets-and-settings-transfer.md](docs/snippets-and-settings-transfer.md) · [docs/audio-import.md](docs/audio-import.md)
+
 ### Tray icon and context menu
 
 The microphone in the system tray is your indicator of the current state:
@@ -172,7 +268,7 @@ The microphone in the system tray is your indicator of the current state:
   </table>
 </div>
 
-The tray context menu gives you quick access to all workflows, the compose window, text actions, dictation mode, history, and settings:
+The tray context menu gives you quick access to all workflows, the compose window, the prompt generator, agent start, text actions, dictation mode and collections, history, read aloud, the commands menu and settings:
 
 <div align="center">
   <br>
@@ -225,7 +321,8 @@ The main window is a compact, frameless desktop widget with a consistent dark lo
   - ✍ **Compose button** (highlighted pen icon): Opens the Compose window for drafting and rewriting.
   - 🕒 **History button** (with counter badge): Opens the transcript history with recent entries.
   - 🔊 **Read aloud button** (speaker icon): Opens the TTS window to synthesize speech.
-- **Collect** opens history. During recording, Discard takes its place.
+  - **Prompt button** (chat bubble with a prompt sign): Opens the [prompt generator](#prompt-generator) (<kbd>Ctrl</kbd>+<kbd>P</kbd>).
+- **Collect switch** collects dictations; the arrow next to it picks a [collection](#dictation-collections). During recording, Discard takes its place.
 - **Settings gear** – Speech Recognition contains the backend, Whisper model and language. For larger models, confirm the potential download when saving. Text & AI contains the provider, model name, endpoint and key variable. Switching providers requires the matching key. Test connection sends fixed test text to the selected provider and may incur charges.
 
 *The widget opens at startup, via the tray entry **Show window**, or by clicking the tray icon. Closing only hides the widget — the app keeps running in the background tray.*
@@ -280,13 +377,15 @@ bash scripts/install.sh
 `git` is not preinstalled on Ubuntu Desktop 24.04; on Kubuntu the first line changes nothing.
 
 **What does the script do?**
-It is idempotent (safe to run repeatedly) and handles everything fully automatically:
+It handles everything automatically and can be re-run from the same checkout:
 1. Checks your system (Ubuntu/Debian) & Python version.
 2. Installs missing system packages (incl. `pipx`).
 3. Prompts for the operating mode: global hotkeys with `input` group, or window/tray only without global hotkeys.
 4. Sets up a `.venv` environment and installs `openai-whisper`/`faster-whisper`.
 5. Prepares `ydotool.service`, installs the systemd user service, and enables it
    for autostart without starting it immediately.
+
+> **Existing service:** step 5 overwrites `~/.config/systemd/user/blitztext-linux.service` without asking or making a backup, then runs `systemctl --user daemon-reload`, which can end a running Blitztext. Re-running it in the same checkout writes an identical file; running it from a second checkout points the service at that checkout. If you already run Blitztext as a service, stop it first (`systemctl --user stop blitztext-linux`) and copy the old unit file if you want to keep it. `install.sh` has no option to skip the service; to install without touching it, use the manual installation below (it sets up no service).
 
 ### After installation
 
@@ -298,6 +397,7 @@ It is idempotent (safe to run repeatedly) and handles everything fully automatic
    ```bash
    ./run.sh
    ```
+   `run.sh` loads `~/.config/blitztext-linux/secrets.env` from your real `$HOME`; create that file first if you want cloud features (see [Secrets](#secrets)). To test with a different `HOME`, start `.venv/bin/python app/blitztext_linux.py` directly instead.
    *(Does the tray icon appear and do the hotkeys respond? Then everything went smoothly!)*
 
    In an X11 session (e.g. "Ubuntu on Xorg"), Qt 6.5 or newer needs `libxcb-cursor0`, which Ubuntu Desktop 24.04 does not ship; `scripts/install.sh` installs it. If `./run.sh` still aborts with `xcb-cursor0 or libxcb-cursor0 is needed`, install it with `sudo apt install libxcb-cursor0`. Wayland sessions do not need it.
@@ -305,6 +405,8 @@ It is idempotent (safe to run repeatedly) and handles everything fully automatic
    ```bash
    systemctl --user start blitztext-linux
    ```
+
+Coding-agent CLIs (Claude Code, Codex, Antigravity, Gemini, Hermes) are not part of the installation; install the ones you want separately (see [Start a coding agent](#start-a-coding-agent)).
 
 > **Ubuntu 26.04 GNOME / Wayland status (verified 2026-08-10):** A clean
 > installation on Python 3.14.4 passed `scripts/verify.sh` with 17 PASS, 0 FAIL,
@@ -355,11 +457,14 @@ Install the CPU-only PyTorch wheel first inside the venv to avoid accidentally d
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
+pip install --upgrade pip
 pip install --index-url https://download.pytorch.org/whl/cpu torch
-pip install PyQt6 evdev openai pytest openai-whisper faster-whisper
+pip install "PyQt6>=6.4.0" "evdev>=1.6.0" "openai>=1.55.3" "pytest>=7.3.2" openai-whisper faster-whisper "setuptools>=84.1.0"
 ```
 
-Lowest versions that pass the test suite with `-W error::DeprecationWarning` (Python 3.12 and 3.14): `PyQt6>=6.4.0`, `openai>=1.55.3`, `evdev>=1.6.0`, `pytest>=7.3.2`. Older PyQt6 lacks `QFormLayout.setRowVisible`; older openai fails with current httpx (`unexpected keyword argument 'proxies'`). The tests mock transcription, so they set no minimum for `openai-whisper`, `faster-whisper` or `torch`.
+This is the same list `scripts/install.sh` uses. The minimum versions are the lowest ones that pass the test suite with `-W error::DeprecationWarning` (Python 3.12 and 3.14). `setuptools>=84.1.0` is needed because torch requires it from Python 3.12 and the PyTorch CPU index only offers an old version with known vulnerabilities. Older PyQt6 lacks `QFormLayout.setRowVisible`; older openai fails with current httpx (`unexpected keyword argument 'proxies'`). The tests mock transcription, so they set no minimum for `openai-whisper`, `faster-whisper` or `torch`.
+
+The manual route installs no systemd service; start the app with `./run.sh` (or set up your own unit based on `systemd/blitztext-linux.service`).
 
 **4. Whisper engine as an alternative via pipx**
 If you want to install `openai-whisper` decoupled from the venv, use the
@@ -407,7 +512,7 @@ Release maintainers: publish a stable release with a `vX.Y.Z` tag matching `app/
 
 ## Configuration
 
-Everything is stored locally under `~/.config/blitztext-linux/config.json`. This file holds no secrets — the OpenAI/OpenRouter key is read from an environment variable (see [Secrets](#secrets)). The configuration file can be opened directly from the settings: **Settings → General → "Open configuration file"**.
+Everything is stored locally under `~/.config/blitztext-linux/config.json` (or `$XDG_CONFIG_HOME/blitztext-linux/config.json` if `XDG_CONFIG_HOME` is set to an absolute path). This file holds no secrets — the OpenAI/OpenRouter key is read from an environment variable (see [Secrets](#secrets)). The configuration file can be opened directly from the settings: **Settings → General → "Open configuration file"**.
 
 The settings dialog includes Speech Recognition, Text & AI, General, and Updates:
 
@@ -527,6 +632,10 @@ The recorder tests need `XDG_RUNTIME_DIR`. A normal desktop session sets it; in 
 export XDG_RUNTIME_DIR="/tmp/runtime-$(id -u)" && mkdir -p -m 700 "$XDG_RUNTIME_DIR"
 ```
 
+For a custom `XDG_RUNTIME_DIR`, no parent directory may be group- or world-writable (on Ubuntu the default umask 002 makes new folders 775), otherwise the recorder refuses to start with `Unsicheres Elternverzeichnis der Recorder-Runtime`. Create the parent with `mkdir -m 700`.
+
+`QT_QPA_PLATFORM=offscreen` (or `minimal`) also works in a shell without `WAYLAND_DISPLAY`/`DISPLAY`, e.g. a plain SSH session. Because Blitztext is single-instance, a second launch only shows the running window and exits with 0; for a separate test instance point `XDG_RUNTIME_DIR` (and, to keep your real settings untouched, `XDG_CONFIG_HOME`) to a scratch directory.
+
 Headless systems additionally need the Qt offscreen libraries: `sudo apt install libegl1 libgl1 libxkbcommon0 libdbus-1-3`.
 
 `bash scripts/verify.sh` runs session-aware diagnostics for X11, Wayland, and clipboard backends — useful after installation or when troubleshooting hotkeys/paste behavior. Its output is diagnostic guidance, not a support promise; see the compatibility notes it prints for your desktop session.
@@ -609,6 +718,7 @@ The original project is an experimental, non-commercial open-source project unde
 
 ### Unreleased (on `main` since v0.9.1)
 
+- New: prompt generator, copy-only agent start, dictation collections, commands menu and settings export/import; only one instance runs per user. See [CHANGELOG.md](CHANGELOG.md).
 - The main window keeps the selected *With AI* mode after a recording instead of falling back.
 - GUI recordings in *Local* mode never use a configured cloud transcription backend.
 - Switching between OpenAI and OpenRouter remembers the last model per provider; stale recorder errors are cleared after stopping.

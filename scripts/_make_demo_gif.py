@@ -18,12 +18,20 @@ Usage:
 
 Default output directory:
     docs/screenshots/linux  (writes demo-en.gif and demo-de.gif)
+
+If ``ffmpeg`` is available the GIFs are re-encoded with a global palette
+(``palettegen``/``paletteuse``) to keep them small.
 """
 from __future__ import annotations
 
+import json
 import os
+import shutil
+import subprocess
 import sys
 import tempfile
+import threading
+import time
 from functools import lru_cache
 from pathlib import Path
 from types import SimpleNamespace
@@ -45,6 +53,10 @@ IDLE_GREEN = "#4ade80"
 APP_WINDOW_SCALE = 1.5
 APP_WINDOW_POS = (64, 84)
 FIELD_BOX = (500, 108, 900, 420)
+# Prompt part: the real prompt window, centred; its minimum width is 746 logical pixels.
+PROMPT_WINDOW_SIZE = (746, 500)  # logical pixels of the real PromptWindow
+PROMPT_WINDOW_SCALE = 0.88
+PROMPT_WINDOW_POS = (round((CANVAS_SIZE[0] - PROMPT_WINDOW_SIZE[0] * PROMPT_WINDOW_SCALE) / 2), 8)
 TYPE_CHUNK = 3
 TYPE_FRAME_MS = 45
 
@@ -55,9 +67,13 @@ LANG_COPY = {
         "hint": "Hold  Alt  and speak",
         "hotkey": "Alt",
         "hotkey_sub": "hold",
-        "spoken": "“Hi Anna, I’ll send you the updated rollout plan right after our meeting.”",
-        "typed": "Hi Anna, I’ll send you the updated rollout plan right after our meeting.",
+        "spoken": "“Find out why the login fails with special characters in the password. Reproduce it first.”",
+        "typed": "Find out why the login fails with special characters in the password. Reproduce it first.",
         "badge": "✓ Pasted — transcribed 100% locally",
+        "prompt_hint": "Next: the prompt button  (Ctrl+P)",
+        "prompt_badge": "✓ Prompt copied — paste it into your agent",
+        "prompt_result": "Find out why the login fails when the password contains special characters and fix it.\n\n1. Reproduce the bug with a failing test.\n2. Fix the cause in the backend with the smallest possible change.\n3. Run the tests once at the end and report the result.",
+        "prompt_model": "gpt-4.1-mini",
     },
     "de": {
         "gif": "demo-de.gif",
@@ -65,9 +81,13 @@ LANG_COPY = {
         "hint": "Alt  gedrückt halten und sprechen",
         "hotkey": "Alt",
         "hotkey_sub": "gedrückt halten",
-        "spoken": "„Hallo Anna, ich schicke dir den aktualisierten Rollout-Plan direkt nach unserem Meeting.“",
-        "typed": "Hallo Anna, ich schicke dir den aktualisierten Rollout-Plan direkt nach unserem Meeting.",
+        "spoken": "„Finde heraus, warum der Login bei Sonderzeichen im Passwort fehlschlägt. Erst reproduzieren.“",
+        "typed": "Finde heraus, warum der Login bei Sonderzeichen im Passwort fehlschlägt. Erst reproduzieren.",
         "badge": "✓ Eingefügt — 100 % lokal transkribiert",
+        "prompt_hint": "Weiter: Prompt-Button  (Strg+P)",
+        "prompt_badge": "✓ Prompt kopiert — in den Agenten einfügen",
+        "prompt_result": "Finde heraus, warum der Login fehlschlägt, wenn das Passwort Sonderzeichen enthält, und behebe es.\n\n1. Reproduziere den Fehler mit einem fehlschlagenden Test.\n2. Behebe die Ursache im Backend mit der kleinstmöglichen Änderung.\n3. Führe die Tests am Ende einmal aus und berichte das Ergebnis.",
+        "prompt_model": "gpt-4.1-mini",
     },
 }
 
@@ -213,6 +233,11 @@ def _draw_badge(draw: ImageDraw.ImageDraw, text: str) -> None:
     draw.text((x, y1 + 22), text, font=FONT_BADGE, fill=IDLE_GREEN)
 
 
+def _draw_ring(draw: ImageDraw.ImageDraw, box: tuple[int, int, int, int]) -> None:
+    x0, y0, x1, y1 = box
+    draw.rounded_rectangle((x0 - 5, y0 - 5, x1 + 5, y1 + 5), radius=14, outline=ACCENT, width=3)
+
+
 def _scene(
     copy: dict,
     icons: dict[str, Image.Image],
@@ -224,8 +249,9 @@ def _scene(
     cursor_on: bool = True,
     hint: bool = False,
     hotkey: bool = False,
-    subtitle: bool = False,
+    subtitle: bool | str = False,
     badge: bool = False,
+    ring: tuple[int, int, int, int] | None = None,
 ) -> Image.Image:
     canvas = _background().copy()
     canvas.alpha_composite(app_states[app_state], APP_WINDOW_POS)
@@ -237,9 +263,33 @@ def _scene(
     if hotkey:
         _draw_hotkey_chip(draw, copy)
     if subtitle:
-        _draw_subtitle(draw, copy["spoken"])
+        _draw_subtitle(draw, copy["spoken"] if subtitle is True else subtitle)
     if badge:
         _draw_badge(draw, copy["badge"])
+    if ring is not None:
+        _draw_ring(draw, ring)
+    return canvas
+
+
+def _prompt_scene(
+    copy: dict,
+    icons: dict[str, Image.Image],
+    window: Image.Image,
+    *,
+    badge: bool = False,
+) -> Image.Image:
+    """The real prompt window, centred above the taskbar."""
+    canvas = _background().copy()
+    canvas.alpha_composite(window, PROMPT_WINDOW_POS)
+    draw = ImageDraw.Draw(canvas)
+    _draw_panel(canvas, draw, icons["idle"])
+    if badge:
+        text = copy["prompt_badge"]
+        width = draw.textlength(text, font=FONT_BADGE)
+        x = (CANVAS_SIZE[0] - width) / 2
+        y = PROMPT_WINDOW_POS[1] + window.height + 8
+        draw.rounded_rectangle((x - 20, y, x + width + 20, y + 34), radius=12, fill=(9, 48, 30, 240), outline=(74, 222, 128, 220), width=2)
+        draw.text((x, y + 7), text, font=FONT_BADGE, fill=IDLE_GREEN)
     return canvas
 
 
@@ -247,8 +297,14 @@ def _build_frames(
     lang: str,
     icons: dict[str, Image.Image],
     app_states: dict[str, Image.Image],
+    prompt_states: dict[str, Image.Image] | None = None,
+    button_box: tuple[int, int, int, int] | None = None,
 ) -> list[tuple[Image.Image, int]]:
-    """All GIF frames with per-frame durations (ms) for one language."""
+    """All GIF frames with per-frame durations (ms) for one language.
+
+    ``prompt_states`` (keys ``ready``, ``busy``, ``result``, ``copied``) adds the prompt
+    generator part; ``button_box`` is the prompt button in canvas pixels (for the highlight).
+    """
     copy = LANG_COPY[lang]
     frames: list[tuple[Image.Image, int]] = []
 
@@ -276,7 +332,22 @@ def _build_frames(
 
     # 6. Final hold with badge
     frames.append((scene(typed=copy["typed"]), 700))
-    frames.append((scene(typed=copy["typed"], badge=True), 3200))
+    frames.append((scene(typed=copy["typed"], badge=True), 2200 if prompt_states else 3200))
+    if not prompt_states:
+        return frames
+
+    # 7. Prompt button: highlight it in the real main window
+    for ring in (button_box, None, button_box):
+        frames.append((scene(typed=copy["typed"], subtitle=copy["prompt_hint"], cursor_on=False, ring=ring), 650))
+
+    # 8. Prompt window: last dictation → generating → result → copied
+    def prompt(state: str, **kwargs) -> Image.Image:
+        return _prompt_scene(copy, icons, prompt_states[state], **kwargs)
+
+    frames.append((prompt("ready"), 1500))
+    frames.append((prompt("busy"), 900))
+    frames.append((prompt("result"), 2200))
+    frames.append((prompt("copied", badge=True), 3200))
     return frames
 
 
@@ -295,7 +366,45 @@ def _save_gif(frames: list[tuple[Image.Image, int]], path: Path) -> None:
     )
 
 
-def _grab_app_states(lang: str) -> dict[str, Image.Image]:
+def _optimize_with_ffmpeg(path: Path) -> bool:
+    """Re-encode ``path`` with one shared palette; keep the result only if it is smaller."""
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg is None:
+        return False
+    temp = path.with_suffix(".opt.gif")
+    command = [
+        ffmpeg, "-y", "-loglevel", "error", "-i", str(path),
+        "-filter_complex",
+        "split[a][b];[a]palettegen=max_colors=128:stats_mode=full[p];"
+        "[b][p]paletteuse=dither=none:diff_mode=rectangle",
+        "-fps_mode", "passthrough", "-loop", "0", str(temp),
+    ]
+    try:
+        subprocess.run(command, check=True, timeout=300)
+        if temp.stat().st_size < path.stat().st_size:
+            temp.replace(path)
+            return True
+        return False
+    except (OSError, subprocess.SubprocessError):
+        return False
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+def _qt_grab(window) -> Image.Image:
+    """Grab a widget through a temporary PNG so device-pixel-ratio pixels are kept."""
+    with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as handle:
+        tmp = Path(handle.name)
+    try:
+        window.grab().save(str(tmp))
+        image = Image.open(tmp).convert("RGBA")
+        image.load()
+    finally:
+        tmp.unlink(missing_ok=True)
+    return image
+
+
+def _grab_app_states(lang: str) -> tuple[dict[str, Image.Image], tuple[int, int, int, int]]:
     """Grab the real main window offscreen in its true workflow states.
 
     Mirrors the approach of ``scripts/_make_screenshots.py``: the actual
@@ -304,6 +413,7 @@ def _grab_app_states(lang: str) -> dict[str, Image.Image]:
     (Blitztext / TRANSCRIPTION) stays selected, matching the Alt hotkey shown
     in the demo.
     """
+    from PyQt6.QtCore import QPoint
     from PyQt6.QtWidgets import QApplication
 
     from app import theme
@@ -338,15 +448,9 @@ def _grab_app_states(lang: str) -> dict[str, Image.Image]:
             window._btn_toggle._phase = phase
         for _ in range(10):
             app.processEvents()
-        with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as handle:
-            tmp = Path(handle.name)
-        try:
-            window.grab().save(str(tmp))
-            image = Image.open(tmp).convert("RGBA")
-            image.load()
-        finally:
-            tmp.unlink(missing_ok=True)
-        return _scale_app_window(image)
+        image = _qt_grab(window)
+        # Windows are rendered at devicePixelRatio > 1: scale relative to logical size.
+        return _scale_app_window(image, APP_WINDOW_SCALE * window.width() / image.width)
 
     states = {
         "idle": grab("IDLE"),
@@ -355,16 +459,141 @@ def _grab_app_states(lang: str) -> dict[str, Image.Image]:
         "recording-3": grab("RECORDING", "00:03", 0.75),
         "transcribing": grab("TRANSCRIBING", phase=0.25),
     }
+    # Prompt button rectangle (logical window pixels) → canvas pixels.
+    button = window._btn_prompt
+    top_left = button.mapTo(window, QPoint(0, 0))
+    box = (
+        round(APP_WINDOW_POS[0] + top_left.x() * APP_WINDOW_SCALE),
+        round(APP_WINDOW_POS[1] + top_left.y() * APP_WINDOW_SCALE),
+        round(APP_WINDOW_POS[0] + (top_left.x() + button.width()) * APP_WINDOW_SCALE),
+        round(APP_WINDOW_POS[1] + (top_left.y() + button.height()) * APP_WINDOW_SCALE),
+    )
+    window.close()
+    return states, box
+
+
+class _BlockingPromptService:
+    """Prompt-generator stand-in that answers on demand; never contacts a provider."""
+
+    def __init__(self, copy: dict) -> None:
+        self.model = copy["prompt_model"]
+        self.release = threading.Event()
+        self._answer = copy["prompt_result"]
+
+    def is_available(self) -> bool:
+        return True
+
+    def rewrite_raw(self, *args, **kwargs) -> str:
+        self.release.wait(timeout=10)
+        return self._answer
+
+
+def _grab_prompt_states(lang: str) -> dict[str, Image.Image]:
+    """Real PromptWindow in four states: ready, generating, result, copied."""
+    from PyQt6.QtGui import QTextCursor
+    from PyQt6.QtWidgets import QApplication
+
+    from app import theme
+    from app.config import BlitztextConfig
+    from app.i18n import set_language
+
+    app = QApplication.instance()
+    assert app is not None
+    theme.apply_theme(app)
+    set_language(lang)
+    copy = LANG_COPY[lang]
+    service = _BlockingPromptService(copy)
+    config = BlitztextConfig(config_dir=Path(tempfile.mkdtemp(prefix="blitztext-demo-cfg-")))
+    config.llm_provider = "openai"
+    controller = SimpleNamespace(
+        config=config,
+        llm_service=service,
+        last_dictation=copy["typed"],
+        state="IDLE",
+        toggle_prompt_recording=lambda *a, **k: None,
+        show_settings_dialog=lambda *a, **k: None,
+    )
+    from app.prompt_window import PromptWindow
+
+    window = PromptWindow(controller)
+    window.resize(*PROMPT_WINDOW_SIZE)
+    window.open_task()  # prefills the last dictation, like the real prompt button
+    window.input.moveCursor(QTextCursor.MoveOperation.End)
+
+    def settle(cycles: int = 10) -> None:
+        for _ in range(cycles):
+            app.processEvents()
+
+    def grab() -> Image.Image:
+        settle()
+        image = _qt_grab(window)
+        return _scale_app_window(image, PROMPT_WINDOW_SCALE * window.width() / image.width)
+
+    settle()
+    states = {"ready": grab()}
+    window._generate()
+    settle()
+    states["busy"] = grab()
+    service.release.set()
+    for _ in range(300):
+        settle(2)
+        if window._pending is None:
+            break
+        time.sleep(0.01)
+    window.output.moveCursor(QTextCursor.MoveOperation.Start)
+    states["result"] = grab()
+    window._copy()
+    states["copied"] = grab()
     window.close()
     return states
+
+
+def _isolate_environment() -> tempfile.TemporaryDirectory:
+    """Point HOME and XDG dirs to a temp tree and drop credential-like variables."""
+    for name in list(os.environ):
+        if any(word in name.upper() for word in ("KEY", "TOKEN", "SECRET", "PASSWORD")):
+            del os.environ[name]
+    tmp = tempfile.TemporaryDirectory(prefix="blitztext-demo-home-")
+    home = Path(tmp.name)
+    os.environ["HOME"] = str(home)
+    os.environ["XDG_CONFIG_HOME"] = str(home / ".config")
+    os.environ["XDG_DATA_HOME"] = str(home / ".local" / "share")
+    os.environ["XDG_CACHE_HOME"] = str(home / ".cache")
+    return tmp
+
+
+def _configure_offscreen_screen(tmp: tempfile.TemporaryDirectory, dpr: float) -> None:
+    """Large offscreen screen plus a global scale factor, so windows render at ``dpr``."""
+    config = Path(tmp.name) / "offscreen.json"
+    config.write_text(
+        json.dumps({"screens": [{"name": "demo", "x": 0, "y": 0, "width": round(1600 * dpr),
+                                 "height": round(1400 * dpr), "logicalDpi": 96, "logicalBaseDpi": 96, "dpr": 1}]}),
+        encoding="utf-8",
+    )
+    os.environ["QT_QPA_PLATFORM"] = f"offscreen:configfile={config}"
+    os.environ["QT_SCALE_FACTOR"] = f"{dpr:g}"
+
+
+def _checked_output_dir(argument: str | None) -> Path:
+    """Resolve the output folder; it must lie inside the checkout or the temp dir."""
+    if argument is None:
+        return SCREENSHOT_DIR.resolve()
+    if any(ord(char) < 32 or ord(char) == 127 for char in argument):
+        raise SystemExit("output folder contains control characters")
+    resolved = Path(os.path.realpath(os.path.abspath(argument)))
+    allowed = (Path.cwd().resolve(), Path(tempfile.gettempdir()).resolve())
+    if not any(resolved.is_relative_to(root) for root in allowed):
+        raise SystemExit(f"output folder must be inside {allowed[0]} or {allowed[1]}")
+    return resolved
 
 
 def main() -> int:
     from PyQt6.QtWidgets import QApplication
 
-    out_dir = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else SCREENSHOT_DIR.resolve()
+    out_dir = _checked_output_dir(sys.argv[1] if len(sys.argv) > 1 else None)
     out_dir.mkdir(parents=True, exist_ok=True)
-    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    isolation = _isolate_environment()  # noqa: F841 — keeps the temp HOME alive
+    _configure_offscreen_screen(isolation, float(os.environ.get("BLITZTEXT_SHOT_DPR", "2")))
     qt_app = QApplication(sys.argv)  # noqa: F841 — Referenz hält die QApplication am Leben
     icons = {
         "idle": _load_tray_icon("tray-idle.png"),
@@ -373,12 +602,16 @@ def main() -> int:
     }
     for lang in ("en", "de"):
         copy = LANG_COPY[lang]
-        app_states = _grab_app_states(lang)
-        frames = _build_frames(lang, icons, app_states)
+        app_states, button_box = _grab_app_states(lang)
+        prompt_states = _grab_prompt_states(lang)
+        frames = _build_frames(lang, icons, app_states, prompt_states, button_box)
         out_path = out_dir / copy["gif"]
         _save_gif(frames, out_path)
+        before_kb = out_path.stat().st_size / 1024
+        optimized = _optimize_with_ffmpeg(out_path)
         size_kb = out_path.stat().st_size / 1024
-        print(f"  ✓ {out_path.name} ({len(frames)} frames, {size_kb:.0f} KiB)")
+        note = f", ffmpeg palette {before_kb:.0f} → {size_kb:.0f} KiB" if optimized else ""
+        print(f"  ✓ {out_path.name} ({len(frames)} frames, {size_kb:.0f} KiB{note})")
     print("Done.")
     return 0
 

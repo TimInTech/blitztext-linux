@@ -1,45 +1,21 @@
-/* ==========================================================================
-   Blitztext Linux – globale Styles
-
-   Gestaltung: Signalfeld statt Kartenseite.
-
-   Der Grund ist fast schwarz und leer. Information liegt darauf als
-   leuchtende Spur: Beschriftungen in Versalien mit weitem Lauf, Werte in
-   Monospace, Fließtext in einer ruhigen Grotesk. Rahmen und Karten gibt es
-   nur, wo Abgrenzung wirklich Information trägt.
-
-   Der grüne Signalton markiert ausschließlich den aktiven Zustand (laufende
-   Aufnahme, gewählter Schritt). Wo er nicht Zustand ist, kommt er nicht vor.
-   Gold bleibt dem Blitz aus dem Logo vorbehalten.
-
-   Marke bleibt: Anthrazit-Grund, Grün als Signal, Gold als Akzent.
-   ========================================================================== */
-
-/* ---- Design-Tokens ------------------------------------------------------ */
+/* Warm graphite surfaces and gold accents from the Linux widget. */
 :root {
-  /* Flächen */
-  --bg: #0a0d0f;
-  --bg-elev: #10151a;
-  --bg-elev-2: #161d23;
-  --border: #1f2830;
-  --border-strong: #303d47;
-
-  /* Text */
-  --text: #eff3f5;
-  --text-muted: #a8b3ba;
-  --text-faint: #7e8a92;
-
-  /* Signale */
-  --accent: #46d17e;
-  --accent-hover: #6ce39c;
-  --accent-ink: #04130a;
-  --accent-dim: rgba(70, 209, 126, 0.11);
-  --accent-line: rgba(70, 209, 126, 0.36);
-  --gold: #e0a90f;
-  --gold-dim: rgba(224, 169, 15, 0.12);
-  --warn: #e8b93c;
-  --warn-dim: rgba(232, 185, 60, 0.09);
-  --warn-line: rgba(232, 185, 60, 0.32);
+  --bg: #0e0e10;
+  --bg-elev: #171719;
+  --bg-elev-2: #222225;
+  --border: #303033;
+  --border-strong: #515155;
+  --text: #faf8f3;
+  --text-muted: #c6c5c6;
+  --text-faint: #aaa9ad;
+  --accent: #f4cb76;
+  --accent-hover: #ffde9e;
+  --accent-ink: #1b1408;
+  --accent-dim: rgb(244 203 118 / 10%);
+  --accent-line: rgb(244 203 118 / 50%);
+  --warn: var(--accent);
+  --warn-dim: rgb(244 203 118 / 6%);
+  --warn-line: rgb(244 203 118 / 27%);
 
   /* Typografie: Systemschriften, keine externen Fonts */
   --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans',
@@ -80,13 +56,7 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
-  /* Der Signalton als extrem flache Fläche, kein Deko-Verlauf */
-  background-image: radial-gradient(
-    78rem 40rem at 78% -18%,
-    var(--accent-dim),
-    transparent 62%
-  );
-  background-repeat: no-repeat;
+  overflow-wrap: anywhere;
 }
 
 img {
@@ -258,33 +228,6 @@ li:last-child {
   margin-top: 0;
 }
 
-/* ---- Karten: nur wo Abgrenzung Information trägt ------------------------- */
-.card {
-  background: var(--bg-elev);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 1.5rem 1.6rem;
-  transition: border-color 0.25s ease;
-}
-
-.card:hover {
-  border-color: var(--border-strong);
-}
-
-.card h3 {
-  margin-bottom: 0.5em;
-}
-
-.card p {
-  color: var(--text-muted);
-}
-
-.card-grid {
-  display: grid;
-  gap: 1rem;
-  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
-}
-
 /* ---- Buttons -------------------------------------------------------------- */
 .btn {
   display: inline-flex;
@@ -293,8 +236,9 @@ li:last-child {
   gap: 0.5rem;
   min-height: 44px;
   padding: 0.7rem 1.4rem;
-  border-radius: var(--radius-sm);
-  font-weight: 600;
+  border-radius: 0.6rem;
+  font-family: inherit;
+  font-weight: 650;
   font-size: 0.975rem;
   text-decoration: none;
   border: 1px solid transparent;
@@ -303,14 +247,17 @@ li:last-child {
     transform 0.12s ease;
 }
 
-.btn:active {
-  transform: translateY(1px);
+@media (prefers-reduced-motion: no-preference) {
+  .btn:active {
+    transform: translateY(1px);
+  }
 }
 
 .btn-primary {
-  background: var(--accent);
+  background: linear-gradient(170deg, #ffe2a0, var(--accent) 70%, #e9b65a);
   color: var(--accent-ink);
   border-color: var(--accent);
+  box-shadow: 0 6px 26px #eeb5461c;
 }
 
 .btn-primary:hover {
@@ -328,39 +275,6 @@ li:last-child {
 .btn-secondary:hover {
   border-color: var(--accent-line);
   color: var(--accent);
-}
-
-/* ---- Beschriftungen und Hinweise ------------------------------------------ */
-.badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  /* Tap-Ziel: das Badge ist ein Link, also 44px Mindesthöhe. */
-  min-height: 44px;
-  font-family: var(--font-mono);
-  font-size: 0.78rem;
-  font-weight: 500;
-  letter-spacing: 0.02em;
-  padding: 0.25rem 0.7rem;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-muted);
-  border: 1px solid var(--border-strong);
-  text-decoration: none;
-  transition: border-color 0.2s ease, color 0.2s ease;
-}
-
-.badge:hover {
-  color: var(--accent);
-  border-color: var(--accent-line);
-}
-
-.badge .dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--accent);
-  flex-shrink: 0;
 }
 
 /* Hinweis: informationstragend, als Warnung lesbar, ohne Seitenstreifen-Deko. */
@@ -451,66 +365,6 @@ tbody tr:last-child td {
   border: 1px solid var(--border-strong);
 }
 
-/* ---- Codeblöcke mit Kopierknopf --------------------------------------------- */
-.codeblock {
-  position: relative;
-  background: #07090b;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  margin: 0;
-}
-
-.codeblock pre {
-  margin: 0;
-  padding: 1rem 1.1rem;
-  padding-right: 3.5rem;
-  overflow-x: auto;
-  font-family: var(--font-mono);
-  font-size: 0.86rem;
-  line-height: 1.7;
-  color: var(--text);
-  tab-size: 2;
-}
-
-.codeblock code {
-  background: none;
-  border: none;
-  padding: 0;
-  font-size: inherit;
-}
-
-.copy-btn {
-  position: absolute;
-  top: 0.55rem;
-  right: 0.55rem;
-  background: var(--bg-elev-2);
-  color: var(--text-muted);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-  letter-spacing: 0.02em;
-  line-height: 1;
-  /* Tap-Ziel: mindestens 44x44 px für Touch-Bedienung. */
-  min-width: 44px;
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition: color 0.15s ease, border-color 0.15s ease;
-}
-
-.copy-btn:hover {
-  color: var(--accent);
-  border-color: var(--accent-line);
-}
-
-.copy-btn[data-copied='true'] {
-  color: var(--accent);
-  border-color: var(--accent-line);
-}
-
 /* ---- Bildrahmen ------------------------------------------------------------- */
 .shot {
   background: var(--bg-elev);
@@ -581,40 +435,6 @@ figcaption {
   margin: 0;
 }
 
-/* ---- Bewegung: ein Moment, nicht viele Effekte --------------------------- */
-@media (prefers-reduced-motion: no-preference) {
-  .fade-in {
-    animation: fade-in 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
-  }
-
-  @keyframes fade-in {
-    from {
-      opacity: 0;
-      transform: translateY(10px);
-    }
-    to {
-      opacity: 1;
-      transform: none;
-    }
-  }
-
-  /* Der Signalton pulsiert nur, wenn er einen laufenden Zustand anzeigt. */
-  .live-dot {
-    animation: signal-pulse 2.4s ease-in-out infinite;
-  }
-
-  @keyframes signal-pulse {
-    0%,
-    100% {
-      opacity: 1;
-    }
-    50% {
-      opacity: 0.55;
-    }
-  }
-}
-
-/* ---- Bewegung reduzieren: alles abschaltbar ------------------------------ */
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -623,8 +443,7 @@ figcaption {
   *,
   *::before,
   *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    animation: none !important;
+    transition: none !important;
   }
 }

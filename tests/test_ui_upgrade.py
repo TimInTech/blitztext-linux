@@ -71,7 +71,7 @@ def test_select_and_navigate(panel):
         assert target.hasFocus()
     QTest.keyClick(w._seg_ai, Qt.Key.Key_Return)
     for target in [w._action_combo, w._preset_combo, w._btn_edit_text,
-                   w._btn_history, w._btn_tts, w._btn_dictation, w._btn_settings,
+                   w._btn_history, w._btn_tts, w._btn_prompt, w._btn_dictation, w._btn_settings,
                    w._btn_minimize, w._btn_close, w._btn_toggle]:
         QTest.keyClick(w.focusWidget(), Qt.Key.Key_Tab)
         assert target.hasFocus(), target.objectName()

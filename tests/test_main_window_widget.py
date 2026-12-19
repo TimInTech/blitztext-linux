@@ -60,12 +60,13 @@ def test_main_widget_keeps_only_core_controls_permanently_visible(qapp):
     assert window._main_panel.isVisible()
     assert not hasattr(window, "_toolbar")
     for control in (window._title_label, window._btn_minimize, window._btn_close,
-                    window._btn_toggle, window._status_label, window._timer_label,
+                    window._btn_toggle, window._status_label,
                     window._btn_edit_text, window._btn_history, window._btn_tts,
                     window._btn_settings, window._route):
         assert control.isVisible()
     assert not hasattr(window, "_options_popup")
     assert not hasattr(window, "_workflow_combo")
+    assert not window._timer_label.isVisible()
     assert window._btn_discard.isVisible() is False
     assert window._btn_dictation.isVisible()
     assert not hasattr(window, "_presentation_header")
@@ -226,7 +227,7 @@ def test_dictation_switch_reflects_active_state(qapp):
     window.set_dictation_checked(True)
 
     assert window._btn_dictation.isChecked()
-    assert window._btn_dictation.text() == t("mainwindow.button.dictation")
+    assert window._btn_dictation.accessibleName() == t("mainwindow.tooltip.dictation")
 
 
 @gui_only
@@ -239,6 +240,7 @@ def test_recording_state_enables_discard_and_updates_gold_widget(qapp):
     qapp.processEvents()
 
     window.update_state("RECORDING", WorkflowType.TRANSCRIPTION, None)
+    assert window._timer_label.isVisible()
     assert window._btn_toggle.mode == "RECORDING"
     assert window._btn_toggle._anim.isActive()
     assert window._btn_toggle.text() == "Stopp"
@@ -426,6 +428,7 @@ def test_only_the_round_microphone_is_clickable(qapp):
 
 def _shown_window(qapp):
     from app import theme
+    from app.i18n import t
     from app.main_window import MainWindow
 
     theme.apply_theme(qapp)
@@ -481,6 +484,7 @@ def test_header_with_status_microphone_and_tools_stack_inside_the_panel(qapp):
 @gui_only
 def test_toolbar_buttons_keep_full_size_after_stylesheet_polish(qapp):
     from app import theme
+    from app.i18n import t
 
     window = _shown_window(qapp)
     buttons = (window._btn_edit_text, window._btn_history, window._btn_tts)
@@ -560,7 +564,14 @@ def test_history_count_fits_inside_its_toolbar_button(qapp):
     badge, _, label = button.badge_geometry()
     assert label == "999"
     assert button.rect().contains(badge.toAlignedRect())
-    assert badge.left() >= 18
+    assert badge.left() >= 14
+    assert badge.width() <= button.width() - 14 - 3
+    # Wide substitute fonts (as on CI runners) must not push the badge over the icon.
+    from PyQt6.QtGui import QFont
+    for family in ("DejaVu Sans", "Liberation Sans", "Noto Sans"):
+        button.setFont(QFont(family))
+        wide_badge, _, _ = button.badge_geometry()
+        assert wide_badge.left() >= 14, family
     before = button.geometry()
     window.set_history_count(0)
     qapp.processEvents()
@@ -585,6 +596,7 @@ def test_record_button_keeps_full_custom_paint_area_after_qss_polish(qapp):
     from app.main_window import MainWindow
 
     from app import theme
+    from app.i18n import t
 
     window = MainWindow(_Controller())
     window.show()
@@ -603,6 +615,7 @@ def test_record_button_keeps_full_custom_paint_area_after_qss_polish(qapp):
 
 def test_brand_bolt_is_read_from_the_official_logo_asset():
     from app import theme
+    from app.i18n import t
 
     capsule, points = theme._brand_bolt_geometry()
 
@@ -616,6 +629,7 @@ def test_brand_bolt_is_read_from_the_official_logo_asset():
 def test_brand_bolt_keeps_logo_proportions_inside_the_capsule():
     from PyQt6.QtCore import QRectF
     from app import theme
+    from app.i18n import t
 
     capsule = QRectF(-11, -31, 22, 49)
     bolt = theme.brand_bolt_path(capsule).boundingRect()
@@ -635,6 +649,7 @@ def test_brand_bolt_stays_cut_into_the_gold_microphone_in_every_state(
 ):
     from PyQt6.QtCore import QPointF
     from app import theme
+    from app.i18n import t
     from app.main_window import _ART_SCALE, _MIC_CAPSULE, MainWindow
     from app.workflows import WorkflowType
 
@@ -666,6 +681,7 @@ def test_brand_bolt_stays_cut_into_the_gold_microphone_in_every_state(
 @gui_only
 def test_settings_gear_is_small_and_sits_in_the_header(qapp):
     from app import theme
+    from app.i18n import t
 
     window = _shown_window(qapp)
     gear = window._btn_settings
@@ -761,3 +777,17 @@ def test_discard_is_directly_clickable_only_while_recording(qapp):
         assert controller.calls == ["discard"]
     finally:
         window.close()
+
+
+@gui_only
+def test_prompt_button_is_a_full_toolbar_button_and_header_is_unchanged(qapp):
+    from app import theme
+    from app.i18n import t
+    window = _shown_window(qapp)
+    buttons = (window._btn_edit_text, window._btn_history, window._btn_tts, window._btn_prompt)
+    assert len({(b.width(), b.height()) for b in buttons}) == 1
+    assert window._btn_prompt.height() == theme.TOOL_BUTTON_SIZE
+    assert window._btn_prompt.toolTip() == t("prompt.entry.tip")
+    assert not hasattr(window, "_btn_snippets")
+    for control in (window._btn_settings, window._btn_minimize, window._btn_close):
+        assert control.size().width() == theme.WINDOW_BUTTON_SIZE == 22

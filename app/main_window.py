@@ -13,7 +13,7 @@ from PyQt6.QtGui import (QBrush, QCloseEvent, QColor, QConicalGradient,
                          QRadialGradient)
 from PyQt6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFrame,
                              QHBoxLayout, QLabel,
-                             QLayout, QListView, QPushButton, QSizePolicy, QStyle, QStyleOptionButton,
+                             QLayout, QListView, QMenu, QPushButton, QSizePolicy, QStyle, QStyleOptionButton,
                              QVBoxLayout, QWidget)
 
 from app import theme
@@ -61,7 +61,9 @@ _SHADOW_MARGINS = (10, 6, 10, 14)  # left, top, right, bottom
 # Leave room for three touch targets, the count badge and the collection switch.
 _PANEL_MIN_WIDTH = 212
 _PANEL_PADDING = (4, 4, 4, 4)
-_TOOL_GAP = 2
+_TOOL_GAP = 1
+# Compact slot beside the four tool buttons: collection switch or, while recording, Discard.
+_SIDE_SLOT_WIDTH = 54
 
 
 class RecordButton(QPushButton):
@@ -328,12 +330,23 @@ class HistoryButton(PanelButton):
 
     count = 0
 
+    _BADGE_MAX_WIDTH = 18
+    _BADGE_MIN_PIXEL_SIZE = 7
+
     def badge_geometry(self):
         font = self.font()
-        font.setPixelSize(9 if self.count < 100 else 8)
         font.setBold(True)
         label = str(self.count) if self.count <= 999 else "999+"
-        width = max(15, QFontMetrics(font).horizontalAdvance(label) + 4)
+        # Shrink the digits (not the icon) until they fit the reserved badge width,
+        # so the layout does not depend on the font the platform substitutes.
+        pixel_size = 9 if self.count < 100 else 8
+        while True:
+            font.setPixelSize(pixel_size)
+            text_width = QFontMetrics(font).horizontalAdvance(label)
+            if text_width + 4 <= self._BADGE_MAX_WIDTH or pixel_size <= self._BADGE_MIN_PIXEL_SIZE:
+                break
+            pixel_size -= 1
+        width = min(self._BADGE_MAX_WIDTH, max(15, text_width + 4))
         return QRectF(self.width() - width - 3, 3, width, 15), font, label
 
     def paintEvent(self, event):  # noqa: N802
@@ -346,7 +359,7 @@ class HistoryButton(PanelButton):
         self.style().drawControl(QStyle.ControlElement.CE_PushButton, option, painter, self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         badge, font, label = self.badge_geometry()
-        size = min(theme.TOOL_ICON_SIZE, int(badge.left()) - 2)
+        size = max(18, min(theme.TOOL_ICON_SIZE, int(badge.left()) - 2))
         self.icon().paint(painter, 3, (self.height() - size) // 2 + 1, size, size)
         painter.setFont(font)
         painter.setPen(Qt.PenStyle.NoPen)
@@ -359,6 +372,14 @@ class HistoryButton(PanelButton):
 class DictationSwitch(QCheckBox):
     """Keep native checkbox semantics and show state by position and colour."""
 
+    on_open_menu = None
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802
+        if event.key() == Qt.Key.Key_Down and callable(self.on_open_menu):
+            self.on_open_menu()
+            return
+        super().keyPressEvent(event)
+
     def paintEvent(self, event) -> None:  # noqa: N802
         super().paintEvent(event)
         painter = QPainter(self)
@@ -366,7 +387,7 @@ class DictationSwitch(QCheckBox):
         painter.setPen(Qt.PenStyle.NoPen)
         on = self.isChecked()
         painter.setBrush(QColor(theme.APP_SURFACE_SUNK if on else theme.APP_TEXT))
-        painter.drawEllipse(QPointF(20 if on else 10, self.height() / 2), 5, 5)
+        painter.drawEllipse(QPointF(18 if on else 10, self.height() / 2), 5, 5)
 
 
 class MainWindow(QWidget):
@@ -378,6 +399,7 @@ class MainWindow(QWidget):
         self.setAcceptDrops(True)
         self._state = "IDLE"
         self._rec_start: Optional[float] = None
+        self._active_collection = ""
         self._last_ai_workflow = WorkflowType.TEXT_IMPROVER
         self._preferred_workflow = self._workflow = WorkflowType.LOCAL
         self.setWindowTitle(t("app.name"))
@@ -495,7 +517,12 @@ class MainWindow(QWidget):
             self._preset_combo.addItem(name, userData=key)
             self._preset_combo.setItemData(self._preset_combo.count() - 1, t(f"preset.{key}.name"),
                                            Qt.ItemDataRole.ToolTipRole)
-        # Editing the instruction is a command, distinct from applying the saved preset.
+        # Commands open a window without changing the saved preset.
+        # The agent entry restores the selected style before opening its dialog.
+        self._agent_index = self._preset_combo.count()
+        self._preset_combo.addItem(t("agent.launch"))
+        shortcut = QShortcut(QKeySequence("Ctrl+Shift+A"), self)
+        shortcut.activated.connect(lambda: self._controller.show_agent_dialog())
         self._preset_combo.addItem(t("compose.custom.edit"))
         self._preset_index = self._preset_combo.currentIndex()
         self._preset_combo.currentIndexChanged.connect(self._on_preset_changed)
@@ -515,7 +542,7 @@ class MainWindow(QWidget):
             QPushButton#discardButton {{
                 background: {theme.APP_SURFACE}; color: {theme.STATE_ERROR};
                 border: 1px solid {theme.APP_LINE}; border-radius: 5px;
-                padding: 0 3px; font-size: 11px; min-height: 30px; max-height: 30px;
+                padding: 0; font-size: 10px; min-height: 30px; max-height: 30px;
             }}
             QPushButton#discardButton:hover {{
                 background: {theme.APP_SURFACE_HOVER}; border-color: {theme.STATE_ERROR};
@@ -524,23 +551,35 @@ class MainWindow(QWidget):
             QPushButton#discardButton:pressed {{ background: {theme.APP_SURFACE_SUNK}; }}
             """
         )
-        self._btn_discard.setMinimumWidth(78)
+        self._btn_discard.setMinimumWidth(_SIDE_SLOT_WIDTH)
         self._btn_discard.setEnabled(False)
         self._btn_discard.hide()
         self._btn_discard.clicked.connect(self._on_discard_clicked)
         discard_container = QWidget(self._main_panel)
         discard_container.setObjectName("discardContainer")
-        discard_container.setFixedWidth(82)
+        discard_container.setFixedWidth(_SIDE_SLOT_WIDTH)
         discard_row = QHBoxLayout(discard_container)
         discard_row.setSpacing(0)
         discard_row.setContentsMargins(0, 0, 0, 0)
-        self._btn_dictation = DictationSwitch(t("mainwindow.button.dictation"), discard_container)
+        self._btn_dictation = DictationSwitch("", discard_container)
         self._btn_dictation.setObjectName("dictationToggle")
         self._btn_dictation.setToolTip(t("mainwindow.tooltip.dictation"))
         self._btn_dictation.setAccessibleName(self._btn_dictation.toolTip())
         self._btn_dictation.clicked.connect(self._on_dictation_clicked)
-        discard_row.addWidget(self._btn_dictation)
+        self._btn_dictation.on_open_menu = self._open_collection_menu
+        self._btn_collection = PanelButton("▾", discard_container)
+        self._btn_collection.setObjectName("collectionMenuButton")
+        self._btn_collection.setCursor(Qt.CursorShape.PointingHandCursor)
+        # Keyboard users reach the collection menu via Down on the adjacent switch or Ctrl+Shift+K.
+        self._btn_collection.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
+        self._btn_collection.setToolTip(t("collection.main.picker_tooltip"))
+        self._btn_collection.setAccessibleName(t("collection.main.picker_tooltip"))
+        self._btn_collection.clicked.connect(self._open_collection_menu)
+        discard_row.addWidget(self._btn_dictation, 1)
+        discard_row.addWidget(self._btn_collection)
         discard_row.addWidget(self._btn_discard)
+        self._collection_shortcut = QShortcut(QKeySequence("Ctrl+Shift+K"), self)
+        self._collection_shortcut.activated.connect(self._open_collections_window)
         tools = QHBoxLayout()
         tools.setSpacing(_TOOL_GAP)
         self._btn_edit_text = self._toolbar_button(
@@ -555,9 +594,15 @@ class MainWindow(QWidget):
         self._btn_tts = self._toolbar_button(
             "speaker", t("mainwindow.tooltip.tts"), self._controller.show_tts_window
         )
-        tools.addWidget(self._btn_edit_text, 3)
-        tools.addWidget(self._btn_history, 4)
-        tools.addWidget(self._btn_tts, 3)
+        self._btn_prompt = self._toolbar_button(
+            "prompt", t("prompt.entry.tip"), lambda: self._controller.show_prompt_window(),
+        )
+        # Ctrl+P also works from every Blitztext window.
+        shortcut = QShortcut(QKeySequence("Ctrl+P"), self)
+        shortcut.setContext(Qt.ShortcutContext.ApplicationShortcut)
+        shortcut.activated.connect(lambda: self._controller.show_prompt_window())
+        for button in (self._btn_edit_text, self._btn_history, self._btn_tts, self._btn_prompt):
+            tools.addWidget(button, 1)
         tools.addWidget(discard_container)
         controls.addLayout(tools)
         self._hint = QFrame(self._main_panel)
@@ -582,11 +627,42 @@ class MainWindow(QWidget):
         self._setup_result(discard_container)
         order = (self._btn_toggle, self._hint_settings, self._understood, self._seg_local, self._seg_ai,
                  self._action_combo, self._preset_combo, self._btn_edit_text, self._btn_history,
-                 self._btn_tts, self._btn_dictation, self._btn_discard,
-                 self._btn_settings, self._btn_minimize, self._btn_close)
+                 self._btn_tts, self._btn_prompt, self._btn_dictation, self._btn_discard,
+                 self._btn_settings, self._btn_minimize,
+                 self._btn_close)
         for first, second in zip(order, order[1:]):
             self.setTabOrder(first, second)
         self._btn_toggle.setFocus()
+
+    def retranslate_ui(self):
+        for widget, key in (
+            (self._btn_prompt, "prompt.entry.tip"),
+            (self._btn_settings, "mainwindow.tooltip.settings"),
+            (self._btn_close, "mainwindow.tooltip.close"), (self._btn_minimize, "mainwindow.tooltip.minimize"),
+            (self._btn_edit_text, "mainwindow.tooltip.edit_text"), (self._btn_tts, "mainwindow.tooltip.tts"),
+            (self._btn_dictation, "mainwindow.tooltip.dictation"), (self._understood, "button.dismiss"),
+            (self._action_combo, "mainwindow.tooltip.workflow"), (self._preset_combo, "mainwindow.tooltip.preset"),
+        ):
+            widget.setToolTip(t(key))
+            widget.setAccessibleName(t(key))
+        self._btn_edit_text.setAccessibleName(t("mainwindow.button.edit_text"))
+        self.set_history_count(self._btn_history.count)
+        self._btn_discard.setText(t("mainwindow.button.discard"))
+        self._hint_settings.setText(t("mainwindow.hint.open"))
+        self._result_history.setText(t("result.history"))
+        self._result_rewrite.setText(t("history.rewrite"))
+        for button, key in ((self._seg_local, "local"), (self._seg_ai, "ai")):
+            button.setText(t(f"mainwindow.mode.switch.{key}"))
+            button.setToolTip(t(f"mainwindow.mode.switch.{key}.tip"))
+        for index, workflow in enumerate(_AI_ACTIONS):
+            self._action_combo.setItemText(index, t(f"mainwindow.mode.{workflow.value}"))
+        for index, key in enumerate(WRITING_PRESET_KEYS):
+            name = t("preset.shorten.name") if key == "shorten" else t(f"mainwindow.style.{key}")
+            self._preset_combo.setItemText(index, name)
+            self._preset_combo.setItemData(index, t(f"preset.{key}.name"), Qt.ItemDataRole.ToolTipRole)
+        self._preset_combo.setItemText(self._preset_combo.count() - 1, t("compose.custom.edit"))
+        for menu in (self._action_combo, self._preset_combo):
+            menu.view().setMinimumWidth(menu.view().sizeHintForColumn(0) + 32)
 
     def _open_settings(self):
         self._dismiss_hint()
@@ -875,10 +951,14 @@ class MainWindow(QWidget):
         if self._preset_combo.currentIndex() < 0:
             return
         if key is None:
+            agent = self._preset_combo.currentIndex() == self._agent_index
             self._preset_combo.blockSignals(True)
             self._preset_combo.setCurrentIndex(self._preset_index)
             self._preset_combo.blockSignals(False)
-            self._controller.show_custom_prompt()
+            if agent:
+                self._controller.show_agent_dialog()
+            else:
+                self._controller.show_custom_prompt()
             return
         self._preset_index = self._preset_combo.currentIndex()
         self._controller.main_window_preset_changed(key)
@@ -895,6 +975,27 @@ class MainWindow(QWidget):
     def _on_dictation_clicked(self) -> None:
         self._controller.set_dictation_mode(self._btn_dictation.isChecked())
 
+    def _open_collections_window(self) -> None:
+        handler = getattr(self._controller, "show_collections_window", None)
+        if callable(handler):
+            handler()
+
+    def build_collection_menu(self) -> QMenu:
+        """Build the collection picker menu populated by the controller."""
+        menu = QMenu(self)
+        populate = getattr(self._controller, "populate_collection_menu", None)
+        if callable(populate):
+            populate(menu, self)
+        return menu
+
+    @pyqtSlot()
+    def _open_collection_menu(self) -> None:
+        menu = self.build_collection_menu()
+        if not menu.actions():
+            return
+        pos = self._btn_collection.mapToGlobal(QPoint(0, self._btn_collection.height()))
+        menu.exec(pos)
+
     def update_state(self, state: str, workflow: Optional[WorkflowType], error: Optional[str]) -> None:
         self.dismiss_result()
         self._state = state
@@ -908,10 +1009,12 @@ class MainWindow(QWidget):
         # Hide first: showing both even briefly widens the fixed-size layout.
         if recording:
             self._btn_dictation.hide()
+            self._btn_collection.hide()
             self._btn_discard.show()
         else:
             self._btn_discard.hide()
             self._btn_dictation.show()
+            self._btn_collection.show()
         for control in (
             self._action_combo, self._preset_combo, self._seg_local, self._seg_ai,
         ):
@@ -928,7 +1031,7 @@ class MainWindow(QWidget):
             self._set_status(t("mainwindow.status.ready"), theme.STATE_IDLE)
         self._btn_toggle.setAccessibleName(self._status_label.text() if busy else self._btn_toggle.text())
         self._title_label.setVisible(state == "IDLE" and not error)
-        self._timer_label.setVisible(not busy and (not error or recording))
+        self._timer_label.setVisible(recording)
         if recording:
             if self._rec_start is None:
                 self._rec_start = time.monotonic()
@@ -960,6 +1063,23 @@ class MainWindow(QWidget):
         self._btn_dictation.blockSignals(True)
         self._btn_dictation.setChecked(checked)
         self._btn_dictation.blockSignals(False)
+
+    def set_active_collection(self, name: str) -> None:
+        cleaned = (name or "").strip()
+        self._active_collection = cleaned
+        self._btn_collection.setProperty("activeCollection", bool(cleaned))
+        theme.repolish(self._btn_collection)
+        if cleaned:
+            tip = t("collection.main.active_tooltip").format(name=cleaned)
+            self._btn_dictation.setToolTip(tip)
+            self._btn_dictation.setAccessibleName(tip)
+            self._btn_collection.setToolTip(tip)
+            self._btn_collection.setAccessibleName(tip)
+        else:
+            self._btn_dictation.setToolTip(t("mainwindow.tooltip.dictation"))
+            self._btn_dictation.setAccessibleName(t("mainwindow.tooltip.dictation"))
+            self._btn_collection.setToolTip(t("collection.main.picker_tooltip"))
+            self._btn_collection.setAccessibleName(t("collection.main.picker_tooltip"))
 
     def set_preset(self, key: str) -> None:
         self._preset_combo.blockSignals(True)

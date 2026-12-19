@@ -9,13 +9,14 @@ from __future__ import annotations
 
 import logging
 import os
+import signal
 import sys
 from collections.abc import Callable
 from copy import deepcopy
 from pathlib import Path
 from typing import Optional
 
-from PyQt6.QtCore import QObject, Qt, QThread, QThreadPool, QRunnable, QUrl, pyqtSignal, pyqtSlot
+from PyQt6.QtCore import QObject, Qt, QThread, QTimer, QThreadPool, QRunnable, QUrl, pyqtSignal, pyqtSlot
 from PyQt6.QtGui import (
     QAction, QActionGroup, QBrush, QColor, QDesktopServices, QIcon, QPainter, QPen, QPixmap,
 )
@@ -23,7 +24,7 @@ from PyQt6.QtWidgets import (
     QApplication, QDialog, QVBoxLayout, QHBoxLayout, QTabWidget, QWidget,
     QButtonGroup, QGridLayout, QFormLayout, QComboBox, QLineEdit, QCheckBox, QPlainTextEdit,
     QPushButton, QDialogButtonBox, QLabel, QMessageBox, QMenu, QSystemTrayIcon, QStyle,
-    QListWidget, QScrollArea, QFrame,
+    QListWidget, QScrollArea, QFrame, QInputDialog,
 )
 
 # Make project importable when running directly
@@ -31,6 +32,7 @@ PROJECT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if PROJECT_DIR not in sys.path:
     sys.path.insert(0, PROJECT_DIR)
 
+from app.agent_ui import AgentDialog, AgentSettings
 from app.config import (
     Config,
     DEFAULTS,
@@ -52,10 +54,17 @@ from app.transcript_cleanup import clean_transcript
 from app.paste_service import PasteService
 from app import focus_service, media_control, secret_store
 from app.dictation_cache import DictationCache
+from app.feature_settings import FeatureSettings
+from app.note_collections import sanitize_name, store_from_settings
+from app.collections_window import CollectionsSettingsSection, CollectionsWindow
 from app.history_panel import HistoryPanel
 from app.compose_window import ComposeWindow
+from app.prompt_window import PromptWindow
 from app.tts_window import TtsWindow
 from app.main_window import MainWindow
+from app.single_instance import SingleInstance
+from app.snippet_menu import SnippetMenu
+from app.transfer_dialog import export_file, import_file
 from app.i18n import LANGUAGES, LANGUAGE_DISPLAY_NAMES, set_language, t, tq
 from app import notify as notify_service
 from app import theme
@@ -116,6 +125,9 @@ def _is_hotkey_device_access_error(err_msg: str) -> bool:
 
 def _require_display_environment() -> None:
     """Exit before QApplication when no GUI session variables are present."""
+    if os.environ.get("QT_QPA_PLATFORM", "").split(":")[0] in ("offscreen", "minimal"):
+        return
+
     if _wayland_display_available(os.environ.get("WAYLAND_DISPLAY")):
         return
 
@@ -548,6 +560,9 @@ class SettingsDialog(QDialog):
         form_general.addRow(t("settings.notes_folder.label"), self.edit_notes_folder)
         form_general.addRow(create_help_label(t("settings.notes_folder.help")))
 
+        self.collections_settings = CollectionsSettingsSection(self.config, tab_general)
+        form_general.addRow(self.collections_settings)
+
         self.combo_history_size = QComboBox()
         self.combo_history_size.addItems(["10", "25", "50", "75", "100"])
         self.combo_history_size.setCurrentText(str(self.config.history_size))
@@ -571,6 +586,16 @@ class SettingsDialog(QDialog):
         self.check_compose_signature_auto_append.setChecked(self.config.compose_signature_auto_append)
         form_general.addRow(self.check_compose_signature_auto_append)
 
+        transfer = QHBoxLayout()
+        self.btn_export = QPushButton(t("transfer.export"))
+        self.btn_import = QPushButton(t("transfer.import"))
+        self.btn_export.clicked.connect(lambda: export_file(self, self.config))
+        self.btn_import.clicked.connect(self._import_settings)
+        transfer.addWidget(self.btn_export)
+        transfer.addWidget(self.btn_import)
+        form_general.addRow(transfer)
+        form_general.addRow(create_help_label(t("transfer.help")))
+
         self.btn_open_config = QPushButton(t("settings.open_config.button"))
         self.btn_open_config.clicked.connect(self._open_config_file)
         form_general.addRow(self.btn_open_config)
@@ -588,6 +613,8 @@ class SettingsDialog(QDialog):
         self.update_widget = UpdateWidget(self)
         self.tabs.addTab(self._scrollable(self.update_widget), t("updates.tab"))
 
+        self.agent_settings = AgentSettings(self.config)
+        self.agent_tab = self.tabs.addTab(self._scrollable(self.agent_settings), t("agent.tab"))
         theme.soft_shadow(self.tabs)
         layout.addWidget(self.tabs)
 
@@ -837,6 +864,11 @@ class SettingsDialog(QDialog):
         self.edit_api_key_env.setText(self.config.openai_api_key_env)
         self.edit_llm_model.setText(self.config.llm_model)
 
+    def _import_settings(self) -> None:
+        if import_file(self, self.config):
+            # The imported draft is already saved. Do not write stale form fields.
+            self.accept()
+
     def save_settings(self, *, confirm_download=False) -> None:
         try:
             model = self.models.checkedButton().text()
@@ -891,6 +923,17 @@ class SettingsDialog(QDialog):
             draft.compose_signature_text = self.edit_compose_signature.toPlainText()
             draft.compose_signature_auto_append = self.check_compose_signature_auto_append.isChecked()
 
+            if hasattr(self, "agent_settings"):
+                self.agent_settings.apply_to(draft)
+            collections_settings = getattr(self, "collections_settings", None)
+            if collections_settings is not None:
+                collections_error = collections_settings.validate()
+                if collections_error:
+                    self.tabs.setCurrentIndex(2)
+                    QMessageBox.warning(self, t("collection.settings.group"), collections_error)
+                    return
+                collections_settings.apply_to(draft)
+
             self.config.save_settings_from(draft)
             self.accept()
         except Exception as e:
@@ -919,6 +962,7 @@ def _resume_media(app) -> None:
 class _WorkerSignals(QObject):
     """Signals for background transcription/rewrite tasks."""
     status_changed = pyqtSignal(str)  # "transcribing" | "rewriting"
+    recognized = pyqtSignal(str)
     result = pyqtSignal(str)
     no_speech = pyqtSignal()
     error = pyqtSignal(str)
@@ -947,6 +991,7 @@ class _TranscribeWorker(QRunnable):
         transcription_api_key: str = "",
         dictation_cache: Optional[DictationCache] = None,
         focus_before: Optional[str] = None,
+        route_to_prompt: bool = False,
     ) -> None:
         super().__init__()
         self.signals = _WorkerSignals()
@@ -964,7 +1009,8 @@ class _TranscribeWorker(QRunnable):
         self.custom_terms = list(custom_terms or [])
         self.replacements = list(replacements or [])
         self.route_to_compose = route_to_compose
-        self.skip_llm = skip_llm or route_to_compose
+        self.route_to_prompt = route_to_prompt
+        self.skip_llm = skip_llm or route_to_compose or route_to_prompt
         self.transcription_api_key = transcription_api_key
 
     def _emit(self, signal_name: str, *args) -> None:
@@ -1025,6 +1071,7 @@ class _TranscribeWorker(QRunnable):
                     self._cache_call("delete", cache_key)
                 self._emit("no_speech")
                 return
+            self._emit("recognized", transcript)
             if cache_key:
                 self._cache_call("update", cache_key, status="transcribed", raw_transcript=transcript)
 
@@ -1052,9 +1099,8 @@ class _TranscribeWorker(QRunnable):
             else:
                 result_text = transcript
 
-            # Compose routing is delivered by the GUI coordinator. Keeping it
-            # out of PasteService preserves the focused application's contents.
-            if not self.route_to_compose:
+            # Private editor destinations are delivered by the GUI coordinator.
+            if not (self.route_to_compose or self.route_to_prompt):
                 self._deliver(result_text)
 
             if cache_key:
@@ -1163,15 +1209,21 @@ class BlitztextApp(QObject):
         self._tray_error_message: Optional[str] = None
         self._active_workers: list[_TranscribeWorker] = []
         self._recording_routes_to_compose = False
+        self._recording_routes_to_prompt = False
+        self.last_dictation = ""
+        self._prompt_window: Optional[PromptWindow] = None
 
         # Diktat-/Verlauf-/TTS-Zustand
-        self._dictation_mode = False
+        self._dictation_mode = FeatureSettings.from_config(self.config).collecting
         self._history_panel: Optional[HistoryPanel] = None
+        self._history_count = 0
         self._focus_before: Optional[str] = None
         self._paused_players: list[str] = []
         self._compose_window: Optional[ComposeWindow] = None
+        self._collections_window: Optional[CollectionsWindow] = None
         self._tts_window: Optional[TtsWindow] = None
         self._main_window: Optional[MainWindow] = None
+        self._agent_dialog: Optional[AgentDialog] = None
 
         # Tray setup
         self.setup_tray()
@@ -1215,6 +1267,8 @@ class BlitztextApp(QObject):
         self.llm_service = self._build_llm_service()
         if self._compose_window is not None:
             self._compose_window.set_llm_service(self.llm_service)
+        if self._prompt_window is not None:
+            self._prompt_window.refresh_service()
 
     def setup_tray(self) -> None:
         self.tray_icon = QSystemTrayIcon(self)
@@ -1251,10 +1305,17 @@ class BlitztextApp(QObject):
         self.action_compose.setIcon(theme.create_ui_icon("edit"))
         self.action_compose.triggered.connect(lambda _checked=False: self.show_compose_window())
         self.menu.addAction(self.action_compose)
+        self.action_prompt = QAction(t("prompt.title"), self)
+        self.action_prompt.setIcon(theme.create_ui_icon("edit", theme.BLITZ_300))
+        self.action_prompt.triggered.connect(lambda: self.show_prompt_window())
+        self.menu.addAction(self.action_prompt)
         self.action_custom_prompt = QAction(t("compose.custom.edit"), self)
         self.action_custom_prompt.setIcon(theme.create_ui_icon("edit", theme.BLITZ_400))
         self.action_custom_prompt.triggered.connect(self.show_custom_prompt)
         self.menu.addAction(self.action_custom_prompt)
+        self.action_agent = QAction(t("agent.launch"), self)
+        self.action_agent.triggered.connect(self.show_agent_dialog)
+        self.menu.addAction(self.action_agent)
         self.action_discard = QAction(t("mainwindow.button.discard"), self)
         self.action_discard.setVisible(self.state == "RECORDING")
         self.action_discard.setEnabled(self.state == "RECORDING")
@@ -1310,8 +1371,14 @@ class BlitztextApp(QObject):
         # Diktat-Modus (Toggle): sammelt Transkripte als Notizen
         self.action_dictation = QAction(t("tray.dictation_mode"), self)
         self.action_dictation.setCheckable(True)
+        self.action_dictation.setChecked(self._dictation_mode)
         self.action_dictation.toggled.connect(self._on_dictation_toggled)
         self.menu.addAction(self.action_dictation)
+
+        # Sammlungen-Untermenü
+        self.menu_collections = self.menu.addMenu(t("collection.tray.menu"))
+        self.menu_collections.aboutToShow.connect(self._refresh_tray_collections_menu)
+        self._refresh_tray_collections_menu()
 
         # Verlauf anzeigen
         self.action_history = QAction(t("tray.history"), self)
@@ -1324,6 +1391,8 @@ class BlitztextApp(QObject):
         self.action_tts.setIcon(theme.create_ui_icon("speaker"))
         self.action_tts.triggered.connect(self.show_tts_window)
         self.menu.addAction(self.action_tts)
+        self.menu_snippets = SnippetMenu(self, self.menu)
+        self.menu.addMenu(self.menu_snippets)
 
         self.menu.addSeparator()
 
@@ -1380,6 +1449,10 @@ class BlitztextApp(QObject):
             self.action_show_window.setText(t("tray.show_window"))
         if hasattr(self, "action_compose"):
             self.action_compose.setText(t("tray.compose"))
+        if hasattr(self, "action_prompt"):
+            self.action_prompt.setText(t("prompt.title"))
+        if hasattr(self, "action_agent"):
+            self.action_agent.setText(t("agent.launch"))
         if hasattr(self, "action_custom_prompt"):
             self.action_custom_prompt.setText(t("compose.custom.edit"))
         if hasattr(self, "action_discard"):
@@ -1398,15 +1471,30 @@ class BlitztextApp(QObject):
             self.action_emoji.setText(f"{tq('workflow.emoji_text.name')}\tMeta+Shift+E")
         if hasattr(self, "menu_preset"):
             self.menu_preset.setTitle(t("tray.writing_preset"))
+        if hasattr(self, "menu_collections"):
+            self.menu_collections.setTitle(t("collection.tray.menu"))
+            self._refresh_tray_collections_menu()
+        if hasattr(self, "menu_snippets"):
+            self.menu_snippets.setTitle(t("snippet.menu"))
+            self.action_dictation.setText(t("tray.dictation_mode"))
+            self.action_history.setText(t("tray.history"))
+            self.action_tts.setText(t("tray.tts"))
         self.action_settings.setText(f"{t('tray.settings')}…")
         self.action_quit.setText(t("tray.quit"))
         if hasattr(self, "preset_actions"):
             self._refresh_preset_menu()
         if self._main_window is not None:
             self._main_window.setWindowTitle(t("app.name"))
+            if hasattr(self, "config") and hasattr(self._main_window, "set_active_collection"):
+                self._main_window.set_active_collection(
+                    FeatureSettings.from_config(self.config).active_collection.strip()
+                )
         compose_window = getattr(self, "_compose_window", None)
         if compose_window is not None:
             compose_window.retranslate_ui()
+        collections_window = getattr(self, "_collections_window", None)
+        if collections_window is not None:
+            collections_window.retranslate_ui()
         self.update_tray_state()
 
     def _refresh_preset_menu(self) -> None:
@@ -1513,12 +1601,36 @@ class BlitztextApp(QObject):
         self._retired_hotkey_threads = [t for t in self._retired_hotkey_threads if not t.isFinished()]
         return not self._retired_hotkey_threads
 
-    def show_settings_dialog(self, tab: int = 0) -> None:
+    def show_agent_dialog(self) -> None:
+        dialog = self._agent_dialog
+        prompt = getattr(getattr(self, "_prompt_window", None), "prompt_text", "")
+        if dialog is None or not dialog.isVisible():
+            dialog = AgentDialog(self.config, prompt)
+            _apply_window_icon(dialog)
+            dialog.settings.clicked.connect(lambda: self.show_settings_dialog(tab="agent"))
+            self._agent_dialog = dialog
+            dialog.show()
+        elif prompt and not dialog.prompt.document().isModified():
+            dialog.prompt.setPlainText(prompt)
+        dialog.raise_()
+        dialog.activateWindow()
+
+    def show_settings_dialog(self, tab: int | str = 0) -> None:
         dialog = SettingsDialog(self.config)
-        if tab:
+        if self.state != "IDLE":
+            dialog.btn_import.setEnabled(False)
+            dialog.btn_import.setToolTip(t("transfer.busy"))
+        if tab == "agent":
+            dialog.tabs.setCurrentIndex(dialog.agent_tab)
+        elif tab:
             dialog.tabs.setCurrentIndex(tab)
-            dialog.combo_llm_provider.setFocus()
+            if tab == 1:
+                dialog.combo_llm_provider.setFocus()
         if dialog.exec() == QDialog.DialogCode.Accepted:
+            agent_dialog = getattr(self, "_agent_dialog", None)
+            if agent_dialog is not None and agent_dialog.isVisible():
+                agent_dialog.reload(self.config)
+            set_language(self.config.ui_language)
             # Update LLM Service parameters from saved configuration
             self._rebuild_llm_service()
             self._refresh_i18n_texts()
@@ -1526,8 +1638,13 @@ class BlitztextApp(QObject):
             # Preset kann im Dialog geändert worden sein -> Häkchen + Combo angleichen.
             self._refresh_preset_menu()
             if self._main_window is not None:
+                self._main_window.retranslate_ui()
                 self._main_window.set_preset(self.config.writing_preset)
+                self._main_window.update_state(self.state, self.current_workflow, self._tray_error_message)
                 self._main_window.refresh_audio_route()
+                self._main_window.set_active_collection(self._active_collection_name())
+            if self._collections_window is not None:
+                self._collections_window.reload_collections()
 
             # Restart hotkey listener if mode or key changed
             if self.hotkey_worker and (
@@ -1575,7 +1692,7 @@ class BlitztextApp(QObject):
         else:
             logger.info("Ignored hotkey trigger %s while busy", workflow)
 
-    def _start_recording(self, workflow: WorkflowType) -> None:
+    def _start_recording(self, workflow: WorkflowType, *, for_prompt: bool = False) -> None:
         if (
             workflow in LLM_WORKFLOWS
             and not self._compose_voice_routing_enabled()
@@ -1596,11 +1713,12 @@ class BlitztextApp(QObject):
             had_tray_error,
         )
         self._recording_routes_to_compose = False
+        self._recording_routes_to_prompt = for_prompt
         self._focus_before = focus_service.active_window_id()
         try:
             self.audio_recorder.start(device=self.config.audio_device)
             self._paused_players = media_control.pause_playing() if self.config.pause_media else []
-            self._recording_routes_to_compose = self._compose_voice_routing_enabled()
+            self._recording_routes_to_compose = not for_prompt and self._compose_voice_routing_enabled()
             self.current_workflow = workflow
             self._set_state("RECORDING", f"workflow {workflow.value} started")
         except AudioRecorderError as e:
@@ -1609,6 +1727,12 @@ class BlitztextApp(QObject):
             self._recording_routes_to_compose = False
             self.current_workflow = None
             self._set_state("IDLE", "recording start failed")
+
+    def toggle_prompt_recording(self) -> None:
+        if self.state == "IDLE":
+            self._start_recording(WorkflowType.LOCAL, for_prompt=True)
+        elif self._recording_routes_to_prompt and self.state == "RECORDING":
+            self._stop_recording_and_process()
 
     def gui_toggle_recording(self, workflow: WorkflowType) -> None:
         """Start/Stopp per Maus-Klick — unabhaengig vom Hotkey-Modus.
@@ -1664,6 +1788,8 @@ class BlitztextApp(QObject):
             self._recording_routes_to_compose = False
             if not wav_path:
                 logger.warning("No audio was recorded")
+                if self._recording_routes_to_prompt:
+                    self._prompt_window.show_message("notify.no_speech.message", "warning")
                 self.show_tray_warning("Blitztext", "Keine Audioaufnahme erfasst.")
                 self.current_workflow = None
                 self._set_state("IDLE", "empty recording")
@@ -1699,6 +1825,7 @@ class BlitztextApp(QObject):
                 custom_terms=self.config.custom_terms,
                 replacements=self.config.replacements,
                 route_to_compose=route_to_compose,
+                route_to_prompt=self._recording_routes_to_prompt,
                 skip_llm=skip_llm,
                 cleanup_wav=lambda: AudioRecorder.cleanup_recording(wav_path),
                 transcription_api_key=transcription_api_key,
@@ -1707,6 +1834,7 @@ class BlitztextApp(QObject):
             )
 
             worker.signals.recording_cached.connect(self._recording_cached)
+            worker.signals.recognized.connect(self._remember_dictation)
             worker.signals.status_changed.connect(self._on_worker_status_changed)
             worker.signals.result.connect(
                 lambda result_text, routed=route_to_compose: self._on_worker_result(
@@ -1739,10 +1867,21 @@ class BlitztextApp(QObject):
         else:
             self.update_tray_state()
 
+    @pyqtSlot(str)
+    def _remember_dictation(self, text: str) -> None:
+        # Keep the last raw task in memory even without the optional audio cache.
+        self.last_dictation = text
+        if self._prompt_window is not None:
+            self._prompt_window.refresh_actions()
+
     def _on_worker_result(self, result_text: str, route_to_compose: bool = False) -> None:
         logger.info("Transcription/Rewrite success. Result length: %d chars", len(result_text))
         in_editor = False
-        if route_to_compose:
+        if self._recording_routes_to_prompt:
+            # The modeless window retains its draft even when closed during STT.
+            self._prompt_window.append_dictation(result_text)
+            in_editor = True
+        elif route_to_compose:
             window = self._compose_window
             if window is not None and window.isVisible():
                 window.append_input_text(result_text)
@@ -1751,12 +1890,21 @@ class BlitztextApp(QObject):
                 self.paste_service.paste(result_text)
             else:
                 self.paste_service.clipboard_only(result_text)
-        entry = self._add_to_history(result_text, is_dictation=self._dictation_mode)
-        if self._dictation_mode:
-            notify_service.notify(
-                t("notify.dictation.title"),
-                t("notify.dictation.entry_saved").format(count=len(result_text.split())),
-            )
+        active_collection = (
+            self._active_collection_name()
+            if self._dictation_mode and not in_editor
+            else ""
+        )
+        if active_collection:
+            entry = self._add_to_history(result_text, is_dictation=False)
+            self._append_to_collection(active_collection, result_text)
+        else:
+            entry = self._add_to_history(result_text, is_dictation=self._dictation_mode)
+            if self._dictation_mode:
+                notify_service.notify(
+                    t("notify.dictation.title"),
+                    t("notify.dictation.entry_saved").format(count=len(result_text.split())),
+                )
         self.current_workflow = None
         self._set_state("IDLE", "worker result")
         if entry and self._main_window:
@@ -1777,6 +1925,8 @@ class BlitztextApp(QObject):
         self.current_workflow = None
         self._tray_error_message = None
         self.show_tray_warning(t("app.name"), t("notify.no_speech.message"))
+        if self._recording_routes_to_prompt:
+            self._prompt_window.show_message("notify.no_speech.message", "warning")
         self._set_state("IDLE", "no speech detected")
 
     @pyqtSlot(str)
@@ -1913,6 +2063,15 @@ class BlitztextApp(QObject):
     def _on_dictation_toggled(self, enabled: bool) -> None:
         self.set_dictation_mode(enabled)
 
+    def _sync_dictation_controls(self, enabled: bool) -> None:
+        if hasattr(self, "action_dictation"):
+            self.action_dictation.blockSignals(True)
+            self.action_dictation.setChecked(enabled)
+            self.action_dictation.blockSignals(False)
+        if self._main_window is not None:
+            self._main_window.set_dictation_checked(enabled)
+            self._main_window.set_active_collection(self._active_collection_name())
+
     def set_dictation_mode(self, enabled: bool) -> None:
         """Zentrale Umschaltung — haelt Tray-Action und Hauptfenster synchron."""
         if self._dictation_mode == enabled:
@@ -1920,20 +2079,294 @@ class BlitztextApp(QObject):
         self._dictation_mode = enabled
         logger.info("Diktat-Modus %s", "aktiviert" if enabled else "deaktiviert")
 
-        # UI synchron halten, ohne Signale erneut auszuloesen
-        self.action_dictation.blockSignals(True)
-        self.action_dictation.setChecked(enabled)
-        self.action_dictation.blockSignals(False)
-        if self._main_window is not None:
-            self._main_window.set_dictation_checked(enabled)
+        if not enabled and self._active_collection_name():
+            self._persist_active_collection("", allow_in_memory_fallback=True)
+            if self._collections_window is not None:
+                self._collections_window.reload_collections()
+
+        self._sync_dictation_controls(enabled)
 
         if enabled:
+            active_name = self._active_collection_name()
+            if active_name:
+                notify_service.notify(
+                    t("collection.notify.title"),
+                    t("collection.notify.active").format(name=active_name),
+                )
+            else:
+                self._ensure_history_panel()
+                self.show_history_panel()
+                notify_service.notify(
+                    t("notify.dictation.title"),
+                    t("notify.dictation.mode_active"),
+                )
+
+    def _active_collection_name(self) -> str:
+        return FeatureSettings.from_config(self.config).active_collection.strip()
+
+    def _persist_active_collection(
+        self, name: str, *, allow_in_memory_fallback: bool = False
+    ) -> bool:
+        previous = self._active_collection_name()
+        if previous == name:
+            return True
+        self.config.set_feature("active_collection", name)
+        try:
+            self.config.save()
+        except Exception as exc:
+            if not allow_in_memory_fallback:
+                self.config.set_feature("active_collection", previous)
+            logger.error("Failed to save active collection: %s", exc)
+            self.show_tray_error(
+                t("settings.save_error.title"),
+                t("settings.save_error.message").format(error=exc),
+            )
+            return False
+        return True
+
+    def _refresh_tray_collections_menu(self) -> None:
+        if hasattr(self, "menu_collections"):
+            self.populate_collection_menu(self.menu_collections, self._main_window)
+
+    def populate_collection_menu(
+        self, menu: QMenu, parent: Optional[QWidget] = None
+    ) -> None:
+        """Populate a menu with the default mode, existing collections and actions."""
+        menu.clear()
+        settings = FeatureSettings.from_config(self.config)
+        active_name = settings.active_collection.strip()
+
+        standard_action = QAction(t("collection.menu.standard"), menu)
+        standard_action.setCheckable(True)
+        standard_action.setChecked(not active_name)
+        standard_action.triggered.connect(
+            lambda _checked=False: self.select_standard_collection()
+        )
+        menu.addAction(standard_action)
+        menu.addSeparator()
+
+        try:
+            store = store_from_settings(settings)
+            collections = store.list()
+        except FileNotFoundError:
+            missing_action = QAction(t("collection.menu.vault_missing"), menu)
+            missing_action.setEnabled(False)
+            menu.addAction(missing_action)
+            settings_action = QAction(t("collection.menu.open_settings"), menu)
+            settings_action.triggered.connect(
+                lambda _checked=False: self.show_settings_dialog(2)
+            )
+            menu.addAction(settings_action)
+        except OSError as exc:
+            err_action = QAction(t("collection.error.read_failed").format(error=exc), menu)
+            err_action.setEnabled(False)
+            menu.addAction(err_action)
+        else:
+            if collections:
+                for col in collections:
+                    action = QAction(col.name.replace("&", "&&"), menu)
+                    action.setCheckable(True)
+                    action.setChecked(col.name == active_name)
+                    action.triggered.connect(
+                        lambda _checked=False, col_name=col.name: self.select_collection(col_name)
+                    )
+                    menu.addAction(action)
+            else:
+                empty_action = QAction(t("collection.menu.empty"), menu)
+                empty_action.setEnabled(False)
+                menu.addAction(empty_action)
+
+        menu.addSeparator()
+        new_action = QAction(t("collection.menu.new"), menu)
+        new_action.triggered.connect(
+            lambda _checked=False: self.prompt_new_collection(parent)
+        )
+        menu.addAction(new_action)
+
+        editor_action = QAction(t("collection.menu.open_editor"), menu)
+        editor_action.triggered.connect(
+            lambda _checked=False: self.show_collections_window()
+        )
+        menu.addAction(editor_action)
+
+        if settings.collections_backend == "vault" and active_name:
+            obsidian_action = QAction(t("collection.menu.open_obsidian"), menu)
+            obsidian_action.triggered.connect(
+                lambda _checked=False: self.open_active_collection_in_obsidian()
+            )
+            menu.addAction(obsidian_action)
+
+    def select_standard_collection(self) -> None:
+        """Switch collecting target back to the default history mode."""
+        if not self._persist_active_collection(""):
+            return
+        self._sync_dictation_controls(self._dictation_mode)
+        if self._collections_window is not None:
+            self._collections_window.reload_collections()
+        if self._dictation_mode:
             self._ensure_history_panel()
             self.show_history_panel()
-            notify_service.notify(
-                t("notify.dictation.title"),
-                t("notify.dictation.mode_active"),
+
+    def select_collection(self, name: str) -> bool:
+        """Select a named collection, persist active_collection, and start collecting."""
+        cleaned = (name or "").strip()
+        if not cleaned:
+            self.select_standard_collection()
+            return True
+        if not self._persist_active_collection(cleaned):
+            return False
+        self._dictation_mode = True
+        self._sync_dictation_controls(True)
+        if self._collections_window is not None:
+            self._collections_window.reload_collections()
+        notify_service.notify(
+            t("collection.notify.title"),
+            t("collection.notify.active").format(name=cleaned),
+        )
+        return True
+
+    def prompt_new_collection(self, parent: Optional[QWidget] = None) -> Optional[str]:
+        """Prompt for a new collection name, create it and select it."""
+        host = parent or self._main_window
+        entered, ok = QInputDialog.getText(
+            host, t("collection.new.title"), t("collection.new.prompt")
+        )
+        if not ok or not entered.strip():
+            return None
+        return self.create_and_select_collection(entered, parent=host)
+
+    def create_and_select_collection(
+        self, name: str, *, parent: Optional[QWidget] = None
+    ) -> Optional[str]:
+        """Create a named collection in the configured store and activate it."""
+        cleaned = (name or "").strip()
+        if not cleaned:
+            return None
+        settings = FeatureSettings.from_config(self.config)
+        host = parent or self._main_window
+        try:
+            store = store_from_settings(settings)
+            created = store.get_or_create(cleaned)
+        except FileNotFoundError:
+            msg = t("collection.error.vault_missing").format(path=settings.collections_vault_dir)
+            QMessageBox.warning(host, t("collection.error.vault_missing_title"), msg)
+            return None
+        except ValueError as exc:
+            msg = t("collection.error.invalid_name").format(error=exc)
+            QMessageBox.warning(host, t("collection.new.title"), msg)
+            return None
+        except OSError as exc:
+            msg = t("collection.error.save_failed").format(error=exc)
+            QMessageBox.warning(host, t("collection.new.title"), msg)
+            return None
+
+        if not self.select_collection(created.name):
+            return None
+        return created.name
+
+    def _append_to_collection(self, name: str, text: str) -> bool:
+        """Append a dictation block to ``name``, preserving text on any error."""
+        if not text or not text.strip():
+            return False
+        settings = FeatureSettings.from_config(self.config)
+        try:
+            store = store_from_settings(settings)
+            store.append(name, text)
+        except FileNotFoundError:
+            # Keep the dictation available on the clipboard (and already in history).
+            try:
+                self.paste_service.clipboard_only(text)
+            except Exception:  # noqa: BLE001
+                logger.warning("Failed to copy dictation fallback to clipboard", exc_info=True)
+            msg = t("collection.error.vault_missing_dictation").format(
+                path=settings.collections_vault_dir, name=name
             )
+            self.show_tray_warning(t("collection.error.vault_missing_title"), msg)
+            notify_service.notify(
+                t("collection.error.vault_missing_title"), msg, urgency="critical"
+            )
+            return False
+        except (ValueError, OSError) as exc:
+            try:
+                self.paste_service.clipboard_only(text)
+            except Exception:  # noqa: BLE001
+                logger.warning("Failed to copy dictation fallback to clipboard", exc_info=True)
+            msg = t("collection.error.append_failed").format(name=name, error=exc)
+            self.show_tray_warning(t("collection.notify.title"), msg)
+            notify_service.notify(t("collection.notify.title"), msg, urgency="critical")
+            return False
+
+        notify_service.notify(
+            t("collection.notify.title"),
+            t("collection.notify.appended").format(name=name, count=len(text.split())),
+        )
+        if self._collections_window is not None:
+            self._collections_window.on_collection_appended(name)
+        return True
+
+    def open_active_collection_in_obsidian(self) -> bool:
+        """Open the active collection in Obsidian when vault mode is enabled."""
+        active_name = self._active_collection_name()
+        if not active_name:
+            return False
+        settings = FeatureSettings.from_config(self.config)
+        try:
+            store = store_from_settings(settings)
+            uri = store.obsidian_uri(active_name)
+        except FileNotFoundError:
+            msg = t("collection.error.vault_missing").format(path=settings.collections_vault_dir)
+            QMessageBox.warning(self._main_window, t("collection.error.vault_missing_title"), msg)
+            return False
+        except (ValueError, OSError) as exc:
+            msg = t("collection.error.read_failed").format(error=exc)
+            QMessageBox.warning(self._main_window, t("collection.window.title"), msg)
+            return False
+        if not uri:
+            return False
+        opened = QDesktopServices.openUrl(QUrl(uri))
+        if not opened:
+            candidate = store.root / f"{active_name}.md"
+            path = candidate if candidate.is_file() else store.root / f"{sanitize_name(active_name)}.md"
+            QMessageBox.warning(
+                self._main_window,
+                t("collection.window.title"),
+                t("collection.error.obsidian_open_failed").format(path=path),
+            )
+            return False
+        return True
+
+    def _ensure_collections_window(self) -> CollectionsWindow:
+        if self._collections_window is None:
+            window = CollectionsWindow(self.config)
+            window.use_as_prompt_requested.connect(self.open_collection_as_prompt)
+            window.use_in_compose_requested.connect(self.show_compose_window)
+            window.active_collection_changed.connect(self.select_collection)
+            _apply_window_icon(window)
+            self._collections_window = window
+        return self._collections_window
+
+    def show_collections_window(self, collection_name: Optional[str] = None) -> CollectionsWindow:
+        window = self._ensure_collections_window()
+        if collection_name and window.is_dirty and collection_name != window.current_collection:
+            window.select_collection(collection_name)
+        else:
+            window.reload_collections(select=collection_name)
+        window.show()
+        window.raise_()
+        window.activateWindow()
+        return window
+
+    def open_collection_as_prompt(self, text: str) -> bool:
+        """Hand collection text over to the prompt window if package P2 is present."""
+        handler = getattr(self, "show_prompt_window", None)
+        if callable(handler):
+            handler(text)
+            return True
+        if self._collections_window is not None:
+            self._collections_window.show_status(
+                t("collection.status.prompt_unavailable"), "warning"
+            )
+        return False
 
     def _on_dictation_merged(self, path: str) -> None:
         notify_service.notify(t("notify.dictation.title"), t("notify.dictation.merged").format(path=path))
@@ -1945,6 +2378,12 @@ class BlitztextApp(QObject):
         self._tts_window.show()
         self._tts_window.raise_()
         self._tts_window.activateWindow()
+
+    def show_prompt_window(self, text: str = "") -> None:
+        if self._prompt_window is None:
+            self._prompt_window = PromptWindow(self)
+            _apply_window_icon(self._prompt_window)
+        self._prompt_window.open_task(text)
 
     def _ensure_compose_window(self) -> ComposeWindow:
         if self._compose_window is None:
@@ -1986,6 +2425,10 @@ class BlitztextApp(QObject):
         self._tts_window = None
 
     def _on_history_count_changed(self, count: int) -> None:
+        # Refreshing an already empty panel during transcription also emits 0.
+        if self._history_count and not count:
+            self._remember_dictation("")
+        self._history_count = count
         if self._main_window is not None:
             self._main_window.set_history_count(count)
 
@@ -1998,6 +2441,7 @@ class BlitztextApp(QObject):
             window = MainWindow(self)
             _apply_window_icon(window)
             window.set_dictation_checked(self._dictation_mode)
+            window.set_active_collection(self._active_collection_name())
             if self._history_panel is not None:
                 window.set_history_count(self._history_panel.entry_count)
             window.update_state(self.state, self.current_workflow, self._tray_error_message)
@@ -2037,10 +2481,14 @@ class BlitztextApp(QObject):
         else:
             logger.debug("State unchanged: %s (%s)", new_state, reason)
         self.state = new_state
+        if new_state == "IDLE":
+            self._recording_routes_to_prompt = False
         self._on_state_changed()
 
     def _on_state_changed(self) -> None:
         self.update_tray_state()
+        if self._prompt_window is not None:
+            self._prompt_window.update_recording(self.state, self._recording_routes_to_prompt)
         if self._main_window is not None:
             self._main_window.update_state(self.state, self.current_workflow, self._tray_error_message)
 
@@ -2079,6 +2527,8 @@ class BlitztextApp(QObject):
 
     def show_tray_error(self, title: str, message: str) -> None:
         self._tray_error_message = message
+        if self._recording_routes_to_prompt:
+            self._prompt_window.show_message("prompt.record_error", "error")
         self.update_tray_state()
         self.tray_icon.showMessage(title, message, QSystemTrayIcon.MessageIcon.Critical, 10000)
 
@@ -2093,6 +2543,11 @@ class BlitztextApp(QObject):
                 error="Aufnahme-Prozess konnte nicht sicher gestoppt werden."
             ))
             return
+        collections_window = getattr(self, "_collections_window", None)
+        if collections_window is not None:
+            if not collections_window.close():
+                return
+            self._collections_window = None
         self.stop_hotkey_worker()
         if self._tts_window is not None:
             self._tts_window.close()
@@ -2102,6 +2557,9 @@ class BlitztextApp(QObject):
             self._history_panel = None
         if self._compose_window is not None:
             self._compose_window.close()
+        if getattr(self, "_prompt_window", None) is not None:
+            self._prompt_window.update_recording("IDLE", False)
+            self._prompt_window.close()
         if self._main_window is not None:
             self._main_window.hide()
             self._main_window = None
@@ -2121,6 +2579,25 @@ def _finish_hotkey_shutdown(blitztext, exit_code: int, join_timeout_ms: int = 70
     logging.error("Hotkey thread still running after %d ms; exiting without Qt teardown", join_timeout_ms)
     logging.shutdown()
     os._exit(exit_code)
+
+
+def install_signal_handlers(quit_callback: Callable[[], None], parent: Optional[QObject] = None) -> QTimer:
+    """Quit via quit_callback on SIGINT/SIGTERM (Ctrl+C, systemd stop).
+
+    Qt's event loop blocks Python signal handling, so an idle timer hands
+    control back to the interpreter regularly. Keep the returned timer alive.
+    """
+    def _handler(signum, _frame) -> None:
+        logger.info("Received signal %s; quitting", signum)
+        quit_callback()
+
+    signal.signal(signal.SIGINT, _handler)
+    signal.signal(signal.SIGTERM, _handler)
+    timer = QTimer(parent)
+    timer.setInterval(250)
+    timer.timeout.connect(lambda: None)
+    timer.start()
+    return timer
 
 
 def main() -> int:
@@ -2172,11 +2649,20 @@ def main() -> int:
     except Exception as exc:  # pragma: no cover - rein kosmetisch
         logging.warning("Theme/App-Icon konnte nicht angewendet werden: %s", exc)
 
+    guard = SingleInstance()
+    holder: list = []
+    if not guard.acquire(lambda: holder and holder[0].show_main_window()):
+        logging.info("Blitztext is already running; brought the existing window to the front")
+        return 0
+
     blitztext = BlitztextApp(app)
+    holder.append(blitztext)
+    signal_timer = install_signal_handlers(blitztext.quit_app, app)  # noqa: F841
     blitztext.show_main_window()
     blitztext._ensure_main_window().show_upgrade_hint(blitztext.config)
 
     exit_code = app.exec()
+    guard.release()
 
     return _finish_hotkey_shutdown(blitztext, exit_code)
 
