@@ -2,7 +2,8 @@
 
 Format: optional ``## Group`` headings, one ``### Title`` per snippet, and the
 first fenced code block below the title is the command. Snippets that look like
-they contain a secret are never returned by :func:`load_snippets`.
+they contain a secret are never returned by :func:`load_snippets`; broken ones
+(no closing fence, control characters) are dropped and counted.
 
 See docs/snippets-and-settings-transfer.md.
 """
@@ -11,6 +12,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
