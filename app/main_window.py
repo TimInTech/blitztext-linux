@@ -11,7 +11,7 @@ from PyQt6.QtGui import (QBrush, QCloseEvent, QColor, QConicalGradient,
                          QEnterEvent, QFontMetrics, QIcon, QKeySequence, QLinearGradient,
                          QMouseEvent, QPainter, QPainterPath, QPen, QShortcut,
                          QRadialGradient)
-from PyQt6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, QFrame,
+from PyQt6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFrame,
                              QHBoxLayout, QLabel,
                              QLayout, QListView, QPushButton, QSizePolicy, QStyle, QStyleOptionButton,
                              QVBoxLayout, QWidget)
@@ -19,15 +19,15 @@ from PyQt6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, Q
 from app import theme
 from app.i18n import t
 from app.llm_service import LLM_WORKFLOWS, WorkflowType
+from app.transcribe import (DEFAULT_OPENAI_CLOUD_TRANSCRIBE_MODEL,
+                            DEFAULT_OPENROUTER_TRANSCRIBE_MODEL)
 from app.writing_presets import WRITING_PRESET_KEYS
 
-_WORKFLOW_ORDER = [
-    WorkflowType.TRANSCRIPTION,
-    WorkflowType.LOCAL,
+_AI_ACTIONS = (
     WorkflowType.TEXT_IMPROVER,
     WorkflowType.DAMPF_ABLASSEN,
     WorkflowType.EMOJI_TEXT,
-]
+)
 
 # RecordButton geometry, relative to the widget center. Face and microphone
 # artwork keep their design coordinates and are scaled to _FACE_DIAMETER.
@@ -58,13 +58,10 @@ _MIC_BODY = _mic_body_path()
 # Main window: a single frameless surface holds header, microphone, status and
 # tools. The window margins only reserve the measured reach of its shadow.
 _SHADOW_MARGINS = (10, 6, 10, 14)  # left, top, right, bottom
-# Quick choices only; the full list stays in the settings dialog.
-_PROVIDER_ORDER = ("openai", "openrouter")  # "custom" is added while it is active
-_MODEL_ORDER = ("tiny", "base", "small", "medium", "large-v3-turbo")
 # Leave room for three touch targets, the count badge and the collection switch.
-_PANEL_MIN_WIDTH = 240
-_PANEL_PADDING = (10, 4, 10, 4)
-_TOOL_GAP = 4
+_PANEL_MIN_WIDTH = 212
+_PANEL_PADDING = (4, 4, 4, 4)
+_TOOL_GAP = 2
 
 
 class RecordButton(QPushButton):
@@ -333,7 +330,7 @@ class HistoryButton(PanelButton):
 
     def badge_geometry(self):
         font = self.font()
-        font.setPixelSize(9)
+        font.setPixelSize(9 if self.count < 100 else 8)
         font.setBold(True)
         label = str(self.count) if self.count <= 999 else "999+"
         width = max(15, QFontMetrics(font).horizontalAdvance(label) + 4)
@@ -359,39 +356,6 @@ class HistoryButton(PanelButton):
         painter.drawText(badge, Qt.AlignmentFlag.AlignCenter, label)
 
 
-class ModeButton(PanelButton):
-    """Single-line selection with room reserved for both icons."""
-
-    def __init__(self, parent):
-        super().__init__(parent)
-        self.arrow = QIcon(str(theme.ASSETS_DIR / "chevron-down.svg"))
-
-    def value_rect(self):
-        return self.rect().adjusted(31, 0, -25, 0)
-
-    def display_text(self):
-        metrics = self.fontMetrics()
-        width = self.value_rect().width()
-        value = self.text()
-        if metrics.horizontalAdvance(value) > width:
-            # Keep the entire model identifier when the extra brand name will not fit.
-            value = value.replace("Whisper ", "", 1)
-        return metrics.elidedText(value, Qt.TextElideMode.ElideMiddle, width)
-
-    def paintEvent(self, event):  # noqa: N802
-        option = QStyleOptionButton()
-        self.initStyleOption(option)
-        option.text = ""
-        option.icon = QIcon()
-        painter = QPainter(self)
-        self.style().drawControl(QStyle.ControlElement.CE_PushButton, option, painter, self)
-        self.icon().paint(painter, 8, (self.height() - 17) // 2, 17, 17)
-        painter.setPen(QColor(theme.APP_TEXT))
-        painter.drawText(self.value_rect(), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                         self.display_text())
-        self.arrow.paint(painter, self.width() - 21, (self.height() - 14) // 2, 14, 14)
-
-
 class DictationSwitch(QCheckBox):
     """Keep native checkbox semantics and show state by position and colour."""
 
@@ -405,27 +369,8 @@ class DictationSwitch(QCheckBox):
         painter.drawEllipse(QPointF(20 if on else 10, self.height() / 2), 5, 5)
 
 
-class DictationPopup(QFrame):
-    def __init__(self, owner: "MainWindow") -> None:
-        super().__init__(owner, Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint)
-        self.setObjectName("dictationPopup")
-        self.setFixedWidth(248)
-        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-
-    def keyPressEvent(self, event) -> None:  # noqa: N802
-        if event.key() == Qt.Key.Key_Escape:
-            self.hide()
-            event.accept()
-            return
-        super().keyPressEvent(event)
-
-
 class MainWindow(QWidget):
-    """One frameless surface with header, microphone, status and tools.
-
-    Secondary options stay in a transient popup and never enlarge the surface.
-    """
+    """One frameless surface with header, microphone, status and tools."""
 
     def __init__(self, controller, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
@@ -434,7 +379,7 @@ class MainWindow(QWidget):
         self._state = "IDLE"
         self._rec_start: Optional[float] = None
         self._last_ai_workflow = WorkflowType.TEXT_IMPROVER
-        self._preferred_workflow = WorkflowType.LOCAL
+        self._preferred_workflow = self._workflow = WorkflowType.LOCAL
         self.setWindowTitle(t("app.name"))
         # The panel draws its own title and window controls.
         self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint)
@@ -448,7 +393,6 @@ class MainWindow(QWidget):
         self._inactive = False
         self._exposed = True
         self.update_state("IDLE", None, None)
-        self._refresh_mode_summary()
 
     @staticmethod
     def _qss() -> str:
@@ -473,10 +417,10 @@ class MainWindow(QWidget):
         self._title_label = QLabel(self.windowTitle(), self._main_panel)
         self._title_label.setObjectName("panelTitle")
         self.windowTitleChanged.connect(self._title_label.setText)
-        header.addWidget(self._title_label)
-        header.addStretch(1)
+        self._title_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        header.addWidget(self._title_label, 1)
         status = QHBoxLayout()
-        status.setSpacing(4)
+        status.setSpacing(2)
         status.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._rec_indicator = QLabel("●")
         status.addWidget(self._rec_indicator)
@@ -487,11 +431,11 @@ class MainWindow(QWidget):
         self._timer_label.setObjectName("timerLabel")
         status.addWidget(self._timer_label)
         header.addLayout(status)
-        header.addStretch(1)
+        header.addSpacing(2)
         # Rarely needed: a small header control instead of a full toolbar slot.
         self._btn_settings = self._window_button(
             "settings", t("mainwindow.tooltip.settings"),
-            self._controller.show_settings_dialog,
+            self._open_settings,
         )
         header.addWidget(self._btn_settings)
         self._btn_minimize = self._window_button(
@@ -512,10 +456,18 @@ class MainWindow(QWidget):
         panel.addWidget(self._btn_toggle, 0, Qt.AlignmentFlag.AlignHCenter)
         panel.addSpacing(4)
         controls = QVBoxLayout()
-        controls.setSpacing(4)
+        controls.setSpacing(8)
         panel.addLayout(controls)
         switch = QHBoxLayout()
         switch.setSpacing(0)
+        self._route = QLabel(self._main_panel)
+        self._route.setFixedSize(26, 33)
+        self._route.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        switch.addWidget(self._route)
+        self._hotkey_route = QLabel(self._main_panel)
+        self._hotkey_route.setObjectName("audioRoute")
+        self._hotkey_route.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        switch.addWidget(self._hotkey_route, 1)
         self._seg_local = self._segment_button(t("mainwindow.mode.switch.local"), "left")
         self._seg_ai = self._segment_button(t("mainwindow.mode.switch.ai"), "right")
         self._seg_local.setToolTip(t("mainwindow.mode.switch.local.tip"))
@@ -527,24 +479,12 @@ class MainWindow(QWidget):
         self._seg_local.clicked.connect(lambda _c=False: self._set_ai_mode(False))
         self._seg_ai.clicked.connect(lambda _c=False: self._set_ai_mode(True))
         controls.addLayout(switch)
-        # The state line is a button: it opens the details for the chosen side.
-        self._mode_label = ModeButton(self._main_panel)
-        self._mode_label.setObjectName("modeLabel")
-        self._btn_options = self._mode_label
-        self._mode_label.setFixedHeight(theme.TOOL_BUTTON_SIZE)
-        self._mode_label.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self._mode_label.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._mode_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-        self._mode_label.clicked.connect(self._show_options_popup)
-        controls.addWidget(self._mode_label)
         self._action_combo = QComboBox(self._main_panel)
         self._action_combo.setObjectName("actionMenu")
         self._action_combo.setToolTip(t("mainwindow.tooltip.workflow"))
         self._action_combo.setAccessibleName(t("mainwindow.tooltip.workflow"))
-        for workflow in _WORKFLOW_ORDER:
-            if workflow in LLM_WORKFLOWS:
-                name = t(f"mainwindow.mode.{workflow.value}")
-                self._action_combo.addItem(name, userData=workflow)
+        for workflow in _AI_ACTIONS:
+            self._action_combo.addItem(t(f"mainwindow.mode.{workflow.value}"), userData=workflow)
         self._action_combo.currentIndexChanged.connect(self._on_action_changed)
         self._preset_combo = QComboBox(self._main_panel)
         self._preset_combo.setObjectName("actionMenu")
@@ -560,7 +500,7 @@ class MainWindow(QWidget):
         self._preset_index = self._preset_combo.currentIndex()
         self._preset_combo.currentIndexChanged.connect(self._on_preset_changed)
         menus = QHBoxLayout()
-        menus.setSpacing(6)
+        menus.setSpacing(4)
         for menu in (self._action_combo, self._preset_combo):
             menu.setView(QListView(menu))
             menu.view().setMinimumHeight(menu.count() * 24 + 10)
@@ -590,8 +530,9 @@ class MainWindow(QWidget):
         self._btn_discard.clicked.connect(self._on_discard_clicked)
         discard_container = QWidget(self._main_panel)
         discard_container.setObjectName("discardContainer")
-        discard_container.setFixedWidth(86)
+        discard_container.setFixedWidth(82)
         discard_row = QHBoxLayout(discard_container)
+        discard_row.setSpacing(0)
         discard_row.setContentsMargins(0, 0, 0, 0)
         self._btn_dictation = DictationSwitch(t("mainwindow.button.dictation"), discard_container)
         self._btn_dictation.setObjectName("dictationToggle")
@@ -621,21 +562,25 @@ class MainWindow(QWidget):
         controls.addLayout(tools)
         self._hint = QFrame(self._main_panel)
         self._hint.setObjectName("hintCard")
-        hint_layout = QHBoxLayout(self._hint)
-        hint_layout.setContentsMargins(6, 2, 6, 2)
-        hint_layout.setSpacing(4)
-        hint = QLabel(t("mainwindow.hint"))
-        hint_layout.addWidget(hint, 1)
-        self._understood = PanelButton(t("mainwindow.understood"))
-        self._understood.setObjectName("promptButton")
-        self._understood.clicked.connect(self._hint.hide)
-        hint_layout.addWidget(self._understood)
-        controls.addWidget(self._hint)
+        hint_layout = QVBoxLayout(self._hint)
+        hint_layout.setContentsMargins(5, 1, 5, 1)
+        hint_layout.setSpacing(1)
+        self._hint_text = QLabel()
+        self._hint_text.setWordWrap(True)
+        self._hint_text.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        hint_layout.addWidget(self._hint_text, 1)
+        actions = QHBoxLayout()
+        self._hint_settings = PanelButton(t("mainwindow.hint.open"))
+        self._hint_settings.setObjectName("promptButton")
+        self._hint_settings.clicked.connect(self._open_hint_settings)
+        actions.addWidget(self._hint_settings)
+        self._understood = self._window_button("close", t("button.dismiss"), self._dismiss_hint)
+        actions.addWidget(self._understood)
+        hint_layout.addLayout(actions)
         self._hint.hide()
         root.addWidget(self._main_panel)
-        self._setup_options_popup()
         self._setup_result(discard_container)
-        order = (self._btn_toggle, self._seg_local, self._seg_ai, self._mode_label,
+        order = (self._btn_toggle, self._hint_settings, self._understood, self._seg_local, self._seg_ai,
                  self._action_combo, self._preset_combo, self._btn_edit_text, self._btn_history,
                  self._btn_tts, self._btn_dictation, self._btn_discard,
                  self._btn_settings, self._btn_minimize, self._btn_close)
@@ -643,23 +588,40 @@ class MainWindow(QWidget):
             self.setTabOrder(first, second)
         self._btn_toggle.setFocus()
 
+    def _open_settings(self):
+        self._dismiss_hint()
+        self._controller.show_settings_dialog()
+
+    def _open_hint_settings(self):
+        self._dismiss_hint()
+        self._controller.show_settings_dialog(self._hint_tab)
+
+    def _dismiss_hint(self):
+        if not self._hint.isHidden():
+            self._restore_controls(self._hint)
+
     def show_upgrade_hint(self, config):
-        if (not config.ui_upgrade_hint_seen and self.isVisible() and self._state == "IDLE"
-                and not self._seg_ai.isChecked()):
-            self._hint.show()
-            config.mark_ui_upgrade_hint_seen()
+        if (config.ui_upgrade_hint_seen or not self.isVisible() or self._state != "IDLE"
+                or self._seg_ai.isChecked() or self._result_entry is not None):
+            return
+        self._hint_text.setText(t("mainwindow.hint"))
+        self._hint_settings.hide()
+        self._cover_controls(self._hint)
+        config.mark_ui_upgrade_hint_seen()
 
     def _setup_result(self, discard_container):
         self._result_entry = None
-        self._result_controls = (self._seg_local, self._seg_ai, self._mode_label, self._action_combo,
-                                 self._preset_combo, discard_container,
-                                 self._btn_edit_text, self._btn_history, self._btn_tts)
+        self._controls = (
+            self._route, self._hotkey_route, self._seg_local, self._seg_ai,
+            self._action_combo, self._preset_combo, discard_container,
+            self._btn_edit_text, self._btn_history, self._btn_tts,
+        )
         self._result_card = QFrame(self._main_panel)
         self._result_card.setObjectName("resultCard")
         self._result_card.hide()
         layout = QVBoxLayout(self._result_card)
-        layout.setContentsMargins(6, 4, 6, 4)
-        layout.setSpacing(3)
+        layout.setContentsMargins(4, 1, 4, 1)
+        layout.setSpacing(1)
         head = QHBoxLayout()
         self._copy_result = PanelButton(t("result.copied"))
         self._copy_result.setObjectName("copyResult")
@@ -696,26 +658,11 @@ class MainWindow(QWidget):
         if not self.isVisible() or self.isMinimized() or self._state != "IDLE":
             return
         self.dismiss_result()
-        self.hide_options_popup()
+        self._dismiss_hint()
         self._result_entry = entry
         self._copy_result.setText(t("result.editor" if in_editor else "result.copied"))
         self.refresh_result(can_rewrite)
-        # Keep the microphone and the window geometry stable. Hidden controls
-        # reserve their space but cannot receive keyboard or pointer input.
-        self.layout().activate()
-        self._main_panel.layout().activate()
-        rect = self._seg_local.geometry().united(self._btn_tts.geometry())
-        rect.setRight(self._mode_label.geometry().right())
-        self._result_card.setGeometry(rect)
-        self._replaced = [w for w in self._result_controls if not w.isHidden()]
-        for widget in self._replaced:
-            policy = widget.sizePolicy()
-            policy.setRetainSizeWhenHidden(True)
-            widget.setSizePolicy(policy)
-            widget.hide()
-        self._result_card.show()
-        self._result_card.raise_()
-        self._result_card.layout().activate()
+        self._cover_controls(self._result_card)
         words = entry.text.strip()[:256].split() or [""]
         metrics = self._preview.fontMetrics()
         width = self._preview.width() - 3
@@ -753,9 +700,30 @@ class MainWindow(QWidget):
         self._result_timer.stop()
         self._result_entry = None
         self._preview.clear()
-        if self.focusWidget() and self._result_card.isAncestorOf(self.focusWidget()):
+        self._restore_controls(self._result_card)
+
+    def _cover_controls(self, card):
+        # Keep the microphone and the window geometry stable. Hidden controls
+        # reserve their space but cannot receive keyboard or pointer input.
+        self.layout().activate()
+        self._main_panel.layout().activate()
+        rect = self._route.geometry().united(self._btn_tts.geometry())
+        rect.setRight(self._seg_ai.geometry().right())
+        card.setGeometry(rect)
+        self._replaced = [w for w in self._controls if not w.isHidden()]
+        for widget in self._replaced:
+            policy = widget.sizePolicy()
+            policy.setRetainSizeWhenHidden(True)
+            widget.setSizePolicy(policy)
+            widget.hide()
+        card.show()
+        card.raise_()
+        card.layout().activate()
+
+    def _restore_controls(self, card):
+        if self.focusWidget() and card.isAncestorOf(self.focusWidget()):
             self._btn_toggle.setFocus()
-        self._result_card.hide()
+        card.hide()
         for widget in self._replaced:
             policy = widget.sizePolicy()
             policy.setRetainSizeWhenHidden(False)
@@ -778,6 +746,9 @@ class MainWindow(QWidget):
             self._controller.rewrite_result(entry)
 
     def keyPressEvent(self, event):  # noqa: N802
+        if event.key() == Qt.Key.Key_Escape and self._hint.isVisible():
+            self._dismiss_hint()
+            return
         if event.key() == Qt.Key.Key_Escape and self._result_entry is not None:
             self.dismiss_result()
             return
@@ -810,102 +781,8 @@ class MainWindow(QWidget):
         button.clicked.connect(lambda _checked=False: callback())
         return button
 
-    def _setup_options_popup(self) -> None:
-        self._options_popup = DictationPopup(self)
-        outer = QVBoxLayout(self._options_popup)
-        outer.setContentsMargins(16, 16, 16, 20)
-        self._popup_surface = QFrame(self._options_popup)
-        self._popup_surface.setObjectName("popupSurface")
-        theme.soft_shadow(self._popup_surface, 30, 8, 185)
-        outer.addWidget(self._popup_surface)
-        popup = QVBoxLayout(self._popup_surface)
-        popup.setContentsMargins(12, 12, 12, 12)
-        popup.setSpacing(8)
-        self._popup_title = QLabel("", self._popup_surface)
-        self._popup_title.setObjectName("popupTitle")
-        popup.addWidget(self._popup_title)
-        # The master list keeps every workflow; the user only sees the two sides of the
-        # switch and, on the AI side, the action list below.
-        self._workflow_combo = QComboBox(self._popup_surface)
-        self._workflow_combo.setObjectName("popupCombo")
-        self._workflow_combo.setAccessibleName(t("mainwindow.tooltip.workflow"))
-        for workflow in _WORKFLOW_ORDER:
-            self._workflow_combo.addItem(t(f"workflow.{workflow.value}.name"), userData=workflow)
-        self._workflow_combo.setCurrentIndex(self._workflow_combo.findData(WorkflowType.LOCAL))
-        self._workflow_combo.currentIndexChanged.connect(self._on_workflow_changed)
-        self._workflow_combo.hide()
-        self._provider_combo = QComboBox(self._popup_surface)
-        self._provider_combo.setObjectName("popupCombo")
-        self._provider_combo.setToolTip(t("mainwindow.tooltip.provider"))
-        self._provider_combo.setAccessibleName(t("mainwindow.tooltip.provider"))
-        for provider in _PROVIDER_ORDER:
-            self._provider_combo.addItem(t(f"mainwindow.provider.{provider}"), userData=provider)
-        self._provider_combo.currentIndexChanged.connect(self._on_provider_changed)
-        self._caption_provider = self._caption("provider")
-        popup.addWidget(self._caption_provider)
-        # Keep the selection model for controller updates; expose direct choices.
-        self._provider_combo.hide()
-        self._providers = QButtonGroup(self)
-        choices = QHBoxLayout()
-        choices.setSpacing(0)
-        for index, side in enumerate(("left", "right")):
-            button = self._segment_button(self._provider_combo.itemText(index), side)
-            self._providers.addButton(button, index)
-            choices.addWidget(button)
-        self._providers.idClicked.connect(self._provider_combo.setCurrentIndex)
-        popup.addLayout(choices)
-        self._model_combo = QComboBox(self._popup_surface)
-        self._model_combo.setObjectName("popupCombo")
-        self._model_combo.setToolTip(t("mainwindow.tooltip.model"))
-        self._model_combo.setAccessibleName(t("mainwindow.tooltip.model"))
-        for model in _MODEL_ORDER:
-            self._add_model_item(model)
-        self._model_combo.currentIndexChanged.connect(self._on_model_changed)
-        self._caption_model = self._caption("model")
-        self._caption_model.setToolTip(self._model_combo.toolTip())
-        popup.addWidget(self._caption_model)
-        popup.addWidget(self._model_combo)
-        self._btn_done = PanelButton(t("mainwindow.button.done"), self._popup_surface)
-        self._btn_done.setObjectName("doneButton")
-        self._btn_done.clicked.connect(self._options_popup.hide)
-        popup.addWidget(self._btn_done)
-        self._sync_mode_widgets()
-        self._options_popup.adjustSize()
-        self._options_popup.hide()
-
-    def _place_options_popup(self) -> None:
-        """Open adjacent to the selection, keeping the popup on its screen."""
-        button = self._mode_label
-        anchor = button.mapToGlobal(QPoint(button.width() // 2, button.height()))
-        self._options_popup.adjustSize()
-        width, height = self._options_popup.width(), self._options_popup.height()
-        position = QPoint(anchor.x() - width // 2, anchor.y() + 2)
-        screen = QApplication.screenAt(anchor) or QApplication.primaryScreen()
-        if screen:
-            area = screen.availableGeometry().adjusted(4, 4, -4, -4)
-            if anchor.y() - button.height() - height - 2 >= area.top() or position.y() + height > area.bottom():
-                position.setY(anchor.y() - button.height() - height - 2)
-            position.setX(max(area.left(), min(position.x(), area.right() - width)))
-            position.setY(max(area.top(), min(position.y(), area.bottom() - height)))
-        self._options_popup.move(position)
-
-    def _show_options_popup(self) -> None:
-        self._place_options_popup()
-        self._options_popup.show()
-        self._options_popup.raise_()
-        target = self._providers.checkedButton()
-        if not target or not target.isVisible():
-            target = self._model_combo
-        (target if target.isEnabled() else self._btn_done).setFocus(Qt.FocusReason.PopupFocusReason)
-
     def _selected_workflow(self) -> WorkflowType:
-        workflow = self._workflow_combo.currentData()
-        return workflow if isinstance(workflow, WorkflowType) else WorkflowType.LOCAL
-
-    @pyqtSlot()
-    def _on_workflow_changed(self) -> None:
-        self._preferred_workflow = self._selected_workflow()
-        self._sync_mode_widgets()
+        return self._workflow if isinstance(self._workflow, WorkflowType) else WorkflowType.LOCAL
 
     def _segment_button(self, text: str, side: str) -> QPushButton:
         button = PanelButton(text, self._main_panel)
@@ -921,137 +798,65 @@ class MainWindow(QWidget):
             self._sync_mode_widgets()
             return  # Keep the exact active AI action (e.g. EMOJI_TEXT).
         workflow = self._last_ai_workflow if ai else WorkflowType.LOCAL
-        index = self._workflow_combo.findData(workflow)
-        if index >= 0:
-            self._workflow_combo.setCurrentIndex(index)
-        self._sync_mode_widgets()
+        self._preferred_workflow = workflow
+        self._select_workflow(workflow)
 
     @pyqtSlot()
     def _on_action_changed(self) -> None:
         workflow = self._action_combo.currentData()
-        index = self._workflow_combo.findData(workflow)
-        if index >= 0 and workflow != self._selected_workflow():
-            self._workflow_combo.setCurrentIndex(index)
+        if workflow in LLM_WORKFLOWS:
+            self._preferred_workflow = workflow
+            self._select_workflow(workflow)
+
+    def _select_workflow(self, workflow: WorkflowType) -> None:
+        self._workflow = workflow
+        self._sync_mode_widgets()
 
     def _sync_mode_widgets(self) -> None:
-        """Make the switch, the popup fields and the state line agree with the workflow."""
-        if not hasattr(self, "_btn_done") or not hasattr(self, "_seg_ai"):
-            return
         workflow = self._selected_workflow()
         ai = workflow in LLM_WORKFLOWS
-        improver = workflow == WorkflowType.TEXT_IMPROVER
         if ai:
+            self._dismiss_hint()
             self._last_ai_workflow = workflow
-        self._seg_ai.setChecked(ai)
-        self._seg_local.setChecked(not ai and not self._cloud_audio())
-        self._action_combo.blockSignals(True)
-        index = self._action_combo.findData(workflow)
-        if index >= 0:
-            self._action_combo.setCurrentIndex(index)
-        self._action_combo.blockSignals(False)
-        # Fields that do not apply disappear instead of being greyed out.
-        for widget in (self._action_combo, self._caption_provider, *self._providers.buttons()):
-            widget.setVisible(ai)
-        self._preset_combo.setVisible(improver)
-        if ai:
-            self._hint.hide()
-        self._refresh_mode_summary()
-        if self._options_popup.isVisible():
-            self._place_options_popup()  # grew or shrank: keep the bottom edge anchored
-        else:
-            self._options_popup.adjustSize()
+            self._action_combo.blockSignals(True)
+            self._action_combo.setCurrentIndex(self._action_combo.findData(workflow))
+            self._action_combo.blockSignals(False)
+        self._action_combo.setVisible(ai)
+        self._preset_combo.setVisible(workflow == WorkflowType.TEXT_IMPROVER)
+        self.refresh_audio_route()
 
-    def _cloud_audio(self) -> str:
-        workflow = self._selected_workflow()
-        if workflow == WorkflowType.LOCAL or (workflow == WorkflowType.TRANSCRIPTION and self._state == "IDLE"):
-            return ""
+    def refresh_audio_route(self) -> None:
+        """Show speech recognition separately from optional text processing."""
+        self.dismiss_result()
+        self._dismiss_hint()
         config = getattr(self._controller, "config", None)
-        return {"openrouter": "OpenRouter", "openai-cloud": "OpenAI"}.get(getattr(config, "backend", ""), "")
-
-    def _refresh_mode_summary(self) -> None:
-        """One line under the status: what the next recording will do."""
-        if not hasattr(self, "_mode_label") or not hasattr(self, "_model_combo"):
-            return
+        backend = getattr(config, "backend", "openai-whisper")
         workflow = self._selected_workflow()
-        model = self._model_combo.currentData() or ""
-        if workflow in LLM_WORKFLOWS:
-            parts = [t("mainwindow.mode.cloud"), self._provider_combo.currentText()]
-            self._providers.setExclusive(False)
-            for button in self._providers.buttons():
-                button.setChecked(self._providers.id(button) == self._provider_combo.currentIndex())
-            self._providers.setExclusive(True)
-        else:
-            parts = [t("mainwindow.mode.switch.local"), f"Whisper {model}".strip()]
         ai = workflow in LLM_WORKFLOWS
-        caption = t("mainwindow.pick_both" if ai else "mainwindow.pick_model")
-        cloud = self._cloud_audio()
+        hotkey = workflow == WorkflowType.TRANSCRIPTION and self._state != "IDLE"
+        cloud = backend in ("openrouter", "openai-cloud") and (ai or hotkey)
         if cloud:
-            audio = t("mainwindow.cloud_audio").format(provider=cloud)
-            caption = f"{caption} · {audio}" if ai else caption
-            parts = [t("mainwindow.cloud_text").format(provider=self._provider_combo.currentText()) if ai else audio]
-        self._caption_model.setText(t("mainwindow.local_model" if cloud else "mainwindow.caption.model"))
-        self._popup_title.setText(audio if cloud else t("mainwindow.mode.switch.ai" if ai else "mainwindow.mode.switch.local"))
-        self._mode_label.setText(" · ".join(p for p in parts if p))
-        route = "cloud" if ai or cloud else "local"
-        self._mode_label.setIcon(theme.create_ui_icon(route, theme.BLITZ_300, 17))
-        tip = t("mainwindow.tooltip.more" if ai else "mainwindow.local_tip")
-        description = f"{caption} · {self._mode_label.text()} · {tip}"
-        self._mode_label.setToolTip(f"{caption} · {self._mode_label.text()}\n{tip}")
-        self._mode_label.setAccessibleName(description)
-
-    def _caption(self, key: str) -> QLabel:
-        label = QLabel(t(f"mainwindow.caption.{key}"), self._popup_surface)
-        label.setObjectName("popupCaption")
-        return label
-
-    def _add_model_item(self, model: str) -> None:
-        self._model_combo.addItem(t("mainwindow.model.item").format(model=model), userData=model)
-
-    @pyqtSlot()
-    def _on_provider_changed(self) -> None:
-        self._refresh_mode_summary()
-        provider = self._provider_combo.currentData()
-        if provider:
-            self._controller.main_window_provider_changed(provider)
-
-    @pyqtSlot()
-    def _on_model_changed(self) -> None:
-        self._refresh_mode_summary()
-        model = self._model_combo.currentData()
-        if model:
-            self._controller.main_window_model_changed(model)
-
-    def hide_options_popup(self) -> None:
-        self._options_popup.hide()
-
-    def set_llm_provider(self, provider: str) -> None:
-        """Show the active provider without notifying the controller."""
-        self._provider_combo.blockSignals(True)
-        # A listed entry outside the quick choices (custom) is only valid while active.
-        for index in reversed(range(self._provider_combo.count())):
-            data = self._provider_combo.itemData(index)
-            if data not in _PROVIDER_ORDER and data != provider:
-                self._provider_combo.removeItem(index)
-        if self._provider_combo.findData(provider) < 0:
-            self._provider_combo.addItem(t(f"mainwindow.provider.{provider}"), userData=provider)
-        self._provider_combo.blockSignals(False)
-        self._select_silently(self._provider_combo, provider)
-
-    def set_model(self, model: str) -> None:
-        """Show the active Whisper model, adding it if it is not a quick choice."""
-        if self._model_combo.findData(model) < 0:
-            self._model_combo.blockSignals(True)
-            self._add_model_item(model)
-            self._model_combo.blockSignals(False)
-        self._select_silently(self._model_combo, model)
-
-    def _select_silently(self, combo: QComboBox, data: str) -> None:
-        index = combo.findData(data)
-        if index >= 0:
-            combo.blockSignals(True)
-            combo.setCurrentIndex(index)
-            combo.blockSignals(False)
-            self._refresh_mode_summary()
+            router = backend == "openrouter"
+            provider = t("mainwindow.provider.openrouter" if router else "mainwindow.provider.openai")
+            model = DEFAULT_OPENROUTER_TRANSCRIBE_MODEL if router else DEFAULT_OPENAI_CLOUD_TRANSCRIBE_MODEL
+            route = t("mainwindow.audio.cloud").format(provider=provider, model=model)
+            self._hotkey_route.setText(t("mainwindow.cloud_audio").format(provider=provider))
+        else:
+            local = "openai-whisper" if backend == "openai-whisper" else "faster-whisper"
+            route = t("mainwindow.audio.local").format(model=getattr(config, "model", "base"), backend=local)
+        if ai:
+            provider = getattr(config, "llm_provider", "openai")
+            route += "\n" + t("mainwindow.cloud_text").format(provider=t(f"mainwindow.provider.{provider}"))
+        icon = theme.create_ui_icon("cloud" if cloud else "local", theme.BLITZ_300, 18)
+        self._route.setPixmap(icon.pixmap(QSize(18, 18), self.devicePixelRatioF()))
+        self._route.setToolTip(route)
+        self._route.setAccessibleName(route)
+        self._hotkey_route.setToolTip(route)
+        self._hotkey_route.setVisible(cloud and hotkey)
+        for button, selected in ((self._seg_local, not ai and not cloud), (self._seg_ai, ai)):
+            button.setVisible(not (cloud and hotkey))
+            button.setChecked(selected)
+            button.setAccessibleDescription(route if selected else button.toolTip())
 
     @pyqtSlot()
     def _on_preset_changed(self) -> None:
@@ -1073,19 +878,16 @@ class MainWindow(QWidget):
 
     @pyqtSlot()
     def _on_discard_clicked(self) -> None:
-        self._options_popup.hide()
         self._controller.gui_discard()
 
     @pyqtSlot()
     def _on_dictation_clicked(self) -> None:
         self._controller.set_dictation_mode(self._btn_dictation.isChecked())
-        self._options_popup.hide()
 
     def update_state(self, state: str, workflow: Optional[WorkflowType], error: Optional[str]) -> None:
         self.dismiss_result()
         self._state = state
-        if state != "IDLE":
-            self._hint.hide()
+        self._dismiss_hint()
         recording = state == "RECORDING"
         busy = state in ("TRANSCRIBING", "LLM_REWRITING")
         self._btn_toggle.setText(t("mainwindow.stop" if recording else "mainwindow.start"))
@@ -1100,9 +902,7 @@ class MainWindow(QWidget):
             self._btn_discard.hide()
             self._btn_dictation.show()
         for control in (
-            self._workflow_combo, self._action_combo,
-            self._provider_combo, self._model_combo, self._preset_combo,
-            self._seg_local, self._seg_ai, *self._providers.buttons(),
+            self._action_combo, self._preset_combo, self._seg_local, self._seg_ai,
         ):
             control.setEnabled(state == "IDLE")
         if error:
@@ -1130,15 +930,8 @@ class MainWindow(QWidget):
             self._select_workflow(self._preferred_workflow)
         elif workflow is not None:
             self._select_workflow(workflow)
-
-    def _select_workflow(self, workflow: WorkflowType) -> None:
-        for index in range(self._workflow_combo.count()):
-            if self._workflow_combo.itemData(index) == workflow:
-                self._workflow_combo.blockSignals(True)
-                self._workflow_combo.setCurrentIndex(index)
-                self._workflow_combo.blockSignals(False)
-                self._sync_mode_widgets()
-                return
+        else:
+            self._sync_mode_widgets()
 
     def _set_status(self, text: str, color: str) -> None:
         self._status_label.setText(text)
@@ -1176,7 +969,7 @@ class MainWindow(QWidget):
 
     def hideEvent(self, event):  # noqa: N802
         self.dismiss_result()
-        self._hint.hide()
+        self._dismiss_hint()
         self._btn_toggle.sync_motion(False)
         self._timer.stop()
         super().hideEvent(event)
@@ -1231,12 +1024,10 @@ class MainWindow(QWidget):
         if any(url.isLocalFile() for url in urls):
             event.setDropAction(Qt.DropAction.CopyAction)
             event.accept()
-            self._hint.hide()
+            self._dismiss_hint()
             self.dismiss_result()
-            self.hide_options_popup()
             ImportDialog(urls, self._controller, self).show()
 
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
-        self._options_popup.hide()
         event.ignore()
         self.hide()

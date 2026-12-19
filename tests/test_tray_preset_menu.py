@@ -245,13 +245,10 @@ class TestMainWindowPresetSync:
         from app.workflows import WorkflowType
 
         window = self._open_window(tray_app)
-        window._btn_options.click()
-
-        for i in range(window._workflow_combo.count()):
-            wf = window._workflow_combo.itemData(i)
-            window._workflow_combo.setCurrentIndex(i)
+        for wf in WorkflowType:
+            window.update_state("IDLE", wf, None)
             assert window._preset_combo.isVisible() == (wf == WorkflowType.TEXT_IMPROVER), wf
-        window._options_popup.hide()
+
 
 # --- Goal 04: Tray und Hauptfenster zeigen dieselben Kernaktionen -----------
 
@@ -330,88 +327,104 @@ def test_goal_settings_rebuild_refreshes_service_in_open_compose(tray_app, monke
     assert compose._llm_service is tray_app.llm_service
 
 
+def _save_dialog(app, *, provider=None, model=None):
+    """Drive the production save and controller refresh without a nested event loop."""
+    from app.blitztext_linux import SettingsDialog
+
+    dialog = SettingsDialog(app.config)
+    if provider:
+        dialog.combo_llm_provider.setCurrentIndex(dialog.combo_llm_provider.findData(provider))
+    if model:
+        next(button for button in dialog.models.buttons() if button.text() == model).click()
+    with patch("app.blitztext_linux.QMessageBox") as box:
+        dialog.save_settings()
+    with patch("app.blitztext_linux.SettingsDialog", return_value=dialog), patch.object(
+        dialog, "exec", return_value=dialog.result()
+    ):
+        app.show_settings_dialog()
+    dialog.messages = box
+    return dialog
+
+
 @gui_only
 class TestModeSwitch:
     def test_provider_switch_needs_a_key_and_reverts_without_one(self, tray_app, monkeypatch):
         monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
-        main = tray_app._ensure_main_window()
+        tray_app._ensure_main_window()
         before = (tray_app.config.llm_provider, tray_app.config.llm_base_url)
 
-        tray_app.main_window_provider_changed("openrouter")
+        dialog = _save_dialog(tray_app, provider="openrouter")
 
         assert (tray_app.config.llm_provider, tray_app.config.llm_base_url) == before
-        assert main._provider_combo.currentData() == before[0]
+        assert dialog.combo_llm_provider.currentData() == before[0]
+        assert not dialog.result()
 
     def test_provider_switch_with_key_persists_and_rebuilds(self, tray_app, monkeypatch):
         monkeypatch.setenv("OPENROUTER_API_KEY", "dummy-not-a-real-key")
         main = tray_app._ensure_main_window()
         old_service = tray_app.llm_service
 
-        tray_app.main_window_provider_changed("openrouter")
+        _save_dialog(tray_app, provider="openrouter")
 
         assert tray_app.config.llm_provider == "openrouter"
         assert tray_app.config.llm_base_url == "https://openrouter.ai/api/v1"
         assert tray_app.config.openai_api_key_env == "OPENROUTER_API_KEY"
         assert tray_app.llm_service is not old_service
-        assert main._provider_combo.currentData() == "openrouter"
+        main._seg_ai.click()
+        assert "OpenRouter" in main._route.toolTip()
         on_disk = BlitztextConfig(config_dir=tray_app.config.config_dir)
         assert on_disk.llm_provider == "openrouter"
 
     def test_provider_switch_back_to_openai_restores_defaults(self, tray_app, monkeypatch):
         monkeypatch.setenv("OPENROUTER_API_KEY", "dummy-not-a-real-key")
         monkeypatch.setenv("OPENAI_API_KEY", "dummy-not-a-real-key")
-        tray_app.main_window_provider_changed("openrouter")
-        tray_app.main_window_provider_changed("openai")
+        _save_dialog(tray_app, provider="openrouter")
+        _save_dialog(tray_app, provider="openai")
 
         assert tray_app.config.llm_provider == "openai"
         assert tray_app.config.llm_base_url == ""
         assert tray_app.config.openai_api_key_env == "OPENAI_API_KEY"
 
-    def test_model_switch_persists_and_skips_noop(self, tray_app, monkeypatch):
-        monkeypatch.setattr(tray_app, "_confirm_model_download", lambda model: True)
-        tray_app.main_window_model_changed("tiny")
+    def test_model_switch_persists_without_confirmation(self, tray_app):
+        dialog = _save_dialog(tray_app, model="tiny")
+        assert dialog.download_warning.isHidden()
         assert tray_app.config.model == "tiny"
         assert BlitztextConfig(config_dir=tray_app.config.config_dir).model == "tiny"
 
-    def test_heavy_model_switch_asks_first_and_can_be_declined(self, tray_app, monkeypatch):
-        main = tray_app._ensure_main_window()
-        tray_app.config.model = "base"
-        asked = []
-        monkeypatch.setattr(
-            tray_app, "_confirm_model_download", lambda model: asked.append(model) or False
-        )
-
-        tray_app.main_window_model_changed("small")
-
-        assert asked == ["small"]
+    def test_heavy_model_switch_asks_first_and_can_be_declined(self, tray_app):
+        dialog = _save_dialog(tray_app, model="small")
+        assert not dialog.download_warning.isHidden()
+        assert "small" in dialog.download_warning.text()
+        assert dialog.save_button.isHidden() and not dialog.confirm_button.isHidden()
+        assert not dialog.result()
+        dialog.reject()
         assert tray_app.config.model == "base"
-        assert main._model_combo.currentData() == "base"
+        assert not tray_app.config.config_file.exists()
 
 
 @gui_only
 class TestModeSwitchHardening:
-    def test_leaving_a_custom_endpoint_never_overwrites_it(self, tray_app, monkeypatch):
-        monkeypatch.setenv("OPENROUTER_API_KEY", "dummy-not-a-real-key")
+    def test_rejected_switch_restores_custom_endpoint_and_key(self, tray_app, monkeypatch):
+        monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
         cfg = tray_app.config
         cfg.llm_provider = "custom"
         cfg.llm_base_url = "https://llm.example.org/v1"
         cfg.openai_api_key_env = "MY_CUSTOM_KEY"
-        tray_app._ensure_main_window().set_llm_provider("custom")
-
-        tray_app.main_window_provider_changed("openrouter")
-
+        cfg.llm_model = "my-model"
+        dialog = _save_dialog(tray_app, provider="openrouter")
+        dialog.messages.warning.assert_called_once()
         assert (cfg.llm_provider, cfg.llm_base_url, cfg.openai_api_key_env) == (
             "custom", "https://llm.example.org/v1", "MY_CUSTOM_KEY")
-        assert tray_app._main_window._provider_combo.currentData() == "custom"
+        assert dialog.combo_llm_provider.currentData() == "custom"
+        assert dialog.edit_base_url.text() == cfg.llm_base_url
+        assert dialog.edit_api_key_env.text() == cfg.openai_api_key_env
+        assert dialog.edit_llm_model.text() == cfg.llm_model
 
-    def test_custom_is_not_a_target_of_the_quick_switch(self, tray_app, monkeypatch):
-        monkeypatch.setenv("OPENAI_API_KEY", "dummy-not-a-real-key")
+    def test_custom_endpoint_never_inherits_a_stale_url(self, tray_app):
         cfg = tray_app.config
-        cfg.llm_provider = "openai"
         cfg.llm_base_url = "https://stale.example.org/v1"
-
-        tray_app.main_window_provider_changed("custom")
-
+        dialog = _save_dialog(tray_app, provider="custom")
+        dialog.messages.critical.assert_called_once()
         assert cfg.llm_provider == "openai"
 
     def test_custom_key_variable_survives_openai_openrouter_round_trip(self, tray_app, monkeypatch):
@@ -421,59 +434,48 @@ class TestModeSwitchHardening:
         cfg.llm_provider = "openai"
         cfg.openai_api_key_env = "WORK_OPENAI_KEY"
 
-        tray_app.main_window_provider_changed("openrouter")
-        tray_app.main_window_provider_changed("openai")
+        _save_dialog(tray_app, provider="openrouter")
+        _save_dialog(tray_app, provider="openai")
 
         assert cfg.openai_api_key_env == "WORK_OPENAI_KEY"
         assert cfg.llm_base_url == ""
 
     def test_failed_provider_save_restores_state_and_combo(self, tray_app, monkeypatch):
         monkeypatch.setenv("OPENROUTER_API_KEY", "dummy-not-a-real-key")
-        main = tray_app._ensure_main_window()
+        tray_app._ensure_main_window()
         before = (tray_app.config.llm_provider, tray_app.config.llm_base_url,
                   tray_app.config.openai_api_key_env)
         monkeypatch.setattr(tray_app.config, "save", lambda: (_ for _ in ()).throw(OSError("disk full")))
 
-        tray_app.main_window_provider_changed("openrouter")
+        dialog = _save_dialog(tray_app, provider="openrouter")
 
         assert (tray_app.config.llm_provider, tray_app.config.llm_base_url,
                 tray_app.config.openai_api_key_env) == before
-        assert main._provider_combo.currentData() == before[0]
+        assert dialog.combo_llm_provider.currentData() == before[0]
+        assert not dialog.result()
 
     def test_failed_model_save_restores_state_and_does_not_latch_an_error(self, tray_app, monkeypatch):
-        main = tray_app._ensure_main_window()
+        tray_app._ensure_main_window()
         tray_app.config.model = "base"
         monkeypatch.setattr(tray_app.config, "save", lambda: (_ for _ in ()).throw(OSError("disk full")))
 
-        tray_app.main_window_model_changed("tiny")
+        dialog = _save_dialog(tray_app, model="tiny")
 
         assert tray_app.config.model == "base"
-        assert main._model_combo.currentData() == "base"
+        assert dialog.models.checkedButton().text() == "base"
         assert tray_app._tray_error_message in (None, "")
 
-    def test_unchanged_model_is_a_noop(self, tray_app, monkeypatch):
-        tray_app.config.model = "base"
-        calls = []
-        monkeypatch.setattr(tray_app.config, "save", lambda: calls.append(1))
-        monkeypatch.setattr(tray_app, "_confirm_model_download", lambda m: calls.append("ask") or True)
+    def test_unchanged_model_needs_no_download_confirmation(self, tray_app):
+        tray_app.config.model = "small"
+        dialog = _save_dialog(tray_app, model="small")
+        assert dialog.download_warning.isHidden() and dialog.result()
 
-        tray_app.main_window_model_changed("base")
-
-        assert calls == []
-
-    def test_model_prompt_closes_the_popup_first(self, tray_app, monkeypatch):
-        main = tray_app._ensure_main_window()
-        main._show_options_popup()
-        seen = []
-        from PyQt6.QtWidgets import QMessageBox
-        monkeypatch.setattr(
-            QMessageBox, "question",
-            staticmethod(lambda *a, **k: seen.append(main._options_popup.isVisible()) or QMessageBox.StandardButton.No),
-        )
-
-        tray_app.main_window_model_changed("small")
-
-        assert seen == [False]
+    def test_only_explicit_confirmation_saves_large_model(self, tray_app):
+        dialog = _save_dialog(tray_app, model="large-v3-turbo")
+        assert tray_app.config.model == "base"
+        dialog.confirm_button.click()
+        assert dialog.result()
+        assert BlitztextConfig(tray_app.config.config_dir).model == "large-v3-turbo"
 
 
 @gui_only
@@ -578,9 +580,9 @@ class TestProviderKeyMemo:
         cfg.llm_provider = "openai"
         cfg.openai_api_key_env = "WORK_OPENAI_KEY"
 
-        tray_app.main_window_provider_changed("openrouter")
+        _save_dialog(tray_app, provider="openrouter")
         tray_app.config = BlitztextConfig(config_dir=cfg.config_dir)  # restart
-        tray_app.main_window_provider_changed("openai")
+        _save_dialog(tray_app, provider="openai")
 
         assert tray_app.config.openai_api_key_env == "WORK_OPENAI_KEY"
         assert tray_app.config.openai_provider_key_env == ""
@@ -588,7 +590,7 @@ class TestProviderKeyMemo:
     def test_memo_stores_a_variable_name_never_a_key_value(self, tray_app, monkeypatch):
         monkeypatch.setenv("OPENROUTER_API_KEY", "dummy-not-a-real-key")
         monkeypatch.setenv("OPENAI_API_KEY", "dummy-secret-value-123")
-        tray_app.main_window_provider_changed("openrouter")
+        _save_dialog(tray_app, provider="openrouter")
 
         raw = (tray_app.config.config_dir / "config.json").read_text(encoding="utf-8")
 
@@ -601,7 +603,7 @@ class TestProviderKeyMemo:
         cfg.openai_api_key_env = "WORK_OPENAI_KEY"
         monkeypatch.setattr(cfg, "save", lambda: (_ for _ in ()).throw(OSError("disk full")))
 
-        tray_app.main_window_provider_changed("openrouter")
+        _save_dialog(tray_app, provider="openrouter")
 
         assert cfg.openai_provider_key_env == ""
         assert cfg.openai_api_key_env == "WORK_OPENAI_KEY"
@@ -630,26 +632,28 @@ class TestProviderKeyMemo:
 
 
 @gui_only
-class TestMainWindowSurface:
-    def test_stale_custom_entry_leaves_the_provider_list(self, tray_app):
-        main = tray_app._ensure_main_window()
-        main.set_llm_provider("custom")
-        assert main._provider_combo.findData("custom") >= 0
+def test_settings_entry_focus_and_escape(tray_app, monkeypatch):
+    from app.blitztext_linux import SettingsDialog
+    from PyQt6.QtCore import Qt
+    from PyQt6.QtTest import QTest
 
-        main.set_llm_provider("openrouter")
+    tabs = []
 
-        assert main._provider_combo.findData("custom") < 0
-        assert main._provider_combo.currentData() == "openrouter"
-        assert [main._provider_combo.itemData(i) for i in range(main._provider_combo.count())] == [
-            "openai", "openrouter"]
+    def drive(dialog):
+        dialog.show()
+        tray_app.app.processEvents()
+        tabs.append(dialog.tabs.currentIndex())
+        QTest.keyClick(dialog, Qt.Key.Key_Escape)
+        assert not dialog.isVisible()
+        return dialog.result()
 
-    def test_hide_options_popup_is_public(self, tray_app):
-        main = tray_app._ensure_main_window()
-        main._show_options_popup()
-
-        main.hide_options_popup()
-
-        assert not main._options_popup.isVisible()
+    monkeypatch.setattr(SettingsDialog, "exec", drive)
+    main = tray_app._ensure_main_window()
+    main.show()
+    main._btn_settings.click()
+    tray_app.show_settings_dialog(1)
+    assert tabs == [0, 1]
+    main.close()
 
 
 @gui_only
@@ -832,41 +836,41 @@ class TestOpenRouterCustomKeyVariable:
         cfg.save()
         return cfg
 
-    def test_quick_switch_round_trip_keeps_both_custom_variables(self, tray_app, monkeypatch):
+    def test_settings_switch_round_trip_keeps_both_custom_variables(self, tray_app, monkeypatch):
         cfg = self._setup(tray_app, monkeypatch)
 
-        tray_app.main_window_provider_changed("openai")
+        _save_dialog(tray_app, provider="openai")
         assert cfg.openai_api_key_env == "WORK_OPENAI_KEY"
         assert cfg.openrouter_provider_key_env == "MY_ROUTER_KEY"
 
-        tray_app.main_window_provider_changed("openrouter")
+        _save_dialog(tray_app, provider="openrouter")
         assert cfg.openai_api_key_env == "MY_ROUTER_KEY"
         assert cfg.openai_provider_key_env == "WORK_OPENAI_KEY"
         assert cfg.openrouter_provider_key_env == ""
 
-    def test_quick_switch_remembers_provider_models_across_restart(self, tray_app, monkeypatch):
+    def test_settings_switch_remembers_provider_models_across_restart(self, tray_app, monkeypatch):
         from app.config import BlitztextConfig
 
         cfg = self._setup(tray_app, monkeypatch)
         cfg.llm_model = "anthropic/claude-3.5-sonnet"
-        tray_app.main_window_provider_changed("openai")
+        _save_dialog(tray_app, provider="openai")
         assert cfg.llm_model == "gpt-4o-mini"
         cfg.llm_model = "gpt-4.1"
         cfg.save()
 
         tray_app.config = BlitztextConfig(config_dir=cfg.config_dir)
-        tray_app.main_window_provider_changed("openrouter")
+        _save_dialog(tray_app, provider="openrouter")
         assert tray_app.config.llm_model == "anthropic/claude-3.5-sonnet"
-        tray_app.main_window_provider_changed("openai")
+        _save_dialog(tray_app, provider="openai")
         assert tray_app.config.llm_model == "gpt-4.1"
 
     def test_round_trip_survives_a_restart(self, tray_app, monkeypatch):
         from app.config import BlitztextConfig
 
         cfg = self._setup(tray_app, monkeypatch)
-        tray_app.main_window_provider_changed("openai")
+        _save_dialog(tray_app, provider="openai")
         tray_app.config = BlitztextConfig(config_dir=cfg.config_dir)  # restart
-        tray_app.main_window_provider_changed("openrouter")
+        _save_dialog(tray_app, provider="openrouter")
 
         assert tray_app.config.openai_api_key_env == "MY_ROUTER_KEY"
 
@@ -874,7 +878,7 @@ class TestOpenRouterCustomKeyVariable:
         cfg = self._setup(tray_app, monkeypatch)
         cfg.openai_api_key_env = "OPENROUTER_API_KEY"
 
-        tray_app.main_window_provider_changed("openai")
+        _save_dialog(tray_app, provider="openai")
 
         assert cfg.openrouter_provider_key_env == ""
 
@@ -882,7 +886,7 @@ class TestOpenRouterCustomKeyVariable:
         cfg = self._setup(tray_app, monkeypatch)
         monkeypatch.setattr(cfg, "save", lambda: (_ for _ in ()).throw(OSError("disk full")))
 
-        tray_app.main_window_provider_changed("openai")
+        _save_dialog(tray_app, provider="openai")
 
         assert (cfg.llm_provider, cfg.openai_api_key_env) == ("openrouter", "MY_ROUTER_KEY")
         assert cfg.openai_provider_key_env == "WORK_OPENAI_KEY"
@@ -899,7 +903,7 @@ class TestOpenRouterCustomKeyVariable:
 
         assert cfg.openrouter_provider_key_env == "MY_ROUTER_KEY"
         assert cfg.openai_provider_key_env == ""
-        tray_app.main_window_provider_changed("openrouter")
+        _save_dialog(tray_app, provider="openrouter")
         assert cfg.openai_api_key_env == "MY_ROUTER_KEY"
 
 

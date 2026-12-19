@@ -44,7 +44,7 @@ STATE_ERROR = "#ff9b9b"
 STATE_WARNING = "#e7bd70"
 
 # Record button: round microphone plus room for the recording waves beside it.
-RECORD_BUTTON_WIDTH = 202
+RECORD_BUTTON_WIDTH = 200
 RECORD_BUTTON_HEIGHT = 110
 TOOL_BUTTON_SIZE = 36
 TOOL_ICON_SIZE = 24
@@ -408,34 +408,25 @@ QFrame#mainPanel {{
     border-top-color: rgba(255,242,207,0.32);
     border-radius: 18px;
 }}
-QFrame#dictationPopup {{ background: transparent; border: none; }}
-QFrame#popupSurface {{
-    background: {CARD_FACE};
-    border: 1px solid {APP_LINE_STRONG};
-    border-top-color: {CARD_EDGE};
-    border-radius: 14px;
-}}
+QLabel#audioRoute {{ color: {BLITZ_300}; font-size: 12px; }}
 QLabel#panelTitle {{ color: {APP_TEXT_DIM}; font-size: 11px; font-weight: 500; }}
-QPushButton#modeLabel, QComboBox#actionMenu {{
-    background: {APP_SURFACE_HOVER}; border: 1px solid #838991;
-    border-radius: 7px; color: {APP_TEXT}; font-size: 12px;
-    padding: 0 6px; min-height: 22px; max-height: 22px;
+QComboBox#actionMenu {{
+    combobox-popup: 0; background: {APP_SURFACE_RAISED}; border: 1px solid #646970;
+    border-radius: 7px; color: {APP_TEXT}; font-size: 11px;
+    padding: 0 4px; min-height: 22px; max-height: 22px;
 }}
-QPushButton#modeLabel {{ min-height: 34px; max-height: 34px;
-    background: {APP_SURFACE_SUNK}; border-color: #646970; }}
 QPushButton#promptButton {{
     color: {BLITZ_300}; background: transparent; padding: 0; min-height: 21px;
 }}
 QPushButton#promptButton:hover {{ background: {APP_SURFACE_HOVER}; }}
-QComboBox#actionMenu {{ combobox-popup: 0; padding: 0 6px; background: {APP_SURFACE_RAISED}; border-color: #646970; }}
-QComboBox#actionMenu::drop-down {{ width: 16px; }}
+QComboBox#actionMenu::drop-down {{ width: 15px; }}
 QComboBox#actionMenu QListView::item {{ min-height: 24px; padding: 0 4px; }}
-QPushButton#modeLabel:hover, QComboBox#actionMenu:hover {{
+QComboBox#actionMenu:hover {{
     background: {APP_SURFACE_HOVER}; border-color: {APP_TEXT_DIM};
 }}
 QPushButton#segButton {{
     background: transparent; border: 1px solid {APP_LINE_SOFT}; color: {APP_TEXT_DIM};
-    font-weight: 600; padding: 0; min-height: 22px; max-height: 22px; min-width: 76px;
+    font-size: 12px; font-weight: 600; padding: 0; min-height: 31px; max-height: 31px; min-width: 76px;
 }}
 QPushButton#segButton[side="left"] {{ border-top-left-radius: 9px; border-bottom-left-radius: 9px; }}
 QPushButton#segButton[side="right"] {{ border-top-right-radius: 9px; border-bottom-right-radius: 9px; }}
@@ -445,10 +436,8 @@ QPushButton#segButton:checked {{
         stop:0 {BLITZ_300}, stop:0.55 {BLITZ_500}, stop:1 #a57c35);
     border-color: rgba(255, 236, 177, 0.62); color: #1b1608;
 }}
-QLabel#popupTitle {{ color: {APP_TEXT}; font-size: 13px; font-weight: 700; }}
-QPushButton#doneButton {{ color: {BLITZ_300}; font-weight: 600; }}
 QLabel#statusLabel {{ color: {APP_TEXT}; font-size: 11px; font-weight: 500; }}
-QLabel#timerLabel {{ color: {APP_TEXT_DIM}; font-family: monospace; font-size: 11px; }}
+QLabel#timerLabel {{ color: {APP_TEXT_DIM}; font-family: monospace; font-size: 10px; }}
 QPushButton#windowControl {{
     background: transparent;
     border: 1px solid transparent;
@@ -470,15 +459,13 @@ QPushButton#toolbarButton {{
 }}
 QPushButton#toolbarButton:hover {{ background: #433922; border-color: {BLITZ_500}; }}
 QPushButton#toolbarButton:focus {{ border: 2px solid {BLITZ_300}; min-height: 32px; max-height: 32px; }}
-QComboBox#popupCombo {{ min-height: 22px; }}
-QLabel#popupCaption {{ color: {APP_TEXT_DIM}; font-size: 11px; margin-top: 4px; }}
 QCheckBox#dictationToggle {{
-    color: {APP_TEXT}; font-size: 11px; padding: 0; spacing: 4px;
+    color: {APP_TEXT}; font-size: 11px; padding: 0; spacing: 2px;
     border: 1px solid transparent; min-height: 22px;
 }}
 QCheckBox#dictationToggle:focus {{ border-color: {BLITZ_300}; }}
 QCheckBox#dictationToggle::indicator {{
-    width: 26px; height: 16px; border-radius: 9px;
+    width: 24px; height: 16px; border-radius: 9px;
     border: 1px solid #838991; background: {APP_SURFACE_HOVER};
 }}
 QCheckBox#dictationToggle::indicator:checked {{ background: {BLITZ_300}; }}
@@ -487,25 +474,25 @@ QFrame#resultCard, QFrame#hintCard {{
     background: {CARD_FACE}; border: 1px solid #62563d; border-top-color: #b89a5c; border-radius: 12px;
 }}
 QFrame#resultCard QPushButton {{
-    padding: 0 7px; min-height: 24px; border-radius: 7px; font-size: 12px;
+    padding: 0 4px; min-height: 20px; border-radius: 7px; font-size: 11px;
 }}
 QFrame#resultCard QPushButton#windowControl {{ padding: 0; min-width: 20px; min-height: 20px; }}
 QFrame#resultCard QPushButton#copyResult {{ color: {STATE_IDLE}; background: #20352c; }}
 QFrame#resultCard QPushButton:focus {{ border-color: {BLITZ_300}; }}
-QFrame#hintCard QLabel {{ font-size: 11px; }}
+QFrame#hintCard QLabel, QFrame#resultCard QLabel {{ font-size: 11px; }}
 QFrame#hintCard QPushButton#promptButton {{
     padding: 0 5px; font-size: 11px; min-height: 24px; background: #433922; border-color: #867149;
 }}
 QFrame#hintCard QPushButton#promptButton:hover {{ background: #524327; }}
 QFrame#hintCard QPushButton#promptButton:focus {{ border-color: {BLITZ_300}; }}
 QPushButton#toolbarButton:pressed, QPushButton#promptButton:pressed,
-QPushButton#modeLabel:pressed, QPushButton#windowControl:pressed {{ background: {APP_SURFACE_SUNK}; }}
+QPushButton#windowControl:pressed {{ background: {APP_SURFACE_SUNK}; }}
 QPushButton#segButton:disabled, QComboBox#actionMenu:disabled, QPushButton#promptButton:disabled {{
     color: {APP_TEXT_FAINT}; background: {APP_SURFACE_DISABLED}; border-color: {APP_LINE};
 }}
 QPushButton#segButton:checked:disabled {{ color: {BLITZ_300}; background: #433922; }}
 QPushButton#windowControl:focus, QPushButton#toolbarButton:focus, QPushButton#promptButton:focus,
-QPushButton#modeLabel:focus, QPushButton#segButton:focus, QComboBox#actionMenu:focus,
+QPushButton#segButton:focus, QComboBox#actionMenu:focus,
 QCheckBox#dictationToggle:focus {{ border-color: {BLITZ_300}; }}
 QPushButton#segButton:checked:focus {{ background: #433922; color: {BLITZ_300}; }}
 """

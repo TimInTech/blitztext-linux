@@ -64,20 +64,12 @@ def panel(tmp_path, request):
 
 def test_select_and_navigate(panel):
     w = panel
-    assert w._mode_label is w._btn_options
+    assert not hasattr(w, "_btn_options")
     assert w._btn_toggle.hasFocus()
     for target in [w._seg_local, w._seg_ai]:
         QTest.keyClick(w.focusWidget(), Qt.Key.Key_Tab)
         assert target.hasFocus()
     QTest.keyClick(w._seg_ai, Qt.Key.Key_Return)
-    QTest.keyClick(w._seg_ai, Qt.Key.Key_Tab)
-    assert w._mode_label.hasFocus()
-    QTest.keyClick(w._mode_label, Qt.Key.Key_Return)
-    QApplication.processEvents()
-    assert w._options_popup.isVisible() and w._providers.button(0).hasFocus()
-    QTest.keyClick(w._providers.button(0), Qt.Key.Key_Escape)
-    QApplication.processEvents()
-    assert not w._options_popup.isVisible() and w._mode_label.hasFocus()
     for target in [w._action_combo, w._preset_combo, w._btn_edit_text,
                    w._btn_history, w._btn_tts, w._btn_dictation, w._btn_settings,
                    w._btn_minimize, w._btn_close, w._btn_toggle]:
@@ -90,13 +82,18 @@ def test_select_and_navigate(panel):
 def test_cloud_route_is_explicit(panel):
     panel._controller.config.backend = "openrouter"
     panel.update_state("RECORDING", WorkflowType.TRANSCRIPTION, None)
-    assert "Cloud" in panel._mode_label.text()
+    assert panel._hotkey_route.isVisible() and "Cloud · OpenRouter" in panel._hotkey_route.text()
+    assert "openai/gpt-4o-transcribe" in panel._route.toolTip()
+    assert not panel._seg_local.isVisible()
+    panel.update_state("TRANSCRIBING", WorkflowType.TRANSCRIPTION, None)
+    assert panel._hotkey_route.isVisible()
     assert not panel._seg_local.isChecked()
+    assert not panel._seg_ai.isChecked()
     panel.update_state("IDLE", None, None)
     assert panel._seg_local.isChecked()
     panel._seg_ai.click()
-    assert "OpenRouter" in panel._mode_label.accessibleName()
-    assert "OpenAI" in panel._mode_label.text()
+    assert "OpenRouter" in panel._route.accessibleName()
+    assert "OpenAI" in panel._route.toolTip()
 
 
 def test_motion_lifecycle(panel, monkeypatch):
@@ -130,12 +127,12 @@ def test_card_actions_and_dismissal(panel):
     w.show_result(entry, True)
     QApplication.processEvents()
     assert w.size() == old_size and w._btn_toggle.isVisible()
-    assert w._result_card.isVisible() and not w._mode_label.isVisible()
+    assert w._result_card.isVisible() and not w._route.isVisible()
     assert w._preview.text().endswith("…")
     assert 2000 <= w._result_timer.interval() <= 3000
     QTest.mouseClick(w._result_rewrite, Qt.MouseButton.LeftButton)
     w._controller.rewrite_result.assert_called_once_with(entry)
-    assert w._mode_label.isVisible() and not w._preview.text()
+    assert w._route.isVisible() and not w._preview.text()
     w.show_result(entry, False, in_editor=True)
     assert w._copy_result.text() == t("result.editor")
     assert not w._result_rewrite.isEnabled()
@@ -219,32 +216,46 @@ def test_card_rewrites_the_recorded_entry_without_opening_history(pipeline):
 def test_long_values_fit(panel):
     w = panel
     w.set_history_count(999)
-    w.set_model("large-v3-turbo")
+    w._controller.config.model = "large-v3-turbo"
+    w.refresh_audio_route()
     QApplication.processEvents()
     width = w.width()
-    assert width <= 260 and w.height() <= 282
+    assert width <= 232 and w.height() <= 245
     for button in (w._btn_history, w._btn_edit_text, w._btn_tts):
         assert min(button.width(), button.height()) >= 36
         assert button.toolTip() and button.accessibleName()
         assert not button.text() and not button.icon().isNull()
-    selector = w._mode_label
-    assert "large-v3-turbo" in selector.display_text() and "Whisper" in selector.accessibleName()
-    assert selector.fontMetrics().horizontalAdvance(selector.display_text()) <= selector.value_rect().width() + 1
+    assert "Whisper large-v3-turbo" in w._route.accessibleName()
     w._seg_ai.click()
     w.set_preset("custom")
-    w.set_llm_provider("custom")
+    w._controller.config.llm_provider = "custom"
+    w.refresh_audio_route()
     QApplication.processEvents()
-    assert w.width() == width and w.height() <= 300
-    assert w._mode_label.text() == w._mode_label.display_text()
+    assert w.width() == width and w.height() <= 275
+    assert t("mainwindow.provider.custom") in w._route.toolTip()
     action, style = w._action_combo, w._preset_combo
     assert action.y() == style.y() and abs(action.width() - style.width()) <= 1
     assert action.geometry().right() < style.x()
     for combo in (action, style):
-        # Allow two logical pixels for differences in Qt font hinting.
-        metrics = combo.fontMetrics()
-        for index in range(combo.count()):
-            if combo.itemData(index) is not None:
-                assert metrics.horizontalAdvance(combo.itemText(index)) <= combo.width() - 28 + 2
+        # Match Qt's style-specific text area, excluding the arrow and padding.
+        from PyQt6.QtWidgets import QStyle, QStyleOptionComboBox
+        option = QStyleOptionComboBox()
+        combo.initStyleOption(option)
+        field = combo.style().subControlRect(
+            QStyle.ComplexControl.CC_ComboBox, option, QStyle.SubControl.SC_ComboBoxEditField, combo
+        )
+        for row in range(combo.count()):
+            if combo.itemData(row) is not None:
+                assert combo.fontMetrics().horizontalAdvance(combo.itemText(row)) <= field.width() + 1
+        # Check each actual menu item against Qt's measured, styled viewport.
+        combo.showPopup()
+        QApplication.processEvents()
+        view = combo.view()
+        for row in range(combo.count()):
+            index = combo.model().index(row, 0)
+            assert view.viewport().rect().contains(view.visualRect(index))
+            assert view.sizeHintForIndex(index).width() <= view.viewport().width()
+        combo.hidePopup()
 
 
 @pytest.mark.parametrize("panel", ["de", "en"], indirect=True)
@@ -271,17 +282,17 @@ def test_last_style_item_edits_without_changing_preset(panel):
     panel._controller.main_window_preset_changed.assert_called_once_with("custom")
 
 
-def test_panel_keeps_four_control_rows_or_fewer(panel):
+def test_panel_keeps_three_control_rows_or_fewer(panel):
     for workflow in (WorkflowType.LOCAL, WorkflowType.TEXT_IMPROVER, WorkflowType.EMOJI_TEXT):
         for state in ("IDLE", "RECORDING", "TRANSCRIBING", "LLM_REWRITING"):
             panel.update_state(state, workflow, None)
             QApplication.processEvents()
-            assert panel.height() <= 300
-            rows = {button.y() for button in (panel._seg_local, panel._seg_ai, panel._mode_label,
+            assert panel.width() <= 232 and panel.height() <= (245 if workflow == WorkflowType.LOCAL else 275)
+            rows = {button.y() for button in (panel._seg_local, panel._seg_ai, panel._route,
                                               panel._action_combo, panel._preset_combo,
                                               panel._btn_edit_text, panel._btn_history, panel._btn_tts)
                     if button.isVisible()}
-            assert len(rows) == (3 if workflow == WorkflowType.LOCAL else 4)
+            assert len(rows) == (2 if workflow == WorkflowType.LOCAL else 3)
             assert panel._status_label.geometry().bottom() < panel._btn_toggle.y()
             tools = (panel._btn_edit_text, panel._btn_history, panel._btn_tts)
             assert len({button.y() for button in tools}) == 1

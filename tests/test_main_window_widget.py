@@ -39,12 +39,6 @@ class _Controller:
     def main_window_preset_changed(self, key: str) -> None:
         self.calls.append(("preset", key))
 
-    def main_window_provider_changed(self, provider: str) -> None:
-        self.calls.append(("provider", provider))
-
-    def main_window_model_changed(self, model: str) -> None:
-        self.calls.append(("model", model))
-
     def show_history_panel(self) -> None:
         self.calls.append("history")
 
@@ -68,10 +62,10 @@ def test_main_widget_keeps_only_core_controls_permanently_visible(qapp):
     for control in (window._title_label, window._btn_minimize, window._btn_close,
                     window._btn_toggle, window._status_label, window._timer_label,
                     window._btn_edit_text, window._btn_history, window._btn_tts,
-                    window._btn_settings, window._btn_options):
+                    window._btn_settings, window._route):
         assert control.isVisible()
-    assert window._options_popup.isVisible() is False
-    assert window._workflow_combo.isVisible() is False
+    assert not hasattr(window, "_options_popup")
+    assert not hasattr(window, "_workflow_combo")
     assert window._btn_discard.isVisible() is False
     assert window._btn_dictation.isVisible()
     assert not hasattr(window, "_presentation_header")
@@ -107,14 +101,12 @@ def test_panel_close_button_hides_to_tray_without_quitting(qapp):
     controller = _Controller()
     window = MainWindow(controller)
     window.show()
-    window._btn_options.click()
     qapp.processEvents()
 
     window._btn_close.click()
     qapp.processEvents()
 
     assert not window.isVisible()
-    assert not window._options_popup.isVisible()
     assert controller.calls == []
     window.show()
     qapp.processEvents()
@@ -172,21 +164,13 @@ def test_non_interactive_panel_areas_start_native_system_move(qapp):
 
 
 @gui_only
-def test_options_are_shown_only_in_transient_popup(qapp):
-    from app.main_window import MainWindow
+def test_only_action_and_style_are_left_as_panel_choices(qapp):
+    from PyQt6.QtWidgets import QComboBox
 
-    window = MainWindow(_Controller())
-    window.show()
-    qapp.processEvents()
-
-    window._btn_options.click()
-    qapp.processEvents()
-    assert window._model_combo.isVisible()
+    window = _shown_window(qapp)
+    assert set(window.findChildren(QComboBox)) == {window._action_combo, window._preset_combo}
     assert window._btn_dictation.isVisible()
     assert not window._btn_discard.isVisible()
-
-    window._options_popup.hide()
-    assert window._options_popup.isVisible() is False
 
 
 @gui_only
@@ -199,27 +183,18 @@ def test_single_panel_owns_microphone_status_and_tools(qapp):
 
     for control in (window._btn_toggle, window._status_label, window._btn_edit_text,
                     window._btn_history, window._btn_tts, window._btn_settings,
-                    window._btn_options):
+                    window._route):
         assert control.parentWidget() is window._main_panel
 
 
 @gui_only
-def test_popup_preserves_all_existing_workflows(qapp):
-    from app.main_window import MainWindow
+def test_panel_follows_every_existing_workflow(qapp):
     from app.workflows import WorkflowType
 
-    window = MainWindow(_Controller())
-
-    assert [
-        window._workflow_combo.itemData(index)
-        for index in range(window._workflow_combo.count())
-    ] == [
-        WorkflowType.TRANSCRIPTION,
-        WorkflowType.LOCAL,
-        WorkflowType.TEXT_IMPROVER,
-        WorkflowType.DAMPF_ABLASSEN,
-        WorkflowType.EMOJI_TEXT,
-    ]
+    window = _shown_window(qapp)
+    for workflow in WorkflowType:
+        window.update_state("RECORDING", workflow, None)
+        assert window._selected_workflow() == workflow
 
 
 @gui_only
@@ -240,7 +215,7 @@ def test_toolbar_actions_keep_existing_controller_contract(qapp):
 
 
 @gui_only
-def test_dictation_popup_reflects_active_state(qapp):
+def test_dictation_switch_reflects_active_state(qapp):
     from app.i18n import t
     from app.main_window import MainWindow
 
@@ -472,8 +447,6 @@ def test_root_layout_holds_exactly_one_surface(qapp):
     frames = [child for child in window.findChildren(QFrame)
               if child.parentWidget() is window and not child.isWindow()]
     assert frames == [window._main_panel]
-    # Transient options live in their own popup window, not in the layout.
-    assert window._options_popup.isWindow()
 
 
 @gui_only
@@ -484,23 +457,23 @@ def test_header_with_status_microphone_and_tools_stack_inside_the_panel(qapp):
     close = window._btn_close.geometry()
     record = window._btn_toggle.geometry()
     status = window._status_label.geometry()
-    options = window._btn_options.geometry()
+    switch = window._seg_ai.geometry()
 
     for rect in (title, close, window._btn_minimize.geometry(), record, status,
-                 window._btn_edit_text.geometry(), options):
+                 window._btn_edit_text.geometry(), switch):
         assert inner.contains(rect)
     assert title.bottom() <= record.top()
     assert close.bottom() <= record.top()
     assert title.right() < status.left()
     assert status.right() < window._btn_settings.geometry().left()
     assert status.bottom() < record.top()
-    assert record.bottom() < options.top()
+    assert record.bottom() < switch.top()
     # The header reaches the panel's right edge; the tool row is centred in the panel.
     from app.main_window import _PANEL_PADDING
 
     assert close.right() == inner.right() - _PANEL_PADDING[2]
     tools_left = window._btn_edit_text.geometry().left()
-    assert abs((tools_left - inner.left()) - (inner.right() - options.right())) <= 1
+    assert abs((tools_left - inner.left()) - (inner.right() - switch.right())) <= 1
     assert window._btn_minimize.geometry().right() < close.left()
     assert abs(record.center().x() - inner.center().x()) <= 1
 
@@ -510,8 +483,7 @@ def test_toolbar_buttons_keep_full_size_after_stylesheet_polish(qapp):
     from app import theme
 
     window = _shown_window(qapp)
-    buttons = (window._btn_edit_text, window._btn_history, window._btn_tts,
-               window._btn_options)
+    buttons = (window._btn_edit_text, window._btn_history, window._btn_tts)
 
     for button in buttons:
         assert button.height() == theme.TOOL_BUTTON_SIZE
@@ -521,7 +493,7 @@ def test_toolbar_buttons_keep_full_size_after_stylesheet_polish(qapp):
         assert control.size().height() == theme.WINDOW_BUTTON_SIZE
     # Outer buttons sit symmetrically inside the panel.
     left_gap = buttons[0].geometry().left()
-    right_gap = window._main_panel.width() - buttons[-1].geometry().right() - 1
+    right_gap = window._main_panel.width() - window._seg_ai.geometry().right() - 1
     assert abs(left_gap - right_gap) <= 1
 
 
@@ -537,7 +509,7 @@ def test_window_size_follows_compact_content_with_small_shadow_margins(qapp):
     assert window.width() - panel.right() - 1 <= 12
     assert panel.top() <= 8
     assert window.height() - panel.bottom() - 1 <= 16
-    assert window.width() <= 260 and window.height() <= 282
+    assert window.width() <= 232 and window.height() <= 245
     # The panel has no dead filler around its content (it only keeps its minimum width).
     assert panel.size() == window._main_panel.sizeHint().expandedTo(window._main_panel.minimumSize())
 
@@ -598,12 +570,10 @@ def test_history_count_fits_inside_its_toolbar_button(qapp):
 @gui_only
 def test_close_hides_window_to_tray_and_it_can_be_reopened(qapp):
     window = _shown_window(qapp)
-    window._btn_options.click()
     qapp.processEvents()
 
     assert window.close() is False
     assert not window.isVisible()
-    assert not window._options_popup.isVisible()
 
     window.show()
     qapp.processEvents()
@@ -708,114 +678,39 @@ def test_settings_gear_is_small_and_sits_in_the_header(qapp):
 
 
 @gui_only
-def test_mode_combos_live_in_the_popup_and_report_changes(qapp):
+def test_audio_route_syncs_without_feedback_and_mode_locks_while_busy(qapp, tmp_path):
+    from app.config import BlitztextConfig
     from app.main_window import MainWindow
 
     controller = _Controller()
+    controller.config = BlitztextConfig(tmp_path)
     window = MainWindow(controller)
-    window.show()
-    qapp.processEvents()
-
-    providers = [window._provider_combo.itemData(i) for i in range(window._provider_combo.count())]
-    assert providers == ["openai", "openrouter"]  # custom only shows while active
-    models = [window._model_combo.itemData(i) for i in range(window._model_combo.count())]
-    assert models[:3] == ["tiny", "base", "small"]
-
-    window._provider_combo.setCurrentIndex(1)
-    window._model_combo.setCurrentIndex(2)
-    assert ("provider", "openrouter") in controller.calls
-    assert ("model", "small") in controller.calls
-
-
-@gui_only
-def test_mode_combos_sync_without_feedback_and_lock_while_busy(qapp):
-    from app.main_window import MainWindow
-
-    controller = _Controller()
-    window = MainWindow(controller)
-
-    window.set_llm_provider("custom")
-    window.set_model("large-v3")  # not in the quick list: must still be shown
-    assert window._provider_combo.currentData() == "custom"
-    assert window._model_combo.currentData() == "large-v3"
-    assert controller.calls == []
-
-    window.update_state("RECORDING", None, None)
-    assert not window._provider_combo.isEnabled()
-    assert not window._model_combo.isEnabled()
-    window.update_state("IDLE", None, None)
-    assert window._provider_combo.isEnabled() and window._model_combo.isEnabled()
-
-
-@gui_only
-def test_every_popup_combo_has_a_visible_caption_naming_its_job(qapp):
-    from PyQt6.QtWidgets import QLabel
-    from app.main_window import MainWindow
-
-    window = MainWindow(_Controller())
+    assert "Whisper base" in window._route.toolTip()
+    controller.config.model = "large-v3"
+    controller.config.llm_provider = "openrouter"
     window._seg_ai.click()
-    window._show_options_popup()
-    qapp.processEvents()
-
-    captions = {w.text() for w in window._popup_surface.findChildren(QLabel)
-                if w.objectName() == "popupCaption" and w.isVisible()}
-    assert {"KI-Anbieter (Cloud)", "Spracherkennung (lokal)"} <= captions
-    # Entries show only the value; the caption says what it is.
-    assert window._provider_combo.currentText() == "OpenAI"
-    assert window._model_combo.currentText() == "tiny"
-    window._options_popup.hide()
+    assert "Whisper large-v3" in window._route.toolTip()
+    assert "OpenRouter" in window._route.accessibleName()
+    assert controller.calls == []
+    window.update_state("RECORDING", None, None)
+    assert not window._action_combo.isEnabled() and not window._preset_combo.isEnabled()
+    window.update_state("IDLE", None, None)
+    assert window._action_combo.isEnabled() and window._preset_combo.isEnabled()
+    window._seg_local.click()
+    assert "OpenRouter" not in window._route.toolTip()
 
 
 @gui_only
-def test_main_window_shows_the_active_mode_without_opening_the_popup(qapp):
-    from app.main_window import MainWindow
+def test_gear_identifies_models_and_providers_in_all_idle_modes(qapp):
     from app.workflows import WorkflowType
+    from app.i18n import t
 
-    window = MainWindow(_Controller())
-    window.show()
-    qapp.processEvents()
-    assert window._mode_label.isVisible()
-
-    window.set_model("base")
-    window.update_state("IDLE", WorkflowType.TRANSCRIPTION, None)
-    assert window._mode_label.text() == "Lokal · Whisper base"
-
-    window.set_llm_provider("openrouter")
-    window.update_state("IDLE", WorkflowType.TEXT_IMPROVER, None)
-    assert window._mode_label.text() == "Cloud · OpenRouter"
-
-    window.update_state("IDLE", WorkflowType.TRANSCRIPTION, None)
-    window.set_model("tiny")
-    assert window._mode_label.text().endswith("tiny")
-
-
-@gui_only
-def test_options_button_names_what_is_behind_it(qapp):
-    from app.main_window import MainWindow
-
-    window = MainWindow(_Controller())
-    for text in (window._btn_options.toolTip(), window._btn_options.accessibleName()):
-        assert "KI" in text and "Whisper" in text
-
-
-@gui_only
-def test_mode_summary_is_filled_right_after_construction(qapp):
-    from app.main_window import MainWindow
-
-    window = MainWindow(_Controller())
-    assert window._mode_label.text() == "Lokal · Whisper tiny"
-
-
-@gui_only
-def test_provider_selector_stays_usable_in_every_mode_when_idle(qapp):
-    """Switching the provider must not need a mode change first (3-click budget)."""
-    from app.main_window import MainWindow
-    from app.workflows import WorkflowType
-
-    window = MainWindow(_Controller())
+    window = _shown_window(qapp)
     for workflow in WorkflowType:
         window.update_state("IDLE", workflow, None)
-        assert window._provider_combo.isEnabled(), workflow
+        gear = window._btn_settings
+        assert gear.isEnabled() and gear.isVisible()
+        assert gear.toolTip() == gear.accessibleName() == t("mainwindow.tooltip.settings")
 
 
 @gui_only
@@ -837,7 +732,6 @@ def test_wide_status_text_never_widens_the_window(qapp):
     window.setFont(font)
     window._main_panel.setFont(font)
     window.update_state("RECORDING", WorkflowType.TEXT_IMPROVER, None)
-    window.set_llm_provider("openrouter")
     window.set_history_count(999)
     qapp.processEvents()
     assert window.size() == size
@@ -857,7 +751,6 @@ def test_discard_is_directly_clickable_only_while_recording(qapp):
         for state in ("IDLE", "RECORDING", "TRANSCRIBING", "LLM_REWRITING", "IDLE"):
             window.update_state(state, WorkflowType.TRANSCRIPTION, None)
             qapp.processEvents()
-            assert not window._options_popup.isVisible()
             assert window._btn_discard.isVisible() == (state == "RECORDING")
             assert window._btn_discard.isEnabled() == (state == "RECORDING")
             if state == "RECORDING":

@@ -1278,7 +1278,7 @@ class BlitztextApp(QObject):
         # Settings action
         self.action_settings = QAction(f"{t('tray.settings')}…", self)
         self.action_settings.setIcon(theme.create_ui_icon("settings"))
-        self.action_settings.triggered.connect(self.show_settings_dialog)
+        self.action_settings.triggered.connect(lambda: self.show_settings_dialog())
         self.menu.addAction(self.action_settings)
 
         # Quit action
@@ -1419,113 +1419,6 @@ class BlitztextApp(QObject):
         self._refresh_preset_menu()
         logger.info("Writing preset changed via main window: %s", key)
 
-    def main_window_provider_changed(self, provider: str) -> None:
-        """Switch between OpenAI and OpenRouter from the main window.
-
-        A custom endpoint is only changed in the settings dialog: leaving it here would
-        overwrite the user's URL and key variable, and entering it here could pair a stale
-        URL with an OpenAI key. Without a usable key the switch is refused.
-        """
-        cfg = self.config
-        if provider == cfg.llm_provider:
-            return
-        previous = (
-            cfg.llm_provider, cfg.llm_base_url, cfg.openai_api_key_env,
-            cfg.openai_provider_key_env, cfg.openrouter_provider_key_env,
-            cfg.llm_model, cfg.openai_provider_model, cfg.openrouter_provider_model,
-        )
-        problem = None
-        if provider == "custom" or cfg.llm_provider == "custom":
-            problem = (t("settings.save_error.title"), t("mainwindow.provider.custom_in_settings.message"))
-        else:
-            if cfg.llm_provider in {"openai", "openrouter"}:
-                setattr(cfg, f"{cfg.llm_provider}_provider_model", cfg.llm_model)
-            if cfg.llm_provider == "openai":
-                # Park a personal OpenAI key variable (its name only) in the config so the
-                # way back restores it, also after a restart.
-                cfg.openai_provider_key_env = cfg.openai_api_key_env
-            elif cfg.llm_provider == "openrouter":
-                cfg.openrouter_provider_key_env = (
-                    "" if cfg.openai_api_key_env == "OPENROUTER_API_KEY" else cfg.openai_api_key_env
-                )
-            cfg.llm_provider = provider
-            if provider == "openrouter":
-                cfg.llm_base_url = "https://openrouter.ai/api/v1"
-                cfg.openai_api_key_env = cfg.openrouter_provider_key_env or "OPENROUTER_API_KEY"
-                cfg.openrouter_provider_key_env = ""
-            else:
-                cfg.llm_base_url = ""
-                cfg.openai_api_key_env = (
-                    cfg.openai_provider_key_env or DEFAULTS["openai_api_key_env"]
-                )
-                cfg.openai_provider_key_env = ""
-            cfg.llm_model = (
-                getattr(cfg, f"{provider}_provider_model") or DEFAULT_LLM_PROVIDER_MODELS[provider]
-            )
-            if not cfg.resolve_llm_api_key():
-                problem = (
-                    t("mainwindow.provider.no_key.title"),
-                    t("mainwindow.provider.no_key.message").format(env=cfg.openai_api_key_env),
-                )
-        if problem is None:
-            try:
-                cfg.save()
-            except Exception as exc:
-                logger.error("Failed to save LLM provider: %s", exc)
-                problem = (
-                    t("settings.save_error.title"),
-                    t("settings.save_error.message").format(error=exc),
-                )
-        if problem is not None:
-            (cfg.llm_provider, cfg.llm_base_url, cfg.openai_api_key_env,
-             cfg.openai_provider_key_env, cfg.openrouter_provider_key_env,
-             cfg.llm_model, cfg.openai_provider_model, cfg.openrouter_provider_model) = previous
-            if self._main_window is not None:
-                self._main_window.set_llm_provider(cfg.llm_provider)
-            self.show_tray_warning(*problem)
-            return
-        self._rebuild_llm_service()
-        self.update_menu_availability()
-        if self._main_window is not None:
-            self._main_window.set_llm_provider(provider)
-        logger.info("LLM provider changed via main window: %s", provider)
-
-    def _confirm_model_download(self, model: str) -> bool:
-        if self._main_window is not None:
-            # The selector popup is a Qt.Popup; a modal box over it would be unreliable.
-            self._main_window.hide_options_popup()
-        answer = QMessageBox.question(
-            self._main_window,
-            t("mainwindow.model.download.title"),
-            t("mainwindow.model.download.message").format(model=model),
-        )
-        return answer == QMessageBox.StandardButton.Yes
-
-    def main_window_model_changed(self, model: str) -> None:
-        """Switch the Whisper model; larger models ask first because they may download."""
-        cfg = self.config
-        if model == cfg.model:
-            return
-        previous = cfg.model
-        if model not in ("tiny", "base") and not self._confirm_model_download(model):
-            if self._main_window is not None:
-                self._main_window.set_model(previous)
-            return
-        cfg.model = model
-        try:
-            cfg.save()
-        except Exception as exc:
-            cfg.model = previous
-            if self._main_window is not None:
-                self._main_window.set_model(previous)
-            logger.error("Failed to save model: %s", exc)
-            self.show_tray_warning(
-                t("settings.save_error.title"),
-                t("settings.save_error.message").format(error=exc),
-            )
-            return
-        logger.info("Whisper model changed via main window: %s", model)
-
     def start_hotkey_worker(self) -> None:
         self.stop_hotkey_worker()
 
@@ -1568,8 +1461,11 @@ class BlitztextApp(QObject):
         self._retired_hotkey_threads = [t for t in self._retired_hotkey_threads if not t.isFinished()]
         return not self._retired_hotkey_threads
 
-    def show_settings_dialog(self) -> None:
+    def show_settings_dialog(self, tab: int = 0) -> None:
         dialog = SettingsDialog(self.config)
+        if tab:
+            dialog.tabs.setCurrentIndex(tab)
+            dialog.combo_llm_provider.setFocus()
         if dialog.exec() == QDialog.DialogCode.Accepted:
             # Update LLM Service parameters from saved configuration
             self._rebuild_llm_service()
@@ -1579,8 +1475,7 @@ class BlitztextApp(QObject):
             self._refresh_preset_menu()
             if self._main_window is not None:
                 self._main_window.set_preset(self.config.writing_preset)
-                self._main_window.set_llm_provider(self.config.llm_provider)
-                self._main_window.set_model(self.config.model)
+                self._main_window.refresh_audio_route()
 
             # Restart hotkey listener if mode or key changed
             if self.hotkey_worker and (
@@ -2055,8 +1950,6 @@ class BlitztextApp(QObject):
                 window.set_history_count(self._history_panel.entry_count)
             window.update_state(self.state, self.current_workflow, self._tray_error_message)
             window.set_preset(self.config.writing_preset)
-            window.set_llm_provider(self.config.llm_provider)
-            window.set_model(self.config.model)
             self._main_window = window
         return self._main_window
 
