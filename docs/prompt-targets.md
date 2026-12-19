@@ -7,7 +7,8 @@ the live page before changing a profile.
 **Assumptions that apply to every target**
 
 - None of the guides states a length for a task prompt. All `max_words` values
-  are our own budget.
+  are our own budget. The sections for working rules and deepening do not count
+  towards it.
 - None of the guides covers prompts that were produced from dictation.
 - The OPEN mode (no files, libraries or approach unless the user named them) is a
   product decision. Several guides recommend naming files; a profile therefore
@@ -110,3 +111,45 @@ our common base prompt (assumption that this helps).
 No guide of its own. It contains what Claude Code, Codex and Antigravity share:
 goal and done condition, explicit verification, no standing rules added to the
 prompt. Transferring this to other agents is an assumption.
+
+## Deepening — `deepen`, `explain`
+
+Applies to every target. Sources:
+
+- Felix Rieseberg, "How to be more ambitious: A tutorial for humans with models",
+  13 October 2026:
+  <https://felixrieseberg.com/how-to-be-more-ambitious-a-tutorial-for-humans-with-models/>
+- joshp123, the same prompt as an agent skill (`/better`), created 19 October 2026:
+  <https://gist.github.com/joshp123/a1443d30fa1b7c577e74882895cea61b>
+
+What they say:
+
+- The aim is a deeper version of the task, not a bigger one.
+- Before rewriting, four questions are answered: what a top professional would do
+  unasked; which rawest material they would start from; which specific methods and
+  tools they would use; what, apart from the user and the model, would show that the
+  result is right. The prompt is then rewritten to ask for exactly that.
+- The article advises against letting the model judge itself and asks for outside
+  validation, ideally a tool the model can run.
+- The skill prints the four answers, then the rewritten prompt, and does not carry
+  the prompt out.
+
+Our own decisions:
+
+- The additions go into one marked section at the end, so that users can tell them
+  from their own words and delete them. The sources have no such marking.
+- Answers that would change the goal or add features or deliverables are dropped.
+- The answers are shown only with `explain`; a fixed separator line keeps them out of
+  the copied prompt.
+- With OPEN, methods are worded as what they must achieve, because OPEN leaves the
+  approach to the agent.
+- The skill's second case, redoing work already in progress, is not used: Blitztext
+  only writes the prompt.
+
+## Working rules — `bundle_checks`
+
+Applies to every target. Six fixed lines: finish related changes first; one bundled
+check pass at the end; intermediate checks only for a stated reason; after an error
+repeat only the affected check; keep context small; safety limits and project rules
+stay in force. This is a product decision, not advice from the guides above, and it
+takes precedence over profile rules against process descriptions (Codex).

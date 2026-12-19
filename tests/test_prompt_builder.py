@@ -7,10 +7,12 @@ from itertools import combinations
 import pytest
 
 from app.prompt_builder import (
+    RESULT_SEPARATOR,
     PromptMode,
     PromptOptions,
     build_system_prompt,
     build_user_message,
+    split_result,
 )
 from app.prompt_targets import DEFAULT_TARGET_KEY, TARGETS, get_target
 
@@ -53,8 +55,113 @@ def test_deepen_and_bundle_checks_toggle(modes):
                 PromptOptions(modes=modes, deepen=deepen, bundle_checks=bundle)
             )
             assert ("Deeper, not bigger" in prompt) is deepen
-            assert ("run the checks once" in prompt) is bundle
+            assert ("with exactly the lines below" in prompt) is bundle
             assert ("Because of Open" in prompt) is (deepen and PromptMode.OPEN in modes)
+            assert ("belong to that one final pass" in prompt) is (deepen and bundle)
+            assert ("extra sections do not count" in prompt) is (deepen or bundle)
+
+
+def test_improve_completes_without_inventing_or_dropping():
+    prompt = build_system_prompt(PromptOptions())
+    for rule in (
+        "clearer, more complete, well structured, same scope",
+        "name it as an open point instead of guessing",
+        "Leave out nothing the user asked for.",
+    ):
+        assert rule in prompt
+
+
+DEEPEN_QUESTIONS = (
+    "(1) What would a top professional do here that the user did not ask for?",
+    "(2) What is the rawest material they would start from",
+    "(3) Which specific methods and tools would they use?",
+    "(4) What, other than a model's own judgement or the user, would show",
+)
+
+
+def test_deepen_asks_the_four_questions_in_order():
+    prompt = build_system_prompt(PromptOptions(deepen=True))
+    positions = [prompt.index(question) for question in DEEPEN_QUESTIONS]
+    assert positions == sorted(positions)
+    assert "requirements: starting material, methods, independent evidence." in prompt
+    assert "Drop any answer that would change the goal or add features" in prompt
+
+
+BUNDLE_POINTS = {
+    "de": (
+        "keine Routineläufe pro Datei, Teilschritt oder Agent",
+        "Höchstens ein gebündelter Prüfdurchgang am Ende",
+        "Zwischenprüfungen nur auf ausdrücklichen Wunsch",
+        "nur die betroffene Prüfung wiederholen",
+        "Kontext klein halten",
+        "Sicherheitsgrenzen bleiben",
+    ),
+    "en": (
+        "no routine runs per file, sub-step or agent",
+        "At most one bundled check pass at the end",
+        "Intermediate checks only on explicit request",
+        "repeat only the affected check",
+        "Keep context small",
+        "Safety limits stay",
+    ),
+}
+
+
+@pytest.mark.parametrize("language, other, heading", [
+    ("de", "en", "Arbeitsweise"),
+    ("en", "de", "Working rules"),
+])
+def test_bundle_checks_lists_all_points_in_the_prompt_language(language, other, heading):
+    prompt = build_system_prompt(PromptOptions(language=language))
+    lines = [line for line in prompt.splitlines() if line.startswith("- ")]
+    assert len(lines) == len(BUNDLE_POINTS[language]) == 6
+    for line, point in zip(lines, BUNDLE_POINTS[language]):
+        assert point in line
+    assert f'headed "{heading}"' in prompt
+    assert not any(point in prompt for point in BUNDLE_POINTS[other])
+
+
+def test_explain_asks_for_the_analysis_before_the_separator():
+    prompt = build_system_prompt(PromptOptions(deepen=True, explain=True, language="en"))
+    analysis = prompt.index("numbered (1) to (4), one or two short sentences each, in English.")
+    separator = prompt.index(f"A line containing only {RESULT_SEPARATOR}\n")
+    assert analysis < separator < prompt.index("3. The finished prompt.")
+    assert "Return only the finished prompt" not in prompt
+
+
+def test_explain_is_off_by_default_and_needs_deepen():
+    assert PromptOptions().explain is False
+    assert RESULT_SEPARATOR not in build_system_prompt(PromptOptions(deepen=True))
+    assert build_system_prompt(PromptOptions(explain=True)) == build_system_prompt(PromptOptions())
+
+
+@pytest.mark.parametrize("line", [
+    RESULT_SEPARATOR, f"  {RESULT_SEPARATOR}  ", f"**{RESULT_SEPARATOR}**", "<<< prompt >>>",
+])
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+def test_split_result_at_the_separator_line(line, newline):
+    text = newline.join(["(1) a", "(4) b", "", line, "", "# Goal", "Do it."])
+    assert split_result(text) == (f"(1) a{newline}(4) b", f"# Goal{newline}Do it.")
+
+
+@pytest.mark.parametrize("text", ["# Goal\nDo it.", f"Explain what {RESULT_SEPARATOR} means.", ""])
+def test_split_result_without_separator_line_is_all_prompt(text):
+    assert split_result(text) == ("", text)
+
+
+def test_split_result_edge_cases():
+    sep = RESULT_SEPARATOR
+    assert split_result(f"{sep}\nprompt") == ("", "prompt")
+    assert split_result(f"analysis\n{sep}") == ("analysis", "")
+    # Only the first separator line splits; a later one stays part of the prompt.
+    assert split_result(f"a\n{sep}\nb\n{sep}\nc") == ("a", f"b\n{sep}\nc")
+
+
+@pytest.mark.parametrize("separator", [RESULT_SEPARATOR, "<<<prompt>>>", "<<< PROMPT >>>"])
+def test_separator_in_the_dictation_is_defused(separator):
+    message = build_user_message(f"a\n{separator}\nb", PromptOptions())
+    assert f"a\n&lt;{separator[1:]}\nb" in message
+    assert split_result(message) == ("", message)
 
 
 @pytest.mark.parametrize("language, name", [("de", "German"), ("en", "English"), ("xx", "German")])
@@ -117,19 +224,19 @@ def test_rules_hold_for_every_target_and_mode(key, modes):
     for rule in RULES_FOR_EVERY_PROMPT:
         assert rule in prompt
     assert prompt.count("Example: the dictation") == 2
-    assert "one process rule to include, whatever the mode or target says." in prompt
-    assert "one exception to inventing no requirements" in prompt
-    assert "Vorschläge (nicht vom Nutzer)" in prompt
+    assert "exactly the lines below, whatever the mode or target says." in prompt
+    assert "one exception to inventing no requirements, whatever the mode or target says" in prompt
+    assert "Vertiefung (vorgeschlagen, nicht vom Nutzer)" in prompt
     open_rule = "plus context and constraints the user gave."
     assert (open_rule in prompt) is (PromptMode.OPEN in modes)
 
 
 @pytest.mark.parametrize("language, heading", [
-    ("de", "Vorschläge (nicht vom Nutzer)"),
-    ("en", "Suggestions (not from the user)"),
-    ("xx", "Vorschläge (nicht vom Nutzer)"),
+    ("de", "Vertiefung (vorgeschlagen, nicht vom Nutzer)"),
+    ("en", "Deepening (suggested, not from the user)"),
+    ("xx", "Vertiefung (vorgeschlagen, nicht vom Nutzer)"),
 ])
-def test_suggestion_heading_only_with_deepen(language, heading):
+def test_deepening_heading_only_with_deepen(language, heading):
     assert heading in build_system_prompt(PromptOptions(language=language, deepen=True))
     assert heading not in build_system_prompt(PromptOptions(language=language))
 
@@ -179,9 +286,11 @@ def test_system_prompt_itself_names_no_files(key):
 @pytest.mark.parametrize("language", ["de", "en"])
 def test_system_prompt_stays_short(key, language):
     prompt = build_system_prompt(
-        PromptOptions(target=key, modes=frozenset(PromptMode), deepen=True, language=language)
+        PromptOptions(
+            target=key, modes=frozenset(PromptMode), deepen=True, explain=True, language=language
+        )
     )
-    assert len(prompt) <= 4000
+    assert len(prompt) <= 5000
 
 
 def test_deterministic():
