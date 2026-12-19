@@ -112,6 +112,9 @@ class _Edit:
         self._text = text
         self.enabled = True
 
+    def clear(self):
+        self._text = ""
+
     def text(self):
         return self._text
 
@@ -148,6 +151,7 @@ def _fake_save_self(config_dir, preset_key, ui_language="de"):
         combo_hotkey_mode=_Combo("hold"),
         combo_transcription_key=_Combo("KEY_LEFTALT"),
         edit_api_key_env=_Edit("OPENROUTER_API_KEY"),
+        edit_api_key_value=_Edit(""),
         combo_llm_provider=_Combo(text="OpenRouter", data="openrouter"),
         edit_base_url=_Edit("https://openrouter.ai/api/v1"),
         edit_llm_model=_Edit("openai/gpt-4o"),
@@ -464,6 +468,7 @@ def test_refresh_api_key_status_shows_env_name_not_secret(
 
     fake = SimpleNamespace(
         edit_api_key_env=FakeLineEdit(),
+        edit_api_key_value=SimpleNamespace(text=lambda: ""),
         config=SimpleNamespace(openai_api_key_env="OPENAI_API_KEY"),
         lbl_api_key_status=FakeLabel(),
     )
@@ -602,3 +607,34 @@ def test_model_grid_and_backend_disclosure(tmp_path):
     assert dialog.test_button.visibleRegion().contains(dialog.test_button.rect().center())
     assert dialog.combo_llm_provider.visibleRegion().contains(dialog.combo_llm_provider.rect().center())
     dialog.close()
+
+
+def test_dialog_stores_a_pasted_key_and_tests_with_it(tmp_path, monkeypatch):
+    import os
+    from PyQt6.QtWidgets import QApplication
+
+    app = QApplication.instance() or QApplication([])  # noqa: F841 - keep alive
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    config = BlitztextConfig(config_dir=tmp_path / "cfg")
+    dialog = SettingsDialog(config)
+    key = "sk-test-0123456789abcdef"
+
+    # A key pasted into the variable-name field moves to the key field.
+    dialog.edit_api_key_env.setText(key)
+    assert dialog.edit_api_key_value.text() == key
+    assert dialog.edit_api_key_env.text() == "OPENAI_API_KEY"
+
+    started = []
+    with patch("app.blitztext_linux.QThreadPool.globalInstance") as pool:
+        pool.return_value.start.side_effect = started.append
+        dialog._test_provider()
+    assert started and started[0].api_key == key
+
+    with patch("app.blitztext_linux.QMessageBox"):
+        dialog.save_settings()
+    secrets = (tmp_path / "cfg" / "secrets.env").read_text(encoding="utf-8")
+    assert secrets == f"OPENAI_API_KEY='{key}'\n"
+    assert os.environ["OPENAI_API_KEY"] == key
+    assert dialog.edit_api_key_value.text() == ""
+    assert key not in config.config_file.read_text(encoding="utf-8")
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)

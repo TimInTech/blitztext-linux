@@ -50,7 +50,7 @@ from app.audio_recorder import AudioRecorder, AudioRecorderError
 from app.transcribe import transcribe
 from app.transcript_cleanup import clean_transcript
 from app.paste_service import PasteService
-from app import focus_service, media_control
+from app import focus_service, media_control, secret_store
 from app.dictation_cache import DictationCache
 from app.history_panel import HistoryPanel
 from app.compose_window import ComposeWindow
@@ -201,15 +201,16 @@ class _ProviderTestSignals(QObject):
 class _ProviderTest(QRunnable):
     """Use the existing chat path with fixed inputs and never expose the reply."""
 
-    def __init__(self, draft: Config):
+    def __init__(self, draft: Config, api_key: str):
         super().__init__()
         self.signals = _ProviderTestSignals()
         self.draft = draft
+        self.api_key = api_key
 
     def run(self):
         try:
             service = LLMService(
-                api_key=self.draft.resolve_llm_api_key(),
+                api_key=self.api_key,
                 api_key_env=self.draft.openai_api_key_env,
                 base_url=self.draft.llm_base_url, model=self.draft.llm_model,
             )
@@ -337,6 +338,20 @@ class SettingsDialog(QDialog):
         self.edit_api_key_env.setText(self.config.openai_api_key_env)
         self.edit_api_key_env.setPlaceholderText("OPENAI_API_KEY")
         self.edit_api_key_env.textChanged.connect(lambda *_: self._refresh_api_key_status())
+        self.edit_api_key_env.textChanged.connect(self._move_pasted_key)
+        # The key itself: stored in secrets.env on save, never in config.json.
+        self.edit_api_key_value = QLineEdit()
+        self.edit_api_key_value.setEchoMode(QLineEdit.EchoMode.Password)
+        self.edit_api_key_value.setPlaceholderText(t("settings.api_key.paste"))
+        self.edit_api_key_value.setAccessibleName(t("settings.api_key.label"))
+        self.edit_api_key_value.textChanged.connect(lambda *_: self._refresh_api_key_status())
+        self.btn_show_key = QPushButton(t("settings.api_key.show"))
+        self.btn_show_key.setCheckable(True)
+        self.btn_show_key.setAutoDefault(False)
+        self.btn_show_key.toggled.connect(self._toggle_key_visibility)
+        key_row = QHBoxLayout()
+        key_row.addWidget(self.edit_api_key_value, 1)
+        key_row.addWidget(self.btn_show_key)
         # Key variable last used per provider, so a switch never carries one provider's
         # variable over to another and switching back restores what the user typed.
         self._urls = {self.config.llm_provider: self.config.llm_base_url}
@@ -478,7 +493,7 @@ class SettingsDialog(QDialog):
         test_row.addWidget(self.test_button)
         test_row.addWidget(self.test_status, 1)
         self._testing = False
-        for field in (self.edit_api_key_env, self.edit_base_url, self.edit_llm_model):
+        for field in (self.edit_api_key_env, self.edit_api_key_value, self.edit_base_url, self.edit_llm_model):
             field.textChanged.connect(self._reset_test)
         self.combo_llm_provider.currentIndexChanged.connect(self._reset_test)
 
@@ -488,12 +503,15 @@ class SettingsDialog(QDialog):
         form_llm.addRow(create_help_label(t("settings.llm_model.help")))
         form_llm.addRow(t("settings.base_url.label"), base_url_layout)
         form_llm.addRow(create_help_label(t("settings.base_url.help")))
+        form_llm.addRow(t("settings.api_key.label"), key_row)
         form_llm.addRow(t("settings.api_key_env.label"), api_key_layout)
         form_llm.addRow(test_row)
         form_llm.addRow(create_help_label(t("settings.api_key_env.help")))
         QWidget.setTabOrder(self.combo_llm_provider, self.edit_llm_model)
         QWidget.setTabOrder(self.edit_llm_model, self.edit_base_url)
-        QWidget.setTabOrder(self.edit_base_url, self.edit_api_key_env)
+        QWidget.setTabOrder(self.edit_base_url, self.edit_api_key_value)
+        QWidget.setTabOrder(self.edit_api_key_value, self.btn_show_key)
+        QWidget.setTabOrder(self.btn_show_key, self.edit_api_key_env)
         QWidget.setTabOrder(self.edit_api_key_env, self.test_button)
         form_llm.addRow(t("settings.tone.label"), self.combo_tone)
         QWidget.setTabOrder(self.test_button, self.combo_tone)
@@ -669,14 +687,20 @@ class SettingsDialog(QDialog):
         except ValueError:
             self.test_status.setText(t("settings.test.invalid"))
             return
-        if not draft.resolve_llm_api_key():
+        key = self.edit_api_key_value.text().strip() or draft.resolve_llm_api_key()
+        if not key:
             self.test_status.setText(t("mainwindow.provider.no_key.title"))
+            return
+        try:
+            key = secret_store.clean_value(key)
+        except secret_store.SecretError:
+            self.test_status.setText(t("settings.api_key.invalid"))
             return
         self._testing = True
         self._test_changed = False
         self.test_button.setEnabled(False)
         self.test_status.setText(t("settings.test.running"))
-        job = _ProviderTest(draft)
+        job = _ProviderTest(draft, key)
         job.signals.finished.connect(self._test_finished)
         QThreadPool.globalInstance().start(job)
 
@@ -693,7 +717,30 @@ class SettingsDialog(QDialog):
             self.combo_tone, self.combo_writing_preset.currentData() == "change_tone"
         )
 
+    def _toggle_key_visibility(self, shown: bool) -> None:
+        self.edit_api_key_value.setEchoMode(
+            QLineEdit.EchoMode.Normal if shown else QLineEdit.EchoMode.Password
+        )
+        self.btn_show_key.setText(t("settings.api_key.hide" if shown else "settings.api_key.show"))
+
+    def _move_pasted_key(self, text: str) -> None:
+        """A key pasted into the variable-name field belongs in the key field."""
+        if not secret_store.looks_like_key(text):
+            return
+        self.edit_api_key_value.setText(text.strip())
+        provider = self.combo_llm_provider.currentData()
+        self.edit_api_key_env.blockSignals(True)
+        self.edit_api_key_env.setText(
+            self._env_by_provider.get(provider) or _PROVIDER_DEFAULT_KEY_ENV.get(provider, "")
+        )
+        self.edit_api_key_env.blockSignals(False)
+        self._refresh_api_key_status()
+
     def _refresh_api_key_status(self) -> None:
+        if self.edit_api_key_value.text().strip():
+            self.lbl_api_key_status.setText(t("settings.api_key.pending"))
+            theme.set_status_role(self.lbl_api_key_status, "success")
+            return
         env_name = self.edit_api_key_env.text().strip() or DEFAULTS["openai_api_key_env"]
         if not self.edit_api_key_env.text().strip() and self.combo_llm_provider.currentData() != "openai":
             self.lbl_api_key_status.setText(t("settings.api_key.external"))
@@ -798,6 +845,11 @@ class SettingsDialog(QDialog):
                 return
             draft = _provider_draft(self)
             provider = draft.llm_provider
+            typed_key = self.edit_api_key_value.text().strip()
+            if typed_key:
+                # Store the key first so the provider switch below sees it.
+                secret_store.write_secret(draft.openai_api_key_env, typed_key, self.config.config_dir)
+                self.edit_api_key_value.clear()
             if provider != self.config.llm_provider and not draft.resolve_llm_api_key():
                 self.tabs.setCurrentIndex(1)
                 self._restore_provider()
