@@ -5,7 +5,8 @@ Interface and file format: docs/architecture/feature-wave-2026-12.md.
 Errors are raised, not swallowed, so that the UI can keep a dictation that could
 not be stored: ``ValueError`` for a name or symlink that leaves the collection
 folder, ``FileExistsError`` for a rename collision, ``FileNotFoundError`` for a
-missing collection, other ``OSError`` for file system problems.
+missing collection or vault folder, ``CollectionConflict`` for an editor save
+based on outdated text, other ``OSError`` for file system problems.
 """
 from __future__ import annotations
 
@@ -50,6 +51,16 @@ class Collection:
     path: Path
 
 
+class CollectionConflict(RuntimeError):
+    """The collection no longer has the text the editor started from."""
+
+    def __init__(self, name: str, current: str) -> None:
+        # The content stays out of the message, which may end up in a log.
+        super().__init__(f"collection changed since it was loaded: {name!r}")
+        self.name = name
+        self.current = current
+
+
 def sanitize_name(name: str) -> str:
     """Turn any text into a file-system safe collection name."""
     text = unicodedata.normalize("NFC", name)
@@ -75,6 +86,8 @@ class CollectionStore:
     def __init__(self, root: Path, *, vault: bool = False) -> None:
         self.root = Path(root)
         self.vault = vault
+        # Set by store_from_settings: this folder must exist and is never created.
+        self._vault_dir: Path | None = None
 
     # -- paths ------------------------------------------------------------
     @property
@@ -82,7 +95,18 @@ class CollectionStore:
         # Vault files get the usual umask-based mode (Obsidian, Syncthing).
         return 0o666 if self.vault else 0o600
 
+    def _require_vault_dir(self) -> None:
+        if self._vault_dir is not None and not self._vault_dir.is_dir():
+            raise FileNotFoundError(errno.ENOENT, "vault folder does not exist", str(self._vault_dir))
+
     def _ensure_root(self) -> None:
+        if self._vault_dir is not None:
+            self._require_vault_dir()
+            # No parents=True: a vault that disappears right now must not be recreated.
+            for path in reversed((self.root, *self.root.parents)):
+                if self._vault_dir in path.parents:
+                    path.mkdir(exist_ok=True)
+            return
         if self.vault:
             self.root.mkdir(parents=True, exist_ok=True)
             return
@@ -143,6 +167,7 @@ class CollectionStore:
         try:
             names = os.listdir(self.root)
         except FileNotFoundError:
+            self._require_vault_dir()
             return []
         found = []
         for filename in names:
@@ -206,11 +231,24 @@ class CollectionStore:
         _, target = self._locate(name)
         return target.read_bytes().decode("utf-8")
 
-    def write(self, name: str, text: str) -> None:
-        """Replace the whole file atomically; the text is stored as given."""
-        _, target = self._locate(name)
+    def write(self, name: str, text: str, *, expected: str | None = None) -> None:
+        """Replace the whole file atomically; the text is stored as given.
+
+        ``expected`` is the text returned by the last ``read`` (or stored by the
+        last ``write``). If the file differs by now, nothing is written and
+        ``CollectionConflict`` carries the current text. A missing file counts
+        as empty.
+        """
+        collection, target = self._locate(name)
         data = text.encode("utf-8")
         with self._locked():
+            if expected is not None:
+                try:
+                    current = target.read_bytes().decode("utf-8")
+                except FileNotFoundError:
+                    current = ""
+                if current != expected:
+                    raise CollectionConflict(collection.name, current)
             try:
                 mode = stat.S_IMODE(os.stat(target).st_mode)
             except FileNotFoundError:
@@ -243,7 +281,11 @@ class CollectionStore:
 
 
 def store_from_settings(settings: FeatureSettings) -> CollectionStore:
-    """Open the configured folder and create it when missing."""
+    """Open the configured folder and create it when missing.
+
+    The vault folder itself must exist (``FileNotFoundError`` otherwise): a typo
+    or an unmounted drive must not produce a second, empty vault.
+    """
     vault_dir = settings.collections_vault_dir.strip()
     vault = settings.collections_backend == "vault" and bool(vault_dir)
     local_dir = settings.collections_local_dir.strip() or FeatureSettings().collections_local_dir
@@ -252,7 +294,9 @@ def store_from_settings(settings: FeatureSettings) -> CollectionStore:
     # service runs from the checkout, where transcripts must never end up.
     root = Path.home() / folder
     if vault:
-        root = root / settings.collections_vault_subdir
-    store = CollectionStore(root, vault=vault)
+        store = CollectionStore(root / settings.collections_vault_subdir, vault=True)
+        store._vault_dir = root
+    else:
+        store = CollectionStore(root)
     store._ensure_root()
     return store

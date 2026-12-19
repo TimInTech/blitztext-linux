@@ -18,6 +18,7 @@ from app.feature_settings import FeatureSettings
 from app.note_collections import (
     DEFAULT_COLLECTION,
     MAX_NAME_CHARS,
+    CollectionConflict,
     CollectionStore,
     sanitize_name,
     store_from_settings,
@@ -410,6 +411,74 @@ def test_write_preserves_text_exactly(store):
     assert store.read("A") == text
 
 
+# -- editor save with conflict check ----------------------------------------
+
+def test_write_with_matching_expected_text(store):
+    store.append("A", "eins", when=WHEN)
+    store.write("A", "bearbeitet\r\n", expected=store.read("A"))
+    assert store.read("A") == "bearbeitet\r\n"
+    # The text just saved is the expected text of the next save.
+    store.write("A", "noch einmal", expected="bearbeitet\r\n")
+    assert store.read("A") == "noch einmal"
+
+
+def test_write_conflict_keeps_the_new_dictation(store):
+    store.append("A", "eins", when=WHEN)
+    loaded = store.read("A")
+    store.append("A", "neues Diktat", when=WHEN)
+    current = store.read("A")
+    with pytest.raises(CollectionConflict) as caught:
+        store.write("A", "bearbeitet", expected=loaded)
+    assert isinstance(caught.value, RuntimeError)
+    assert caught.value.name == "A"
+    assert caught.value.current == current
+    # Messages end up in logs, dictated text must not.
+    assert "neues Diktat" not in str(caught.value)
+    assert store.read("A") == current
+    assert _files(store.root) == ["A.md"]
+    store.write("A", "zusammengeführt", expected=caught.value.current)
+    assert store.read("A") == "zusammengeführt"
+
+
+def test_expected_text_is_compared_after_taking_the_lock(store, monkeypatch):
+    store.write("A", "alt")
+    real_flock = note_collections.fcntl.flock
+
+    def flock_after_other_writer(fd, operation):
+        # Another process finishes its append while this save waits for the lock.
+        real_flock(fd, operation)
+        with open(store.root / "A.md", "a", encoding="utf-8") as stream:
+            stream.write(" und neu")
+
+    monkeypatch.setattr(note_collections.fcntl, "flock", flock_after_other_writer)
+    with pytest.raises(CollectionConflict) as caught:
+        store.write("A", "bearbeitet", expected="alt")
+    assert caught.value.current == "alt und neu"
+    assert store.read("A") == "alt und neu"
+
+
+def test_empty_expected_text_is_checked_too(store):
+    store.write("A", "Inhalt")
+    with pytest.raises(CollectionConflict):
+        store.write("A", "neu", expected="")
+    assert store.read("A") == "Inhalt"
+
+
+def test_missing_file_counts_as_empty_for_expected_text(store):
+    with pytest.raises(CollectionConflict) as caught:
+        store.write("Weg", "bearbeitet", expected="früherer Inhalt")
+    assert caught.value.current == ""
+    assert store.list() == []
+    store.write("Weg", "neu", expected="")
+    assert store.read("Weg") == "neu"
+
+
+def test_write_without_expected_text_replaces_unconditionally(store):
+    store.append("A", "eins")
+    store.write("A", "neu")
+    assert store.read("A") == "neu"
+
+
 # -- Obsidian link ----------------------------------------------------------
 
 def test_obsidian_uri_is_encoded(tmp_path):
@@ -436,15 +505,60 @@ def test_store_from_local_settings(tmp_path):
     assert store.vault is False
 
 
-def test_store_from_vault_settings(tmp_path):
-    store = store_from_settings(FeatureSettings(
+def _vault_settings(folder: Path) -> FeatureSettings:
+    return FeatureSettings(
         collections_backend="vault",
-        collections_vault_dir=str(tmp_path / "vault"),
+        collections_vault_dir=str(folder),
         collections_vault_subdir="60_Notizen/Blitztext",
-    ))
+    )
+
+
+def test_store_from_vault_settings(tmp_path):
+    (tmp_path / "vault").mkdir()
+    store = store_from_settings(_vault_settings(tmp_path / "vault"))
     assert store.root == tmp_path / "vault" / "60_Notizen" / "Blitztext"
     assert store.root.is_dir()
     assert store.vault is True
+
+
+def test_missing_vault_is_reported_and_not_created(tmp_path):
+    folder = tmp_path / "Tippfehler" / "vault"
+    with pytest.raises(FileNotFoundError, match="vault folder does not exist") as caught:
+        store_from_settings(_vault_settings(folder))
+    assert caught.value.filename == str(folder)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_vault_path_that_is_a_file_is_reported(tmp_path):
+    (tmp_path / "vault").write_text("x", encoding="utf-8")
+    with pytest.raises(FileNotFoundError, match="vault folder does not exist"):
+        store_from_settings(_vault_settings(tmp_path / "vault"))
+
+
+def test_vault_that_disappears_later_is_not_recreated(tmp_path):
+    folder = tmp_path / "vault"
+    folder.mkdir()
+    store = store_from_settings(_vault_settings(folder))
+    folder.rename(tmp_path / "weg")
+    for call in (
+        lambda: store.append("A", "Text"),
+        lambda: store.write("A", "Text"),
+        lambda: store.get_or_create("A"),
+        store.list,
+    ):
+        with pytest.raises(FileNotFoundError, match="vault folder does not exist"):
+            call()
+    assert not folder.exists()
+
+
+def test_missing_vault_subfolder_is_created_again(tmp_path):
+    folder = tmp_path / "vault"
+    folder.mkdir()
+    store = store_from_settings(_vault_settings(folder))
+    store.root.rmdir()
+    assert store.list() == []
+    store.append("A", "Text")
+    assert [item.name for item in store.list()] == ["A"]
 
 
 @pytest.mark.parametrize("folder", ["~/Notizen", "Notizen"])
