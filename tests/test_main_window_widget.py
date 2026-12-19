@@ -60,12 +60,13 @@ def test_main_widget_keeps_only_core_controls_permanently_visible(qapp):
     assert window._main_panel.isVisible()
     assert not hasattr(window, "_toolbar")
     for control in (window._title_label, window._btn_minimize, window._btn_close,
-                    window._btn_toggle, window._status_label, window._timer_label,
+                    window._btn_toggle, window._status_label, window._btn_snippets,
                     window._btn_edit_text, window._btn_history, window._btn_tts,
                     window._btn_settings, window._route):
         assert control.isVisible()
     assert not hasattr(window, "_options_popup")
     assert not hasattr(window, "_workflow_combo")
+    assert not window._timer_label.isVisible()
     assert window._btn_discard.isVisible() is False
     assert window._btn_dictation.isVisible()
     assert not hasattr(window, "_presentation_header")
@@ -239,6 +240,7 @@ def test_recording_state_enables_discard_and_updates_gold_widget(qapp):
     qapp.processEvents()
 
     window.update_state("RECORDING", WorkflowType.TRANSCRIPTION, None)
+    assert window._timer_label.isVisible()
     assert window._btn_toggle.mode == "RECORDING"
     assert window._btn_toggle._anim.isActive()
     assert window._btn_toggle.text() == "Stopp"

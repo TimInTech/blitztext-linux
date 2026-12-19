@@ -18,6 +18,7 @@ from PyQt6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFrame,
 
 from app import theme
 from app.i18n import t
+from app.snippet_menu import SnippetMenu
 from app.llm_service import LLM_WORKFLOWS, WorkflowType
 from app.transcribe import (DEFAULT_OPENAI_CLOUD_TRANSCRIBE_MODEL,
                             DEFAULT_OPENROUTER_TRANSCRIBE_MODEL, local_model_cached)
@@ -441,6 +442,12 @@ class MainWindow(QWidget):
         status.addWidget(self._timer_label)
         header.addLayout(status)
         header.addSpacing(2)
+        self.menu_snippets = SnippetMenu(self._controller, self)
+        self._btn_snippets = self._window_button(
+            "terminal", t("snippet.menu"),
+            lambda: self.menu_snippets.popup(self._btn_snippets.mapToGlobal(QPoint(0, self._btn_snippets.height()))),
+        )
+        header.addWidget(self._btn_snippets)
         # Rarely needed: a small header control instead of a full toolbar slot.
         self._btn_settings = self._window_button(
             "settings", t("mainwindow.tooltip.settings"),
@@ -618,10 +625,42 @@ class MainWindow(QWidget):
         order = (self._btn_toggle, self._hint_settings, self._understood, self._seg_local, self._seg_ai,
                  self._action_combo, self._preset_combo, self._btn_edit_text, self._btn_history,
                  self._btn_tts, self._btn_dictation, self._btn_discard,
-                 self._btn_prompt, self._btn_settings, self._btn_minimize, self._btn_close)
+                 self._btn_prompt, self._btn_snippets, self._btn_settings, self._btn_minimize,
+                 self._btn_close)
         for first, second in zip(order, order[1:]):
             self.setTabOrder(first, second)
         self._btn_toggle.setFocus()
+
+    def retranslate_ui(self):
+        self.menu_snippets.setTitle(t("snippet.menu"))
+        for widget, key in (
+            (self._btn_snippets, "snippet.menu"), (self._btn_settings, "mainwindow.tooltip.settings"),
+            (self._btn_close, "mainwindow.tooltip.close"), (self._btn_minimize, "mainwindow.tooltip.minimize"),
+            (self._btn_edit_text, "mainwindow.tooltip.edit_text"), (self._btn_tts, "mainwindow.tooltip.tts"),
+            (self._btn_dictation, "mainwindow.tooltip.dictation"), (self._understood, "button.dismiss"),
+            (self._action_combo, "mainwindow.tooltip.workflow"), (self._preset_combo, "mainwindow.tooltip.preset"),
+        ):
+            widget.setToolTip(t(key))
+            widget.setAccessibleName(t(key))
+        self._btn_edit_text.setAccessibleName(t("mainwindow.button.edit_text"))
+        self.set_history_count(self._btn_history.count)
+        self._btn_discard.setText(t("mainwindow.button.discard"))
+        self._btn_dictation.setText(t("mainwindow.button.dictation"))
+        self._hint_settings.setText(t("mainwindow.hint.open"))
+        self._result_history.setText(t("result.history"))
+        self._result_rewrite.setText(t("history.rewrite"))
+        for button, key in ((self._seg_local, "local"), (self._seg_ai, "ai")):
+            button.setText(t(f"mainwindow.mode.switch.{key}"))
+            button.setToolTip(t(f"mainwindow.mode.switch.{key}.tip"))
+        for index, workflow in enumerate(_AI_ACTIONS):
+            self._action_combo.setItemText(index, t(f"mainwindow.mode.{workflow.value}"))
+        for index, key in enumerate(WRITING_PRESET_KEYS):
+            name = t("preset.shorten.name") if key == "shorten" else t(f"mainwindow.style.{key}")
+            self._preset_combo.setItemText(index, name)
+            self._preset_combo.setItemData(index, t(f"preset.{key}.name"), Qt.ItemDataRole.ToolTipRole)
+        self._preset_combo.setItemText(self._preset_combo.count() - 1, t("compose.custom.edit"))
+        for menu in (self._action_combo, self._preset_combo):
+            menu.view().setMinimumWidth(menu.view().sizeHintForColumn(0) + 32)
 
     def _open_settings(self):
         self._dismiss_hint()
@@ -990,7 +1029,7 @@ class MainWindow(QWidget):
             self._set_status(t("mainwindow.status.ready"), theme.STATE_IDLE)
         self._btn_toggle.setAccessibleName(self._status_label.text() if busy else self._btn_toggle.text())
         self._title_label.setVisible(state == "IDLE" and not error)
-        self._timer_label.setVisible(not busy and (not error or recording))
+        self._timer_label.setVisible(recording)
         if recording:
             if self._rec_start is None:
                 self._rec_start = time.monotonic()

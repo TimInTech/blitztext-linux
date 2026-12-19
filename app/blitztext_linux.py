@@ -61,6 +61,8 @@ from app.compose_window import ComposeWindow
 from app.prompt_window import PromptWindow
 from app.tts_window import TtsWindow
 from app.main_window import MainWindow
+from app.snippet_menu import SnippetMenu
+from app.transfer_dialog import export_file, import_file
 from app.i18n import LANGUAGES, LANGUAGE_DISPLAY_NAMES, set_language, t, tq
 from app import notify as notify_service
 from app import theme
@@ -579,6 +581,16 @@ class SettingsDialog(QDialog):
         self.check_compose_signature_auto_append.setChecked(self.config.compose_signature_auto_append)
         form_general.addRow(self.check_compose_signature_auto_append)
 
+        transfer = QHBoxLayout()
+        self.btn_export = QPushButton(t("transfer.export"))
+        self.btn_import = QPushButton(t("transfer.import"))
+        self.btn_export.clicked.connect(lambda: export_file(self, self.config))
+        self.btn_import.clicked.connect(self._import_settings)
+        transfer.addWidget(self.btn_export)
+        transfer.addWidget(self.btn_import)
+        form_general.addRow(transfer)
+        form_general.addRow(create_help_label(t("transfer.help")))
+
         self.btn_open_config = QPushButton(t("settings.open_config.button"))
         self.btn_open_config.clicked.connect(self._open_config_file)
         form_general.addRow(self.btn_open_config)
@@ -846,6 +858,11 @@ class SettingsDialog(QDialog):
         self.edit_base_url.setText(self.config.llm_base_url)
         self.edit_api_key_env.setText(self.config.openai_api_key_env)
         self.edit_llm_model.setText(self.config.llm_model)
+
+    def _import_settings(self) -> None:
+        if import_file(self, self.config):
+            # The imported draft is already saved. Do not write stale form fields.
+            self.accept()
 
     def save_settings(self, *, confirm_download=False) -> None:
         try:
@@ -1369,6 +1386,8 @@ class BlitztextApp(QObject):
         self.action_tts.setIcon(theme.create_ui_icon("speaker"))
         self.action_tts.triggered.connect(self.show_tts_window)
         self.menu.addAction(self.action_tts)
+        self.menu_snippets = SnippetMenu(self, self.menu)
+        self.menu.addMenu(self.menu_snippets)
 
         self.menu.addSeparator()
 
@@ -1450,6 +1469,11 @@ class BlitztextApp(QObject):
         if hasattr(self, "menu_collections"):
             self.menu_collections.setTitle(t("collection.tray.menu"))
             self._refresh_tray_collections_menu()
+        if hasattr(self, "menu_snippets"):
+            self.menu_snippets.setTitle(t("snippet.menu"))
+            self.action_dictation.setText(t("tray.dictation_mode"))
+            self.action_history.setText(t("tray.history"))
+            self.action_tts.setText(t("tray.tts"))
         self.action_settings.setText(f"{t('tray.settings')}…")
         self.action_quit.setText(t("tray.quit"))
         if hasattr(self, "preset_actions"):
@@ -1588,6 +1612,9 @@ class BlitztextApp(QObject):
 
     def show_settings_dialog(self, tab: int | str = 0) -> None:
         dialog = SettingsDialog(self.config)
+        if self.state != "IDLE":
+            dialog.btn_import.setEnabled(False)
+            dialog.btn_import.setToolTip(t("transfer.busy"))
         if tab == "agent":
             dialog.tabs.setCurrentIndex(dialog.agent_tab)
         elif tab:
@@ -1598,6 +1625,7 @@ class BlitztextApp(QObject):
             agent_dialog = getattr(self, "_agent_dialog", None)
             if agent_dialog is not None and agent_dialog.isVisible():
                 agent_dialog.reload(self.config)
+            set_language(self.config.ui_language)
             # Update LLM Service parameters from saved configuration
             self._rebuild_llm_service()
             self._refresh_i18n_texts()
@@ -1605,7 +1633,9 @@ class BlitztextApp(QObject):
             # Preset kann im Dialog geändert worden sein -> Häkchen + Combo angleichen.
             self._refresh_preset_menu()
             if self._main_window is not None:
+                self._main_window.retranslate_ui()
                 self._main_window.set_preset(self.config.writing_preset)
+                self._main_window.update_state(self.state, self.current_workflow, self._tray_error_message)
                 self._main_window.refresh_audio_route()
                 self._main_window.set_active_collection(self._active_collection_name())
             if self._collections_window is not None:
