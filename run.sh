@@ -26,6 +26,15 @@ VENV_PYTHON="${APP_DIR}/.venv/bin/python"
 LOCKFILE="${XDG_RUNTIME_DIR:-/tmp}/blitztext_linux.pid"
 SECRETS_FILE="${HOME}/.config/blitztext-linux/secrets.env"
 
+# One-shot imports and help do not own the tray session or its PID file.
+for arg in "$@"; do
+    case "${arg}" in
+        --transcribe|--read|--help|-h)
+            exec "${VENV_PYTHON}" "${APP_DIR}/app/blitztext_linux.py" "$@"
+            ;;
+    esac
+done
+
 # --- Single-Instance-Guard ---
 if [[ -f "${LOCKFILE}" ]]; then
     OLD_PID="$(cat "${LOCKFILE}")"

@@ -2025,6 +2025,23 @@ def main() -> int:
         datefmt="%H:%M:%S",
     )
 
+    if any(arg in {"--transcribe", "--read", "--help", "-h"} for arg in sys.argv[1:]):
+        import argparse
+
+        from app.transcribe_cli import run
+
+        config = Config.load()
+        set_language(config.ui_language)
+        parser = argparse.ArgumentParser(prog="blitztext-linux", allow_abbrev=False)
+        parser.add_argument("--transcribe", nargs="+", type=Path, metavar=t("cli.file"),
+                            required=True, help=t("cli.transcribe"))
+        parser.add_argument("--read", action="store_true", help=t("cli.read"))
+        args = parser.parse_args()
+        if args.read:
+            _require_display_environment()
+            _configure_qt_platform()
+        return run(args.transcribe, config, args.read)
+
     _require_display_environment()
     _configure_qt_platform()
 

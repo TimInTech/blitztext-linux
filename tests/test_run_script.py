@@ -143,3 +143,20 @@ def test_previous_fallback_and_managed_launcher_do_not_recurse(tmp_path, current
     result = _run_script(script, home, runtime)
     assert result.returncode == 0
     assert f'previous:{previous}/app/blitztext_linux.py' in result.stdout
+
+
+def test_transcribe_bypasses_active_tray_lock(tmp_path):
+    script = _prepare_run_script(tmp_path, Path(__file__).resolve().parents[1])
+    lock = tmp_path / "blitztext_linux.pid"
+    lock.write_text(str(os.getpid()))
+    stub = tmp_path / ".venv/bin/python"
+    stub.write_text('#!/bin/bash\nshift\nprintf "%s\\n" "$@"\n')
+    result = subprocess.Popen(
+        ["bash", str(script), "--transcribe", "two words.wav", "--read"],
+        env={"HOME": str(tmp_path), "XDG_RUNTIME_DIR": str(tmp_path)},
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+    )
+    stdout, stderr = result.communicate()
+    assert result.returncode == 0, stderr
+    assert stdout.splitlines() == ["--transcribe", "two words.wav", "--read"]
+    assert lock.read_text() == str(os.getpid())
