@@ -189,6 +189,21 @@ def to_shell_line(argv: Sequence[str], *, cwd: Path, env: Mapping[str, str]) -> 
 args...`), every part quoted with `shlex.quote`. Flags are only those present in
 the captured `--help` output of **both** machines (`tests/fixtures/cli-help/`).
 
+Accepted exception: the Codex effort level is set with
+`--config model_reasoning_effort=<low|medium|high>`. `--config` is in both help
+texts (deprecated on z2), but the key appears only in the z2 help of
+`codex exec` and in the official configuration reference. Codex has no dedicated
+effort flag; `docs/agent-launch.md` records the evidence and limits.
+
+`plan_mode` maps to `--sandbox read-only` for Codex, which has no planning flag.
+`capabilities(cli).plan_kind` is then `"read-only"`, and the UI must label it that
+way. Codex extra directories are writable, so combining them with `plan_mode`
+raises `ValueError`.
+
+`main_dir` / `cwd` must be absolute after `~` expansion. Environment variables
+that can load other code are rejected; names aimed at approvals or hooks need
+`autonomous=True`. The UI shows all remaining variables next to the line.
+
 ### `app/feature_settings.py`
 
 Implemented in this branch. `FeatureSettings.from_config(config)` returns a
@@ -225,4 +240,4 @@ frozen, validated view; `FeatureSettings` fields mirror the `features` block.
 | Path traversal via collection name | `note_collections` | `sanitize_name`, resolved path must stay below root |
 | Lost dictation on concurrent append | `note_collections` | append with `O_APPEND` and one `write` per block; editor save atomic via temp file + `os.replace` |
 | Vault sync conflicts | vault mode | documented; one block per append keeps conflicts small |
-| Stale CLI flags | `agent_launch` | fixtures from both machines, tests fail if a flag is missing from a fixture |
+| Stale CLI flags | `agent_launch` | fixtures from both machines, tests fail if a flag, effort level or plan value is missing from a fixture (Codex effort: see the exception above) |
