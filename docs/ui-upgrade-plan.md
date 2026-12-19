@@ -1,6 +1,6 @@
 # Blitztext Linux · Entwurf für das UI-Update
 
-**Freigegebener Entwurf · [Erste Umsetzung](ui-upgrade-review.md) · [Kompakte Korrektur nach Tims Rückmeldung](ui-upgrade-compact.md)**
+**Freigegebener Entwurf · [Erste Umsetzung](ui-upgrade-review.md) · [Kompakte Korrektur nach Tims Rückmeldung](ui-upgrade-compact.md) · [Aktueller Stand mit Modellwahl in den Einstellungen](ui-upgrade-slim.md)**
 
 Der Zusatz zur Freigabe erweitert den Entwurf um den Live-Pegel, eine Ergebnisvorschau, den einmaligen Einstiegshinweis mit dem Merker `ui_upgrade_hint_seen` und gemeinsame Tiefenwirkung. Im Folgenden bleibt der ursprüngliche Entwurf zum Vergleich erhalten.
 
