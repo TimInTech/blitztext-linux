@@ -18,12 +18,15 @@ from app.workflows import WorkflowType
 from tests.test_dictation_rerun import pipeline, record
 
 
+_TEST_WAV = "recording.wav"
+
+
 def test_meter_reads_recent_samples_without_moving_the_writer(tmp_path, monkeypatch):
     recorder = AudioRecorder(tmp_path)
     now = [1.0]
     monkeypatch.setattr("app.audio_recorder.time.monotonic", lambda: now[0])
-    with recorder._create_file("recording.wav") as writer:
-        recorder._meter_fd = os.open(recorder._wav_file, os.O_RDONLY)
+    with recorder._create_file(_TEST_WAV) as writer:
+        recorder._meter_fd = os.open(_TEST_WAV, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=recorder._job_fd)
         writer.write(b"RIFF" + b"\x7f" * 40 + bytes(3200))
         writer.flush()
         assert recorder.input_level() == 0
