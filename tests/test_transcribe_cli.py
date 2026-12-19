@@ -30,6 +30,7 @@ def test_no_flags_starts_tray(entry, monkeypatch):
     monkeypatch.setattr(main, "BlitztextApp", Mock(return_value=tray))
     monkeypatch.setattr(main.theme, "apply_theme", Mock())
     monkeypatch.setattr(main.theme, "create_app_icon", Mock())
+    monkeypatch.setattr(main, "install_signal_handlers", Mock())
     assert entry() == 7
     tray.show_main_window.assert_called_once_with()
     tray.stop_hotkey_worker.assert_called_once_with()
