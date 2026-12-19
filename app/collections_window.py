@@ -565,8 +565,13 @@ class CollectionsWindow(QWidget):
                 self._switching = False
             return
         store = self._open_store(show_dialog=True)
-        if store is not None:
-            self._load_collection(store, target)
+        if store is None or not self._load_collection(store, target):
+            # Keep list and editor in sync when the target could not be loaded.
+            self._switching = True
+            try:
+                self._select_list_name(self._current_name)
+            finally:
+                self._switching = False
 
     def _on_refresh_clicked(self) -> None:
         if self.is_dirty and not self._confirm_discard_or_save():
@@ -717,7 +722,13 @@ class CollectionsWindow(QWidget):
                     continue
                 return False
             except FileNotFoundError:
-                self._handle_missing_vault(self._settings(), show_dialog=True)
+                settings = self._settings()
+                if vault_folder_missing(settings):
+                    self._handle_missing_vault(settings, show_dialog=True)
+                else:
+                    msg = t("collection.error.save_failed").format(error=name)
+                    self.show_status(msg, "error")
+                    QMessageBox.warning(self, t("collection.window.title"), msg)
                 return False
             except (ValueError, OSError) as exc:
                 msg = t("collection.error.save_failed").format(error=exc)
