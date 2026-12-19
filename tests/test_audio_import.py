@@ -75,14 +75,14 @@ def test_natural_order_and_symlinked_parent(tmp_path):
 
 
 def _sorted_names(tmp_path, names):
-    """Sort empty files that all share one modification time, as after copying."""
+    """The first name gets the newest modification time, so the name has to win."""
     paths = []
-    for name in reversed(names):
+    for age, name in enumerate(names):
         path = tmp_path / name
         path.touch()
-        os.utime(path, (1000, 1000))
+        os.utime(path, (1000 - age, 1000 - age))
         paths.append(path)
-    return [path.name for path in ai.sort_inputs(paths)]
+    return [path.name for path in ai.sort_inputs(reversed(paths))]
 
 
 @pytest.mark.parametrize("expected", [
@@ -106,9 +106,43 @@ def _sorted_names(tmp_path, names):
     # Recognised names come first, unknown names keep natural order.
     ["PTT-20261219-WA0001.opus", "Audio.ogg", "Audio (1).ogg", "Audio 2.mp3",
      "Audio 10.wav", "memo.m4a"],
+    # Mixed origins across midnight: without a time of day, Android comes first.
+    ["PTT-20261219-WA0007.opus", "WhatsApp Ptt 2026-12-19 at 8.00.00.ogg",
+     "00000015-AUDIO-2026-12-19-23-59-58.opus", "AUDIO-2026-12-20-00-00-03.m4a",
+     "PTT-20261221-WA0001.opus"],
+    # A trailing hash does not move a download out of the chronology.
+    ["WhatsApp Ptt 2026-12-19 at 08.00.00_1a2b3c4d.ogg",
+     "WhatsApp Ptt 2026-12-19 at 09.00.00.ogg"],
+    # Copy markers other than " (1)" stay next to their original.
+    ["PTT-20261219-WA0001.opus", "PTT-20261219-WA0001 (Kopie).opus",
+     "PTT-20261219-WA0002.opus"],
+    ["AUDIO-2026-12-19-08-00-00.m4a", "AUDIO-2026-12-19-08-00-00 2.m4a",
+     "AUDIO-2026-12-19-09-00-00.m4a"],
+    # Translated words between date and time.
+    ["WhatsApp Audio 2026-12-19 um 08.00.00.ogg", "WhatsApp Ptt 2026-12-19 à 09.00.00.ogg",
+     "WhatsApp Audio 2026-12-19 a las 10.00.00.ogg", "WhatsApp Ptt 2026-12-19 at 11.00.00.ogg"],
+    # iOS, repeated hour of a clock change: the time wins over the sequence number.
+    ["00000041-AUDIO-2026-10-25-02-03-00.opus", "00000040-AUDIO-2026-10-25-02-58-00.opus"],
+    # Impossible dates and times are treated as unknown names.
+    ["PTT-20261219-WA0001.opus", "PTT-20260231-WA0001.opus"],
+    ["WhatsApp Ptt 2026-12-19 at 9.00.00.ogg", "WhatsApp Ptt 2026-12-19 at 13.00.00 PM.ogg",
+     "WhatsApp Ptt 2026-12-19 at 25.00.00.ogg"],
 ])
 def test_whatsapp_order(tmp_path, expected):
     assert _sorted_names(tmp_path, expected) == expected
+
+
+def test_error_contract(tmp_path):
+    bad = tmp_path / "bad.txt"
+    bad.touch()
+    with pytest.raises(ValueError) as exc:
+        ai.sort_inputs([bad])
+    assert [path for path, _ in exc.value.args[0]] == [bad]
+
+
+def test_digit_like_characters_do_not_break_sorting(tmp_path):
+    names = ["Raum 10².ogg", "①.ogg"]
+    assert sorted(_sorted_names(tmp_path, names)) == sorted(names)
 
 
 def test_dialog_filter():
