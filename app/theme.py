@@ -476,8 +476,8 @@ QPushButton#collectionMenuButton {{
     color: {APP_TEXT_DIM};
     font-size: 11px;
     padding: 0;
-    min-width: 14px;
-    max-width: 14px;
+    min-width: 10px;
+    max-width: 10px;
     min-height: 22px;
     max-height: 22px;
 }}

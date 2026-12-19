@@ -560,7 +560,7 @@ class MainWindow(QWidget):
         self._btn_discard.clicked.connect(self._on_discard_clicked)
         discard_container = QWidget(self._main_panel)
         discard_container.setObjectName("discardContainer")
-        discard_container.setFixedWidth(96)
+        discard_container.setFixedWidth(86)
         discard_row = QHBoxLayout(discard_container)
         discard_row.setSpacing(0)
         discard_row.setContentsMargins(0, 0, 0, 0)
@@ -625,7 +625,7 @@ class MainWindow(QWidget):
         order = (self._btn_toggle, self._hint_settings, self._understood, self._seg_local, self._seg_ai,
                  self._action_combo, self._preset_combo, self._btn_edit_text, self._btn_history,
                  self._btn_tts, self._btn_dictation, self._btn_discard,
-                 self._btn_prompt, self._btn_snippets, self._btn_settings, self._btn_minimize,
+                 self._btn_snippets, self._btn_prompt, self._btn_settings, self._btn_minimize,
                  self._btn_close)
         for first, second in zip(order, order[1:]):
             self.setTabOrder(first, second)
@@ -634,7 +634,8 @@ class MainWindow(QWidget):
     def retranslate_ui(self):
         self.menu_snippets.setTitle(t("snippet.menu"))
         for widget, key in (
-            (self._btn_snippets, "snippet.menu"), (self._btn_settings, "mainwindow.tooltip.settings"),
+            (self._btn_snippets, "snippet.menu"), (self._btn_prompt, "prompt.entry.tip"),
+            (self._btn_settings, "mainwindow.tooltip.settings"),
             (self._btn_close, "mainwindow.tooltip.close"), (self._btn_minimize, "mainwindow.tooltip.minimize"),
             (self._btn_edit_text, "mainwindow.tooltip.edit_text"), (self._btn_tts, "mainwindow.tooltip.tts"),
             (self._btn_dictation, "mainwindow.tooltip.dictation"), (self._understood, "button.dismiss"),

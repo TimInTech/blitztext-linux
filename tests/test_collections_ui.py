@@ -468,15 +468,11 @@ def test_use_as_prompt_hands_text_to_prompt_window_when_available(blitztext_app)
     received: list[str] = []
     editor.use_as_prompt_requested.connect(received.append)
 
-    # Without show_prompt_window (before P2 lands): emits signal, shows warning, no crash.
-    assert editor.use_as_prompt() is True
-    assert received == ["Bitte strukturiere diese Punkte.\n"]
-    assert editor._status_label.text()
-
-    # With show_prompt_window present (after P2 lands): forwards exact text.
+    # The prompt window opens with the exact collection text.
     prompt_mock = Mock()
     blitztext_app.show_prompt_window = prompt_mock
     assert editor.use_as_prompt() is True
+    assert received == ["Bitte strukturiere diese Punkte.\n"]
     prompt_mock.assert_called_once_with("Bitte strukturiere diese Punkte.\n")
 
     # Empty text does not emit.

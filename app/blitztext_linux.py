@@ -2538,8 +2538,9 @@ class BlitztextApp(QObject):
                 error="Aufnahme-Prozess konnte nicht sicher gestoppt werden."
             ))
             return
-        if self._collections_window is not None:
-            if not self._collections_window.close():
+        collections_window = getattr(self, "_collections_window", None)
+        if collections_window is not None:
+            if not collections_window.close():
                 return
             self._collections_window = None
         self.stop_hotkey_worker()
