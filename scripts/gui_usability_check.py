@@ -10,7 +10,7 @@ import json
 import sys
 import tempfile
 from pathlib import Path
-from types import SimpleNamespace
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -18,11 +18,12 @@ MIN_TARGET = 22  # px, the smallest allowed clickable control (header buttons)
 
 # id, title, click budget
 TASKS = (
-    ("A_provider", "Switch the AI provider to OpenRouter", 3),
+    ("A_provider", "Switch the AI provider to OpenRouter and save", 5),
     ("A_action", "Change the active AI action to emojis", 2),
     ("B_preset", "Pick the writing style 'Kürzen' for text improvement", 3),
     ("C_dictate", "Dictate with text improvement (start and stop)", 3),
     ("D_model", "Switch the Whisper model to 'tiny'", 3),
+    ("D_confirm", "Confirm a large Whisper model and save", 3),
     ("E_settings", "Open the settings dialog", 1),
     ("G_options", "Open model selection", 1),
     ("H_record", "Start a local recording", 1),
@@ -33,6 +34,16 @@ TASKS = (
 class _Recorder:
     def __init__(self) -> None:
         self.calls: list[tuple] = []
+
+    dialog = None
+
+    def show_settings_dialog(self, tab=0):
+        from app.blitztext_linux import SettingsDialog
+
+        self.calls.append(("show_settings_dialog",))
+        self.dialog = SettingsDialog(self.config)
+        self.dialog.tabs.setCurrentIndex(tab)
+        self.dialog.show()
 
     def __getattr__(self, name):
         def call(*args, **kwargs):
@@ -50,22 +61,35 @@ class _Session:
 
     def _shot(self, action: str) -> None:
         self.app.processEvents()
-        popup = self.window._options_popup
-        target = popup if popup.isVisible() else self.window
+        dialog = self.window._controller.dialog
+        target = dialog if dialog and dialog.isVisible() else self.window
         path = self.outdir / f"{self.task_id}_{len(self.steps) + 1:02d}.png"
         target.grab().save(str(path))
         self.steps.append({"action": action, "screenshot": str(path)})
 
-    def click(self, button, label: str) -> None:
+    def click(self, button, label: str, pos=None) -> None:
+        from PyQt6.QtCore import Qt
+        from PyQt6.QtTest import QTest
+
+        self.app.processEvents()
+        if not button.isVisible() or not button.isEnabled():
+            raise AssertionError(f"Unreachable: {label}")
+        center = pos or button.rect().center()
+        if not button.visibleRegion().contains(center):
+            raise AssertionError(f"Outside viewport: {label}")
         self.clicks += 1
-        button.click()
+        QTest.mouseClick(button, Qt.MouseButton.LeftButton, pos=center)
         self._shot(f"click: {label}")
 
     def choose(self, combo, data, label: str) -> None:
-        """Opening a drop-down and picking an entry is two clicks."""
-        self.clicks += 2
-        combo.setCurrentIndex(combo.findData(data))
-        self._shot(f"choose: {label}")
+        from PyQt6.QtTest import QTest
+
+        self.click(combo, label)
+        view = combo.view()
+        index = combo.model().index(combo.findData(data), 0)
+        center = view.visualRect(index).center()
+        QTest.mouseMove(view.viewport(), center)
+        self.click(view.viewport(), combo.itemText(index.row()), center)
 
 
 def _controller_task(task_id, window, app, outdir, recorder):
@@ -73,10 +97,13 @@ def _controller_task(task_id, window, app, outdir, recorder):
     from app.workflows import WorkflowType
 
     if task_id == "A_provider":
-        s.click(window._seg_ai, "Mit KI")
-        s.click(window._mode_label, "Modell und Anbieter")
-        s.click(window._providers.button(1), "OpenRouter")
-        goal = ("provider", "openrouter") in recorder.calls
+        s.click(window._btn_settings, "Settings")
+        dialog = recorder.dialog
+        bar = dialog.tabs.tabBar()
+        s.click(bar, "Text & AI", bar.tabRect(1).center())
+        s.choose(dialog.combo_llm_provider, "openrouter", "Provider")
+        s.click(dialog.save_button, "Save")
+        goal = dialog.result() and recorder.config.llm_provider == "openrouter"
     elif task_id == "A_action":
         window._seg_ai.click()  # Start in AI mode.
         s.choose(window._action_combo, WorkflowType.EMOJI_TEXT, "Aktion")
@@ -85,7 +112,6 @@ def _controller_task(task_id, window, app, outdir, recorder):
         s.click(window._seg_ai, "Mit KI")
         s.choose(window._preset_combo, "shorten", "Vorlage")
         goal = ("main_window_preset_changed", "shorten") in recorder.calls
-        goal = goal or ("preset", "shorten") in recorder.calls
     elif task_id == "C_dictate":
         s.click(window._seg_ai, "Mit KI")
         window.update_state("IDLE", WorkflowType.TEXT_IMPROVER, None)
@@ -98,16 +124,19 @@ def _controller_task(task_id, window, app, outdir, recorder):
         s._shot("state: improving")
         toggles = [c for c in recorder.calls if c[0] == "gui_toggle_recording"]
         goal = len(toggles) == 2 and toggles[0][1] == WorkflowType.TEXT_IMPROVER
-    elif task_id == "D_model":
-        window.set_model("base")
-        s.click(window._mode_label, "Modell und Anbieter")
-        s.choose(window._model_combo, "tiny", "Whisper-Modell")
-        goal = ("model", "tiny") in recorder.calls
-    elif task_id == "G_options":
-        button = window._mode_label
-        visible = button.isVisible() and bool(button.text() and button.accessibleName()) and not button.icon().isNull()
-        s.click(button, "Modell wählen")
-        goal = visible and window._model_combo.isVisible()
+    elif task_id in ("D_model", "D_confirm", "G_options"):
+        s.click(window._btn_settings, "Settings")
+        dialog = recorder.dialog
+        goal = dialog.models.checkedButton().isVisible() and bool(dialog.models.checkedButton().accessibleName())
+        if task_id != "G_options":
+            model = "tiny" if task_id == "D_model" else "large-v3-turbo"
+            s.click(next(b for b in dialog.models.buttons() if b.text() == model), model)
+            if task_id == "D_confirm":
+                goal = goal and dialog.download_warning.isVisible()
+                s.click(dialog.confirm_button, "Confirm and save")
+            else:
+                s.click(dialog.save_button, "Save")
+            goal = goal and dialog.result() and recorder.config.model == model
     elif task_id == "H_record":
         s.click(window._btn_toggle, "Start")
         goal = ("gui_toggle_recording", WorkflowType.LOCAL) in recorder.calls
@@ -126,37 +155,22 @@ def _controller_task(task_id, window, app, outdir, recorder):
     else:
         s.click(window._btn_settings, "Zahnrad")
         goal = ("show_settings_dialog",) in recorder.calls
-        _shot_settings_dialog(s)
-    window._options_popup.hide()
+        goal = goal and recorder.dialog.isVisible()
+    if recorder.dialog:
+        recorder.dialog.close()
     return {"clicks": s.clicks, "steps": s.steps, "goal_reached": bool(goal)}
-
-
-def _shot_settings_dialog(session) -> None:
-    """The fake controller opens nothing, so grab what the real dialog looks like."""
-    import tempfile
-
-    from app.blitztext_linux import SettingsDialog
-    from app.config import BlitztextConfig
-
-    with tempfile.TemporaryDirectory() as tmp:
-        dialog = SettingsDialog(BlitztextConfig(config_dir=Path(tmp)))
-        dialog.show()
-        session.app.processEvents()
-        path = session.outdir / f"{session.task_id}_{len(session.steps) + 1:02d}.png"
-        dialog.grab().save(str(path))
-        session.steps.append({"action": "result: settings dialog opens", "screenshot": str(path)})
-        dialog.close()
 
 
 def audit_widgets(window) -> list[dict]:
     """Return accessibility findings for every interactive widget of the window."""
     from PyQt6.QtCore import Qt
-    from PyQt6.QtWidgets import QComboBox, QPushButton
+    from PyQt6.QtWidgets import QCheckBox, QComboBox, QPushButton
 
     findings: list[dict] = []
-    window._show_options_popup()
-    # The popup is a child of the window, so one pass sees every control once.
-    for widget in window.findChildren((QPushButton, QComboBox)):
+    dialog = window._controller.dialog
+    fields = [*dialog.models.buttons(), dialog.combo_backend, dialog.combo_llm_provider,
+              dialog.test_button, dialog.save_button, dialog.confirm_button]
+    for widget in [*window.findChildren((QPushButton, QComboBox, QCheckBox)), *fields]:
         name = widget.objectName() or type(widget).__name__
         label = widget.accessibleName() or widget.toolTip() or getattr(widget, "text", lambda: "")()
         size = widget.size() if widget.isVisible() else widget.sizeHint()
@@ -169,7 +183,6 @@ def audit_widgets(window) -> list[dict]:
                 "widget": name, "severity": "high",
                 "issue": f"target {size.width()}x{size.height()} px is below {MIN_TARGET} px",
             })
-    window._options_popup.hide()
     return findings
 
 
@@ -183,38 +196,22 @@ def run_checks(outdir: Path) -> dict:
     app = QApplication.instance() or QApplication([])
     theme.apply_theme(app)
     tasks = []
-    for task_id, title, budget in TASKS:
-        recorder = _Recorder()
-        # Provider/model/preset calls arrive under their controller method names.
-        controller = SimpleNamespace(
-            gui_toggle_recording=lambda wf, r=recorder: r.calls.append(("gui_toggle_recording", wf)),
-            gui_discard=lambda r=recorder: r.calls.append(("gui_discard",)),
-            set_dictation_mode=lambda e, r=recorder: r.calls.append(("dictation", e)),
-            show_compose_window=lambda r=recorder: r.calls.append(("compose",)),
-            show_custom_prompt=lambda r=recorder: r.calls.append(("prompt",)),
-            show_history_panel=lambda r=recorder: r.calls.append(("history",)),
-            show_tts_window=lambda r=recorder: r.calls.append(("tts",)),
-            show_settings_dialog=lambda r=recorder: r.calls.append(("show_settings_dialog",)),
-            main_window_preset_changed=lambda k, r=recorder: r.calls.append(("preset", k)),
-            main_window_provider_changed=lambda p, r=recorder: r.calls.append(("provider", p)),
-            main_window_model_changed=lambda m, r=recorder: r.calls.append(("model", m)),
-        )
-        window = MainWindow(controller)
-        window.show()
-        app.processEvents()
-        result = _controller_task(task_id, window, app, outdir, recorder)
-        window.close()
-        tasks.append({"id": task_id, "title": title, "budget": budget, **result})
-    window = MainWindow(SimpleNamespace(**{
-        n: (lambda *a, **k: None) for n in (
-            "gui_toggle_recording gui_discard set_dictation_mode show_compose_window show_custom_prompt "
-            "show_history_panel show_tts_window show_settings_dialog main_window_preset_changed "
-            "main_window_provider_changed main_window_model_changed").split()
-    }))
-    window.show()
-    app.processEvents()
-    audit = audit_widgets(window)
-    window.close()
+    from app.config import BlitztextConfig
+
+    with tempfile.TemporaryDirectory() as tmp, patch.dict(
+        "os.environ", {"OPENAI_API_KEY": "", "OPENROUTER_API_KEY": "dummy-for-click-test"}
+    ):
+        for task_id, title, budget in TASKS:
+            recorder = _Recorder()
+            recorder.config = BlitztextConfig(config_dir=Path(tmp) / task_id)
+            window = MainWindow(recorder)
+            window.show()
+            app.processEvents()
+            result = _controller_task(task_id, window, app, outdir, recorder)
+            if task_id == "E_settings":
+                audit = audit_widgets(window)
+            window.close()
+            tasks.append({"id": task_id, "title": title, "budget": budget, **result})
     report = {"tasks": tasks, "audit": audit}
     (outdir / "report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
     return report
@@ -229,3 +226,5 @@ if __name__ == "__main__":
         print(f"{task['id']}: {task['clicks']} clicks (budget {task['budget']}), goal={task['goal_reached']}")
     for finding in result["audit"]:
         print(f"AUDIT {finding['severity']}: {finding['widget']} - {finding['issue']}")
+    if any(not t["goal_reached"] or t["clicks"] > t["budget"] for t in result["tasks"]) or result["audit"]:
+        sys.exit(1)
