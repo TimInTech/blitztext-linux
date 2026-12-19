@@ -64,7 +64,7 @@ def test_app_boots_idles_and_exits_clean(ui_language, tmp_path):
         # um QObject-Leaks in Folgetests zu vermeiden).
         win = app._main_window
         assert win._btn_discard.text() == t("mainwindow.button.discard")
-        assert win._btn_dictation.text() == t("mainwindow.button.dictation")
+        assert win._btn_dictation.accessibleName() == t("mainwindow.tooltip.dictation")
         assert win._btn_history.accessibleName() == t("mainwindow.button.history").format(count=0)
         # The compact gold trigger is icon-only; its accessible name carries
         # the translated action text for screen readers and UI automation.

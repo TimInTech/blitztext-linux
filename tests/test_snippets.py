@@ -150,7 +150,8 @@ def test_ensure_local_default_creates_private_example(tmp_path):
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
     assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
     loaded = load_snippets(path)
-    assert len(loaded) == 3
+    assert len(loaded) == 2
+    assert not any(item.group == "Git" for item in loaded)
     assert loaded.skipped_secrets == 0
 
 

@@ -98,7 +98,7 @@ def test_preview_cancel_or_apply(controller, tmp_path, confirm):
         return
     assert config.language == "fr"
     assert get_language() == "en"
-    assert panel.menu_snippets.title() == controller.menu_snippets.title() == "Commands"
+    assert controller.menu_snippets.title() == "Commands"
     controller.start_hotkey_worker.assert_called_once()
     assert config.model == ("small" if confirm else "base")
     assert config.llm_base_url == ("https://example.org/v1" if confirm else "")
@@ -136,7 +136,7 @@ def test_main_and_tray_menus_reload_group_and_copy_only(controller, tmp_path):
         "## A&B\n### Show\n```\necho first\necho second\n```\n"
         "### Hidden\n```\nDB_PASS=" + "hunter" + "22" + "\n```\n### Broken\n```\nls"
     )
-    for menu in (panel.menu_snippets, controller.menu_snippets):
+    for menu in (controller.menu_snippets,):
         menu.aboutToShow.emit()
         group, _, secret, invalid = menu.actions()
         assert group.text() == "A&&B"
@@ -147,8 +147,8 @@ def test_main_and_tray_menus_reload_group_and_copy_only(controller, tmp_path):
         action.trigger()
         assert QApplication.clipboard().text() == "echo first\necho second"
     path.write_text("### New\n```\nid\n```")
-    panel.menu_snippets.aboutToShow.emit()
-    assert [a.text() for a in panel.menu_snippets.actions()] == ["New"]
+    controller.menu_snippets.aboutToShow.emit()
+    assert [a.text() for a in controller.menu_snippets.actions()] == ["New"]
     controller.config.set_feature("collections_vault_dir", "")
     controller.menu_snippets.aboutToShow.emit()
     assert (tmp_path / ".config/blitztext-linux/snippets.md").is_file()

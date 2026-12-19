@@ -18,7 +18,6 @@ from PyQt6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFrame,
 
 from app import theme
 from app.i18n import t
-from app.snippet_menu import SnippetMenu
 from app.llm_service import LLM_WORKFLOWS, WorkflowType
 from app.transcribe import (DEFAULT_OPENAI_CLOUD_TRANSCRIBE_MODEL,
                             DEFAULT_OPENROUTER_TRANSCRIBE_MODEL, local_model_cached)
@@ -63,6 +62,8 @@ _SHADOW_MARGINS = (10, 6, 10, 14)  # left, top, right, bottom
 _PANEL_MIN_WIDTH = 212
 _PANEL_PADDING = (4, 4, 4, 4)
 _TOOL_GAP = 1
+# Compact slot beside the four tool buttons: collection switch or, while recording, Discard.
+_SIDE_SLOT_WIDTH = 54
 
 
 class RecordButton(QPushButton):
@@ -347,7 +348,7 @@ class HistoryButton(PanelButton):
         self.style().drawControl(QStyle.ControlElement.CE_PushButton, option, painter, self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         badge, font, label = self.badge_geometry()
-        size = min(theme.TOOL_ICON_SIZE, int(badge.left()) - 2)
+        size = max(18, min(theme.TOOL_ICON_SIZE, int(badge.left()) - 2))
         self.icon().paint(painter, 3, (self.height() - size) // 2 + 1, size, size)
         painter.setFont(font)
         painter.setPen(Qt.PenStyle.NoPen)
@@ -442,23 +443,11 @@ class MainWindow(QWidget):
         status.addWidget(self._timer_label)
         header.addLayout(status)
         header.addSpacing(2)
-        self.menu_snippets = SnippetMenu(self._controller, self)
-        self._btn_snippets = self._window_button(
-            "terminal", t("snippet.menu"),
-            lambda: self.menu_snippets.popup(self._btn_snippets.mapToGlobal(QPoint(0, self._btn_snippets.height()))),
-        )
-        header.addWidget(self._btn_snippets)
         # Rarely needed: a small header control instead of a full toolbar slot.
         self._btn_settings = self._window_button(
             "settings", t("mainwindow.tooltip.settings"),
             self._open_settings,
         )
-        # Always reachable; Ctrl+P also works from every Blitztext window.
-        self._btn_prompt = self._window_button(
-            "prompt", t("prompt.entry.tip"),
-            lambda: self._controller.show_prompt_window(),
-        )
-        header.addWidget(self._btn_prompt)
         header.addWidget(self._btn_settings)
         self._btn_minimize = self._window_button(
             "minimize", t("mainwindow.tooltip.minimize"), self.showMinimized
@@ -518,9 +507,6 @@ class MainWindow(QWidget):
             self._preset_combo.setItemData(self._preset_combo.count() - 1, t(f"preset.{key}.name"),
                                            Qt.ItemDataRole.ToolTipRole)
         # Commands open a window without changing the saved preset.
-        shortcut = QShortcut(QKeySequence("Ctrl+P"), self)
-        shortcut.setContext(Qt.ShortcutContext.ApplicationShortcut)
-        shortcut.activated.connect(lambda: self._controller.show_prompt_window())
         # The agent entry restores the selected style before opening its dialog.
         self._agent_index = self._preset_combo.count()
         self._preset_combo.addItem(t("agent.launch"))
@@ -545,7 +531,7 @@ class MainWindow(QWidget):
             QPushButton#discardButton {{
                 background: {theme.APP_SURFACE}; color: {theme.STATE_ERROR};
                 border: 1px solid {theme.APP_LINE}; border-radius: 5px;
-                padding: 0 3px; font-size: 11px; min-height: 30px; max-height: 30px;
+                padding: 0; font-size: 10px; min-height: 30px; max-height: 30px;
             }}
             QPushButton#discardButton:hover {{
                 background: {theme.APP_SURFACE_HOVER}; border-color: {theme.STATE_ERROR};
@@ -554,17 +540,17 @@ class MainWindow(QWidget):
             QPushButton#discardButton:pressed {{ background: {theme.APP_SURFACE_SUNK}; }}
             """
         )
-        self._btn_discard.setMinimumWidth(78)
+        self._btn_discard.setMinimumWidth(_SIDE_SLOT_WIDTH)
         self._btn_discard.setEnabled(False)
         self._btn_discard.hide()
         self._btn_discard.clicked.connect(self._on_discard_clicked)
         discard_container = QWidget(self._main_panel)
         discard_container.setObjectName("discardContainer")
-        discard_container.setFixedWidth(82)
+        discard_container.setFixedWidth(_SIDE_SLOT_WIDTH)
         discard_row = QHBoxLayout(discard_container)
         discard_row.setSpacing(0)
         discard_row.setContentsMargins(0, 0, 0, 0)
-        self._btn_dictation = DictationSwitch(t("mainwindow.button.dictation"), discard_container)
+        self._btn_dictation = DictationSwitch("", discard_container)
         self._btn_dictation.setObjectName("dictationToggle")
         self._btn_dictation.setToolTip(t("mainwindow.tooltip.dictation"))
         self._btn_dictation.setAccessibleName(self._btn_dictation.toolTip())
@@ -597,9 +583,15 @@ class MainWindow(QWidget):
         self._btn_tts = self._toolbar_button(
             "speaker", t("mainwindow.tooltip.tts"), self._controller.show_tts_window
         )
-        tools.addWidget(self._btn_edit_text, 3)
-        tools.addWidget(self._btn_history, 4)
-        tools.addWidget(self._btn_tts, 3)
+        self._btn_prompt = self._toolbar_button(
+            "prompt", t("prompt.entry.tip"), lambda: self._controller.show_prompt_window(),
+        )
+        # Ctrl+P also works from every Blitztext window.
+        shortcut = QShortcut(QKeySequence("Ctrl+P"), self)
+        shortcut.setContext(Qt.ShortcutContext.ApplicationShortcut)
+        shortcut.activated.connect(lambda: self._controller.show_prompt_window())
+        for button in (self._btn_edit_text, self._btn_history, self._btn_tts, self._btn_prompt):
+            tools.addWidget(button, 1)
         tools.addWidget(discard_container)
         controls.addLayout(tools)
         self._hint = QFrame(self._main_panel)
@@ -624,17 +616,16 @@ class MainWindow(QWidget):
         self._setup_result(discard_container)
         order = (self._btn_toggle, self._hint_settings, self._understood, self._seg_local, self._seg_ai,
                  self._action_combo, self._preset_combo, self._btn_edit_text, self._btn_history,
-                 self._btn_tts, self._btn_dictation, self._btn_discard,
-                 self._btn_snippets, self._btn_prompt, self._btn_settings, self._btn_minimize,
+                 self._btn_tts, self._btn_prompt, self._btn_dictation, self._btn_discard,
+                 self._btn_settings, self._btn_minimize,
                  self._btn_close)
         for first, second in zip(order, order[1:]):
             self.setTabOrder(first, second)
         self._btn_toggle.setFocus()
 
     def retranslate_ui(self):
-        self.menu_snippets.setTitle(t("snippet.menu"))
         for widget, key in (
-            (self._btn_snippets, "snippet.menu"), (self._btn_prompt, "prompt.entry.tip"),
+            (self._btn_prompt, "prompt.entry.tip"),
             (self._btn_settings, "mainwindow.tooltip.settings"),
             (self._btn_close, "mainwindow.tooltip.close"), (self._btn_minimize, "mainwindow.tooltip.minimize"),
             (self._btn_edit_text, "mainwindow.tooltip.edit_text"), (self._btn_tts, "mainwindow.tooltip.tts"),
@@ -646,7 +637,6 @@ class MainWindow(QWidget):
         self._btn_edit_text.setAccessibleName(t("mainwindow.button.edit_text"))
         self.set_history_count(self._btn_history.count)
         self._btn_discard.setText(t("mainwindow.button.discard"))
-        self._btn_dictation.setText(t("mainwindow.button.dictation"))
         self._hint_settings.setText(t("mainwindow.hint.open"))
         self._result_history.setText(t("result.history"))
         self._result_rewrite.setText(t("history.rewrite"))

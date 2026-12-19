@@ -48,7 +48,7 @@ RECORD_BUTTON_WIDTH = 200
 RECORD_BUTTON_HEIGHT = 110
 TOOL_BUTTON_SIZE = 36
 TOOL_ICON_SIZE = 24
-WINDOW_BUTTON_SIZE = 18
+WINDOW_BUTTON_SIZE = 22
 
 ASSETS_DIR = Path(__file__).resolve().parent / "assets"
 
@@ -620,9 +620,23 @@ def create_ui_icon(name: str, color: str = APP_TEXT_DIM, size: int = 22) -> QIco
         painter.drawLine(QPointF(center, 7), QPointF(center, center + .5))
         painter.drawLine(QPointF(center, center + .5), QPointF(14.5, 13.5))
     elif name == "prompt":
-        painter.drawLine(QPointF(5, 6.5), QPointF(10.5, 11))
-        painter.drawLine(QPointF(10.5, 11), QPointF(5, 15.5))
-        painter.drawLine(QPointF(12.5, 16), QPointF(17.5, 16))
+        # Speech bubble with a command-line chevron: "create a prompt".
+        path = QPainterPath(QPointF(5, 3.5))
+        path.lineTo(17, 3.5)
+        path.quadTo(19.5, 3.5, 19.5, 6)
+        path.lineTo(19.5, 12)
+        path.quadTo(19.5, 14.5, 17, 14.5)
+        path.lineTo(10, 14.5)
+        path.lineTo(6, 18.5)
+        path.lineTo(6, 14.5)
+        path.lineTo(5, 14.5)
+        path.quadTo(2.5, 14.5, 2.5, 12)
+        path.lineTo(2.5, 6)
+        path.quadTo(2.5, 3.5, 5, 3.5)
+        painter.drawPath(path)
+        painter.drawLine(QPointF(7, 6.8), QPointF(10, 9))
+        painter.drawLine(QPointF(10, 9), QPointF(7, 11.2))
+        painter.drawLine(QPointF(12, 11.2), QPointF(15, 11.2))
     elif name == "speaker":
         path = QPainterPath(QPointF(4, 9))
         path.lineTo(8, 9)
@@ -634,11 +648,6 @@ def create_ui_icon(name: str, color: str = APP_TEXT_DIM, size: int = 22) -> QIco
         painter.drawPath(path)
         painter.drawArc(QRectF(11, 7, 7, 8), -55 * 16, 110 * 16)
         painter.drawArc(QRectF(10, 4.5, 10.5, 13), -52 * 16, 104 * 16)
-    elif name == "terminal":
-        painter.drawRoundedRect(QRectF(1, 3, 20, 16), 2, 2)
-        painter.drawLine(5, 7, 9, 11)
-        painter.drawLine(9, 11, 5, 15)
-        painter.drawLine(11, 15, 16, 15)
     elif name == "settings":
         painter.drawEllipse(QRectF(center - 2.4, center - 2.4, 4.8, 4.8))
         painter.drawEllipse(QRectF(center - 6, center - 6, 12, 12))

@@ -273,14 +273,6 @@ systemctl --user restart blitztext-linux
 ```bash
 journalctl --user -u blitztext-linux -f
 ```
-
-## Git
-
-### Letzte Commits
-
-```bash
-git log --oneline -n 10
-```
 """
 
 
