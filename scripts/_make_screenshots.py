@@ -6,31 +6,44 @@ banner images from real UI screenshots.
 Usage:
     PYTHONPATH=. QT_QPA_PLATFORM=offscreen .venv/bin/python scripts/_make_screenshots.py [out_dir]
 
+Windows are rendered at devicePixelRatio 2 (``BLITZTEXT_SHOT_DPR=1`` for 1x; the
+offscreen screen is configured by the script). The
+script runs in a throw-away HOME/XDG tree and removes credential-like variables
+from the environment, so no real configuration, history or key is read.
+
 Default output directory:
     docs/screenshots/linux
 """
 from __future__ import annotations
 
+import json
 import os
 import sys
 import tempfile
 import time
+from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QTextCursor
 from PyQt6.QtWidgets import QApplication
 
 from app import theme
 from app.blitztext_linux import BlitztextApp, Config, SettingsDialog
+from app.agent_ui import AgentDialog
+from app.collections_window import CollectionsWindow
 from app.compose_window import ComposeWindow
 from app.config import BlitztextConfig
 from app.history_panel import HistoryPanel
 from app.i18n import set_language, t, tq
 from app.llm_service import LLMService, WorkflowType
 from app.main_window import MainWindow
+from app.note_collections import CollectionStore
 from app.paste_service import PasteService
+from app.prompt_window import PromptWindow
+from app.snippet_menu import SnippetMenu
 from app.tts_window import TtsWindow
 
 SCREENSHOT_DIR = Path("docs/screenshots/linux")
@@ -53,10 +66,10 @@ LANG_COPY = {
         "feature_title": "Current highlights",
         "tag_new": "NEW",
         "chips": [
-            ("Compose window", "Draft, refine and compare AI-rewritten text before pasting it anywhere."),
-            ("Single-panel widget", "Unified frameless surface with gold microphone, waves and tool row."),
-            ("Tone & template control", "Choose tone and writing template directly inside the Compose window."),
-            ("Prompt transparency", "Inspect and edit the AI system prompt before running a rewrite."),
+            ("Prompt generator", "Turn a dictated task into an editable prompt for your coding agent."),
+            ("Agent start", "Build a copy-only terminal command from a workspace and a profile."),
+            ("Dictation collections", "Collect dictations in named Markdown files, locally or in your vault."),
+            ("Settings transfer", "Export and import settings without API keys, with a change preview."),
         ],
         "labels": {
             "main": "Main window",
@@ -74,6 +87,35 @@ LANG_COPY = {
         ],
         "tts_text": "Read this short summary aloud with the current voice settings.",
         "tts_voice": "en_US-amy-medium",
+        "prompt_dictation": "Please look into why the login fails when the password contains special characters. Reproduce it first, then fix it in the backend and add a test for it.",
+        "prompt_analysis": "(1) Goal: logins with special characters in the password succeed.\n(2) Missing context: which auth module and test runner the project uses.\n(3) Risk: changing the hashing path could lock out existing users.\n(4) Check: a regression test with a password containing quotes and umlauts.",
+        "prompt_result": "Investigate and fix the login failure for passwords that contain special characters.\n\n1. Reproduce the bug with a failing test (password with quotes, backslashes and umlauts).\n2. Find the cause in the backend authentication code. Do not change how existing passwords are hashed.\n3. Fix it with the smallest possible change.\n4. Run the full test suite once at the end and report the result.\n\nDone when: the new test passes, existing tests still pass, and no user data format changed.",
+        "prompt_model": "gpt-4.1-mini",
+        "agent_prompt": "Review the open pull request for the checkout flow and list risky changes.",
+        "agent_workspaces": [{"main_dir": "/home/user/projects/webshop", "extra_dirs": ["/home/user/projects/shared-docs"]}],
+        "agent_profiles": [
+            {"name": "Code review (read-only)", "cli": "codex", "plan_mode": True},
+            {"name": "Feature work", "cli": "claude"},
+            {"name": "Chat", "cli": "hermes"},
+        ],
+        "agent_profile_pick": "Feature work",
+        "collection_names": ["Project ideas", "Meeting notes", "Learning"],
+        "collection_active": "Project ideas",
+        "collection_entries": {
+            "Project ideas": [
+                "Add a dark mode toggle to the settings page.",
+                "Idea: let the app suggest a title for every new note.",
+                "Try a weekly summary mail with the five most used notes.",
+            ],
+            "Meeting notes": ["Sync with Anna: rollout moves to Friday, Tom prepares the release notes."],
+            "Learning": ["Look up how systemd user units handle restarts."],
+        },
+        "snippets": (
+            "# Blitztext commands\n\n## Docker\n\n### Show running containers\n\n```bash\ndocker ps\n```\n\n"
+            "### Follow logs\n\n```bash\ndocker compose logs -f\n```\n\n"
+            "## Git\n\n### Short status\n\n```bash\ngit status --short --branch\n```\n\n"
+            "### Last commits\n\n```bash\ngit log --oneline -n 10\n```\n"
+        ),
     },
     "de": {
         "banner": "Banner-de.png",
@@ -83,10 +125,10 @@ LANG_COPY = {
         "feature_title": "Aktuelle Highlights",
         "tag_new": "NEU",
         "chips": [
-            ("Entwurfsfenster", "Text entwerfen, verfeinern und KI-Varianten vergleichen, bevor du einfügst."),
-            ("Single-Panel-Widget", "Kompakte rahmenlose Einzelfläche mit Gold-Mikrofon, Wellen und Werkzeugleiste."),
-            ("Tonfall & Vorlage", "Tonfall und Schreibvorlage direkt im Entwurfsfenster steuern."),
-            ("Prompt-Transparenz", "KI-Systemprompt vor der Ausführung einsehen und anpassen."),
+            ("Prompt-Generator", "Ein diktiertes Vorhaben in einen bearbeitbaren Prompt für deinen Coding-Agenten verwandeln."),
+            ("Agent starten", "Aus Arbeitsbereich und Profil einen Terminalbefehl zum Kopieren erzeugen."),
+            ("Diktat-Sammlungen", "Diktate in benannten Markdown-Dateien sammeln, lokal oder im Vault."),
+            ("Einstellungs-Transfer", "Einstellungen ohne API-Schlüssel exportieren und mit Änderungsvorschau importieren."),
         ],
         "labels": {
             "main": "Hauptfenster",
@@ -104,6 +146,35 @@ LANG_COPY = {
         ],
         "tts_text": "Lies diese kurze Zusammenfassung mit den aktuellen Spracheinstellungen vor.",
         "tts_voice": "de_DE-thorsten-medium",
+        "prompt_dictation": "Schau bitte, warum der Login fehlschlägt, wenn das Passwort Sonderzeichen enthält. Erst reproduzieren, dann im Backend beheben und einen Test dazu schreiben.",
+        "prompt_analysis": "(1) Ziel: Logins mit Sonderzeichen im Passwort funktionieren.\n(2) Fehlender Kontext: welches Auth-Modul und welcher Test-Runner genutzt wird.\n(3) Risiko: Änderungen am Hashing könnten bestehende Nutzer aussperren.\n(4) Prüfung: ein Regressionstest mit Anführungszeichen und Umlauten im Passwort.",
+        "prompt_result": "Untersuche und behebe den Login-Fehler bei Passwörtern mit Sonderzeichen.\n\n1. Reproduziere den Fehler mit einem fehlschlagenden Test (Passwort mit Anführungszeichen, Backslashes und Umlauten).\n2. Finde die Ursache im Authentifizierungscode des Backends. Ändere nicht, wie bestehende Passwörter gehasht werden.\n3. Behebe den Fehler mit der kleinstmöglichen Änderung.\n4. Führe am Ende einmal die gesamte Testsuite aus und berichte das Ergebnis.\n\nFertig, wenn: der neue Test besteht, die vorhandenen Tests weiter bestehen und kein Datenformat geändert wurde.",
+        "prompt_model": "gpt-4.1-mini",
+        "agent_prompt": "Prüfe den offenen Pull Request zum Bezahlvorgang und liste riskante Änderungen auf.",
+        "agent_workspaces": [{"main_dir": "/home/user/projekte/webshop", "extra_dirs": ["/home/user/projekte/gemeinsame-doku"]}],
+        "agent_profiles": [
+            {"name": "Code-Review (nur lesen)", "cli": "codex", "plan_mode": True},
+            {"name": "Feature-Arbeit", "cli": "claude"},
+            {"name": "Chat", "cli": "hermes"},
+        ],
+        "agent_profile_pick": "Feature-Arbeit",
+        "collection_names": ["Projektideen", "Besprechungen", "Lernen"],
+        "collection_active": "Projektideen",
+        "collection_entries": {
+            "Projektideen": [
+                "Einen Dunkelmodus-Schalter auf der Einstellungsseite ergänzen.",
+                "Idee: Die App schlägt für jede neue Notiz einen Titel vor.",
+                "Eine wöchentliche Zusammenfassung per Mail mit den fünf meistgenutzten Notizen ausprobieren.",
+            ],
+            "Besprechungen": ["Abstimmung mit Anna: Der Rollout wandert auf Freitag, Tom bereitet die Release-Notes vor."],
+            "Lernen": ["Nachschlagen, wie systemd-Benutzerdienste Neustarts behandeln."],
+        },
+        "snippets": (
+            "# Blitztext-Befehle\n\n## Docker\n\n### Laufende Container anzeigen\n\n```bash\ndocker ps\n```\n\n"
+            "### Protokoll verfolgen\n\n```bash\ndocker compose logs -f\n```\n\n"
+            "## Git\n\n### Kurzer Status\n\n```bash\ngit status --short --branch\n```\n\n"
+            "### Letzte Commits\n\n```bash\ngit log --oneline -n 10\n```\n"
+        ),
     },
 }
 
@@ -189,7 +260,7 @@ def _draw_multiline(draw: ImageDraw.ImageDraw, text: str, xy: tuple[int, int], w
     return y
 
 
-def _capture_tray_menu(config: BlitztextConfig, lang: str, path: Path) -> None:
+def _capture_tray_menu(config: BlitztextConfig, lang: str, path: Path, commands_path: Path | None = None) -> None:
     assert app is not None
     original_start = BlitztextApp.start_hotkey_worker
     original_load = Config.load
@@ -236,6 +307,9 @@ def _capture_tray_menu(config: BlitztextConfig, lang: str, path: Path) -> None:
         canvas.alpha_composite(submenu, (menu.width + 32, 24))
         canvas.save(path)
         print(f"  ✓ {path.name}")
+
+        if commands_path is not None:
+            _capture_commands_chain(tray, commands_path)
 
         tray.menu.close()
         tray.menu_preset.close()
@@ -286,7 +360,7 @@ def _make_banner(lang: str, out_dir: Path) -> None:
         y1 = y0 + card_h
         _rounded_panel(canvas, (x0, y0, x1, y1), radius=18)
         draw.rounded_rectangle((x0 + 16, y0 + 16, x0 + 70, y0 + 44), radius=10, fill=LABEL_BG)
-        draw.text((x0 + 27, y0 + 21), copy["tag_new"] if index < 2 else "OK", font=FONT_LABEL, fill="#03111f")
+        draw.text((x0 + 27, y0 + 21), copy["tag_new"], font=FONT_LABEL, fill="#03111f")
         draw.text((x0 + 16, y0 + 58), title, font=FONT_CARD_TITLE, fill=TEXT_PRIMARY)
         _draw_multiline(draw, desc, (x0 + 16, y0 + 84), card_w - 30, FONT_CARD_TEXT, TEXT_SECONDARY, line_gap=4)
 
@@ -357,6 +431,145 @@ def _tab_index(tabs, key: str) -> int:
     raise ValueError(f"Settings tab not found for key {key!r} ({target!r})")
 
 
+class _StubPromptService:
+    """Prompt-generator stand-in: returns canned text, never contacts a provider."""
+
+    def __init__(self, copy: dict) -> None:
+        self.model = copy["prompt_model"]
+        self._answer = f"{copy['prompt_analysis']}\n<<<PROMPT>>>\n{copy['prompt_result']}"
+
+    def is_available(self) -> bool:
+        return True
+
+    def rewrite_raw(self, *args, **kwargs) -> str:
+        return self._answer
+
+
+def _noop_controller(config, **extra) -> SimpleNamespace:
+    """Controller stub for windows that only read config and call no-op hooks."""
+    base = dict(
+        config=config,
+        state="IDLE",
+        last_dictation="",
+        toggle_prompt_recording=lambda *a, **k: None,
+        show_settings_dialog=lambda *a, **k: None,
+    )
+    base.update(extra)
+    return SimpleNamespace(**base)
+
+
+def _capture_prompt_window(config: BlitztextConfig, copy: dict, path: Path) -> None:
+    """Prompt window after a (stubbed) generation: dictation in, editable prompt out."""
+    assert app is not None
+    config.set_feature("prompt_deepen", True)
+    config.set_feature("prompt_target", "generic")
+    controller = _noop_controller(
+        config, llm_service=_StubPromptService(copy), last_dictation=copy["prompt_dictation"]
+    )
+    window = PromptWindow(controller)
+    window.explain.setChecked(True)
+    window.open_task(copy["prompt_dictation"])
+    window.input.moveCursor(QTextCursor.MoveOperation.End)  # drop the "replace" selection
+    window._generate()
+    for _ in range(200):  # the stub answers from a worker thread; wait for the queued signal
+        _process_events(2)
+        if window._pending is None:
+            break
+        time.sleep(0.01)
+    _process_events()
+    _grab(window, path)
+    window.close()
+
+
+def _capture_agent_dialog(config: BlitztextConfig, copy: dict, path: Path) -> None:
+    """Agent start dialog with a profile selected and the copy-only command preview."""
+    config.set_feature("agent_workspaces", copy["agent_workspaces"])
+    config.set_feature("agent_profiles", copy["agent_profiles"])
+    dialog = AgentDialog(config, prompt=copy["agent_prompt"])
+    dialog.resize(620, 470)
+    index = dialog.profile.findText(copy["agent_profile_pick"], Qt.MatchFlag.MatchContains)
+    if index >= 0:
+        dialog.profile.setCurrentIndex(index)
+    _grab(dialog, path)
+    dialog.close()
+
+
+def _capture_collections_window(config: BlitztextConfig, copy: dict, path: Path, root: Path) -> None:
+    """Collections editor with a few sample dictations in the active collection."""
+    root.mkdir(parents=True, exist_ok=True)
+    config.set_feature("collections_backend", "local")
+    config.set_feature("collections_local_dir", str(root))
+    store = CollectionStore(root)
+    for number, name in enumerate(copy["collection_names"]):
+        for minute, text in enumerate(copy["collection_entries"][name]):
+            when = datetime(2026, 12, 14 + number, 9, 10 + 7 * minute).astimezone()
+            store.append(name, text, when=when)
+    config.set_feature("active_collection", copy["collection_active"])
+    window = CollectionsWindow(config)
+    window.reload_collections(select=copy["collection_active"])
+    window.resize(760, 460)
+    _grab(window, path)
+    window.close()
+
+
+def _grab_popup(widget) -> Image.Image:
+    """Grab a menu that is shown without a visible window (WA_DontShowOnScreen)."""
+    widget.ensurePolished()
+    widget.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
+    widget.show()
+    _process_events(12)
+    with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as handle:
+        tmp = Path(handle.name)
+    try:
+        widget.grab().save(str(tmp))
+        image = Image.open(tmp).convert("RGBA")
+        image.load()
+    finally:
+        tmp.unlink(missing_ok=True)
+    return image
+
+
+def _capture_commands_chain(tray, path: Path) -> None:
+    """Commands submenu (tray and main window) with its first group opened, side by side."""
+    menu = tray.menu_snippets
+    menu.refresh()
+    groups = [action.menu() for action in menu.actions() if action.menu()]
+    if not groups:
+        raise RuntimeError("Commands menu has no groups; sample snippets missing")
+    parent = _grab_popup(menu)
+    group = _grab_popup(groups[0])
+    scale = parent.width / menu.width()
+    gap = round(20 * scale)
+    canvas = Image.new("RGBA", (parent.width + gap + group.width, max(parent.height, group.height + gap) + gap), (0, 0, 0, 0))
+    canvas.alpha_composite(parent, (0, gap // 2))
+    # The group submenu opens next to its entry, a little lower than the parent starts.
+    canvas.alpha_composite(group, (parent.width + gap, gap // 2 + round(8 * scale)))
+    canvas.save(path)
+    print(f"  ✓ {path.name}")
+    for widget in (groups[0], menu):
+        widget.close()
+
+
+def _write_snippets(copy: dict) -> None:
+    """Sample command snippets in the (throw-away) HOME, read by the commands menu."""
+    snippets = Path.home() / ".config" / "blitztext-linux" / "snippets.md"
+    snippets.parent.mkdir(parents=True, exist_ok=True)
+    snippets.write_text(copy["snippets"], encoding="utf-8")
+
+
+
+def _scroll_into_view(widget) -> None:
+    """Scroll the enclosing scroll area (if any) so ``widget`` is visible."""
+    from PyQt6.QtWidgets import QScrollArea
+
+    parent = widget.parentWidget()
+    while parent is not None and not isinstance(parent, QScrollArea):
+        parent = parent.parentWidget()
+    if parent is not None:
+        parent.ensureWidgetVisible(widget, 0, 40)
+        _process_events()
+
+
 def _render_language_set(out_dir: Path, lang: str) -> None:
     assert app is not None
     copy = LANG_COPY[lang]
@@ -369,6 +582,8 @@ def _render_language_set(out_dir: Path, lang: str) -> None:
         # Piper is the default provider and keeps the shot free of cloud errors.
         config.tts_provider = "piper"
         config.notes_folder = "/home/user/Blitztext-Notes"
+        # The dataclass default is computed from the real home at import time; never show it.
+        config.set_feature("collections_local_dir", "/home/user/Blitztext-Notizen/Sammlungen")
         config.compose_custom_preset_text = copy.get("custom_prompt", "")
 
         controller = SimpleNamespace(
@@ -433,7 +648,20 @@ def _render_language_set(out_dir: Path, lang: str) -> None:
         settings.tabs.setCurrentIndex(_tab_index(settings.tabs, "settings.tab.speech"))
         settings.resize(560, 440)
         _grab(settings, out_dir / f"settings-speech-{lang}.png")
+        # Export/import lives at the end of the General tab.
+        settings.tabs.setCurrentIndex(_tab_index(settings.tabs, "settings.tab.general"))
+        settings.resize(560, 500)
+        settings.show()
+        _process_events()
+        _scroll_into_view(settings.btn_export)
+        _grab(settings, out_dir / f"settings-transfer-{lang}.png")
         settings.close()
+
+        # 3.1 Prompt generator, agent start, collections editor, commands menu
+        _capture_prompt_window(config, copy, out_dir / f"prompt-{lang}.png")
+        _capture_agent_dialog(config, copy, out_dir / f"agent-{lang}.png")
+        _capture_collections_window(config, copy, out_dir / f"collections-{lang}.png", Path(tmp_dir) / "collections")
+        _write_snippets(copy)
 
         # 4. History Panel
         history = HistoryPanel(max_entries=50, notes_folder="")
@@ -460,10 +688,41 @@ def _render_language_set(out_dir: Path, lang: str) -> None:
         tts.close()
 
         # 6. Tray Menu
-        _capture_tray_menu(config, lang, out_dir / f"tray-menu-{lang}.png")
+        _capture_tray_menu(config, lang, out_dir / f"tray-menu-{lang}.png", out_dir / f"tray-commands-{lang}.png")
 
         # 7. Banner
         _make_banner(lang, out_dir)
+
+
+def _isolate_environment() -> tempfile.TemporaryDirectory:
+    """Point HOME and XDG dirs to a temp tree and drop credential-like variables."""
+    for name in list(os.environ):
+        if any(word in name.upper() for word in ("KEY", "TOKEN", "SECRET", "PASSWORD")):
+            del os.environ[name]
+    tmp = tempfile.TemporaryDirectory(prefix="blitztext-shots-home-")
+    home = Path(tmp.name)
+    os.environ["HOME"] = str(home)
+    os.environ["XDG_CONFIG_HOME"] = str(home / ".config")
+    os.environ["XDG_DATA_HOME"] = str(home / ".local" / "share")
+    os.environ["XDG_CACHE_HOME"] = str(home / ".cache")
+    return tmp
+
+
+def _configure_offscreen_screen(tmp: tempfile.TemporaryDirectory, dpr: float) -> None:
+    """Give the offscreen platform a large screen with the wanted devicePixelRatio.
+
+    A big screen keeps tall popup menus from being clipped; QT_SCALE_FACTOR renders at the
+    wanted ratio while logical window sizes stay the same as at 1x.
+    """
+    config = Path(tmp.name) / "offscreen.json"
+    config.write_text(
+        json.dumps({"screens": [{"name": "shots", "x": 0, "y": 0, "width": round(1600 * dpr),
+                                 "height": round(1400 * dpr), "logicalDpi": 96, "logicalBaseDpi": 96, "dpr": 1}]}),
+        encoding="utf-8",
+    )
+    os.environ["QT_QPA_PLATFORM"] = f"offscreen:configfile={config}"
+    # The offscreen plugin ignores the screen's own ratio when grabbing, so scale globally.
+    os.environ["QT_SCALE_FACTOR"] = f"{dpr:g}"
 
 
 def main() -> int:
@@ -471,6 +730,8 @@ def main() -> int:
     out_dir = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else SCREENSHOT_DIR.resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    isolation = _isolate_environment()
+    _configure_offscreen_screen(isolation, float(os.environ.get("BLITZTEXT_SHOT_DPR", "2")))
     app = QApplication(sys.argv)
     # Wie im echten App-Start (blitztext_linux.main): zentrales App-Theme,
     # damit die Screenshots die tatsaechliche Produkt-Optik zeigen.
