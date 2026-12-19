@@ -274,6 +274,7 @@ class ComposeWindow(QDialog):
 
         self.splitMain = QSplitter(Qt.Orientation.Horizontal)
         self.splitMain.setChildrenCollapsible(False)
+        self.splitMain.setHandleWidth(8)
 
         input_panel = QFrame()
         input_panel.setObjectName("sectionSurface")
@@ -282,6 +283,8 @@ class ComposeWindow(QDialog):
         input_layout.setSpacing(8)
 
         self.lblInput = QLabel()
+        self.lblInput.setMinimumHeight(28)
+        self.lblInput.setProperty("role", "group")
         input_layout.addWidget(self.lblInput)
 
         self.txtInput = QPlainTextEdit()
@@ -304,8 +307,8 @@ class ComposeWindow(QDialog):
         self.lblStatus = QLabel()
         self.lblStatus.setVisible(False)
         self.lblStatus.setWordWrap(True)
-        action_row.addWidget(self.lblStatus, 1)
         input_layout.addLayout(action_row)
+        input_layout.addWidget(self.lblStatus)
 
         output_panel = QFrame()
         output_panel.setObjectName("sectionSurface")
@@ -317,6 +320,8 @@ class ComposeWindow(QDialog):
         output_header.setSpacing(8)
 
         self.lblOutput = QLabel()
+        self.lblOutput.setMinimumHeight(28)
+        self.lblOutput.setProperty("role", "group")
         output_header.addWidget(self.lblOutput)
 
         output_header.addStretch(1)
@@ -325,7 +330,8 @@ class ComposeWindow(QDialog):
         self.btnPrev.setObjectName("iconButton")
         self.btnPrev.setIcon(theme.create_ui_icon("previous"))
         self.btnPrev.setToolTip(t("compose.variant.prev"))
-        self.btnPrev.setMaximumWidth(40)
+        self.btnPrev.setAccessibleName(self.btnPrev.toolTip())
+        self.btnPrev.setFixedSize(30, 28)
         self.btnPrev.clicked.connect(self._on_prev_variant)
         output_header.addWidget(self.btnPrev)
 
@@ -336,7 +342,8 @@ class ComposeWindow(QDialog):
         self.btnNext.setObjectName("iconButton")
         self.btnNext.setIcon(theme.create_ui_icon("next"))
         self.btnNext.setToolTip(t("compose.variant.next"))
-        self.btnNext.setMaximumWidth(40)
+        self.btnNext.setAccessibleName(self.btnNext.toolTip())
+        self.btnNext.setFixedSize(30, 28)
         self.btnNext.clicked.connect(self._on_next_variant)
         output_header.addWidget(self.btnNext)
 
@@ -369,6 +376,7 @@ class ComposeWindow(QDialog):
         self.btnClose.hide()
 
 
+        theme.soft_shadow(self.splitMain)
         self.splitMain.addWidget(input_panel)
         self.splitMain.addWidget(output_panel)
         self.splitMain.setStretchFactor(0, 3)

@@ -75,7 +75,7 @@ def test_gui_local_never_sends_audio_or_key_to_cloud(cloud_pipeline, backend, en
         if entry == "local_click_after_cloud_hotkey":
             window._seg_local.click()
     elif entry == "missing_selection":
-        window._workflow_combo.setCurrentIndex(-1)
+        window._workflow = None
     window._btn_toggle.click()
     _finish(app, workers)
     assert len(calls) == 1

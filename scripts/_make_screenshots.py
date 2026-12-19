@@ -19,7 +19,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
-from PyQt6.QtCore import QPoint, Qt
+from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QApplication
 
 from app import theme
@@ -381,8 +381,7 @@ def _render_language_set(out_dir: Path, lang: str) -> None:
             show_settings_dialog=lambda *a, **k: None,
             show_tts_window=lambda *a, **k: None,
             main_window_preset_changed=lambda *a, **k: None,
-            main_window_provider_changed=lambda *a, **k: None,
-            main_window_model_changed=lambda *a, **k: None,
+            config=config,
         )
 
         # 1. Main Window States
@@ -405,39 +404,9 @@ def _render_language_set(out_dir: Path, lang: str) -> None:
         main_win._btn_toggle._phase = 0.25
         _grab(main_win, out_dir / f"main-processing-{lang}.png")
 
-        # 1.4 Main Menu (Popup open above the options button)
-        main_win.update_state("IDLE", None, None)
-        main_win._select_workflow(WorkflowType.TEXT_IMPROVER)
-        main_win._options_popup.show()
-        _process_events(12)
-
-        with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as f1:
-            w_tmp = Path(f1.name)
-        with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as f2:
-            p_tmp = Path(f2.name)
-        try:
-            main_win.grab().save(str(w_tmp))
-            main_win._options_popup.grab().save(str(p_tmp))
-            img_w = Image.open(w_tmp).convert("RGBA")
-            img_p = Image.open(p_tmp).convert("RGBA")
-            btn_pos = main_win._btn_options.mapTo(main_win, QPoint(main_win._btn_options.width(), 0))
-            canvas_w = max(img_w.width, img_p.width + 20)
-            popup_x = max(0, btn_pos.x() - img_p.width + 16)
-            popup_y = 0
-            w_x = (canvas_w - img_w.width) // 2
-            w_y = img_p.height - 16
-            canvas_h = w_y + img_w.height
-            menu_comp = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
-            menu_comp.alpha_composite(img_p, (popup_x, popup_y))
-            menu_comp.alpha_composite(img_w, (w_x, w_y))
-            menu_comp_path = out_dir / f"main-menu-{lang}.png"
-            menu_comp.save(str(menu_comp_path))
-            print(f"  ✓ {menu_comp_path.name}")
-        finally:
-            w_tmp.unlink(missing_ok=True)
-            p_tmp.unlink(missing_ok=True)
-            main_win._options_popup.hide()
-
+        # 1.4 AI action and style
+        main_win.update_state("IDLE", WorkflowType.TEXT_IMPROVER, None)
+        _grab(main_win, out_dir / f"main-menu-{lang}.png")
         main_win.close()
 
         # 2. Compose Window

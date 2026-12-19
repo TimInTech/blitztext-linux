@@ -289,6 +289,21 @@ def _transcribe_openai(wav_file: str, model_name: str, language: str, hint: str 
     return text.strip()
 
 
+def local_model_cached(backend: str, model: str) -> bool:
+    """Check common cache layouts for the welcome hint without loading an engine."""
+    if model not in VALID_MODEL_NAMES:
+        return False
+    name = "large-v3" if model == "large" else model
+    cache = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache"))
+    if backend == "openai-whisper":
+        return (cache / "whisper" / f"{name}.pt").is_file()
+    home = Path(os.environ.get("HF_HOME", cache / "huggingface"))
+    hub = Path(os.environ.get("HF_HUB_CACHE", os.environ.get("HUGGINGFACE_HUB_CACHE", home / "hub")))
+    owner = "mobiuslabsgmbh" if name == "large-v3-turbo" else "Systran"
+    snapshots = hub / f"models--{owner}--faster-whisper-{name}" / "snapshots"
+    return any(path.is_file() for path in snapshots.glob("*/model.bin"))
+
+
 def _load_faster_model(model_class: Any, model_name: str) -> Any:
     """Load from the local cache first so a cached model never needs the network."""
     try:
