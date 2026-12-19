@@ -30,6 +30,12 @@ def _block_real_notifications():
 
 
 @pytest.fixture(autouse=True)
+def _no_inherited_xdg_config_home(monkeypatch):
+    """Tests that redirect HOME expect ~/.config; CI runners may export XDG_CONFIG_HOME."""
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+
+
+@pytest.fixture(autouse=True)
 def _disable_whisper_model_cache(monkeypatch):
     """Keine Modell-Caches oder Idle-Timer zwischen Tests; Cache-Tests setzen den Wert selbst."""
     monkeypatch.setenv("BLITZTEXT_MODEL_CACHE_SECONDS", "0")
