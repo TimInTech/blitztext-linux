@@ -227,3 +227,27 @@ def test_transcribe_cloud_backend_accepts_custom_model_id():
     assert transcribe_module._resolve_openrouter_model("whisper-1") == "openai/whisper-1"
     assert transcribe_module._resolve_openrouter_model("vendor/model") == "vendor/model"
     assert transcribe_module._resolve_openai_cloud_model("openai/whisper-1") == "whisper-1"
+
+
+def test_faster_model_loads_from_local_cache_first():
+    calls = []
+
+    class Model:
+        def __init__(self, name, **kwargs):
+            calls.append(kwargs)
+
+    transcribe_module._load_faster_model(Model, "base")
+    assert calls == [{"device": "auto", "compute_type": "int8", "local_files_only": True}]
+
+
+def test_faster_model_downloads_once_when_not_cached():
+    calls = []
+
+    class Model:
+        def __init__(self, name, **kwargs):
+            calls.append(kwargs)
+            if kwargs.get("local_files_only"):
+                raise OSError("not cached")
+
+    transcribe_module._load_faster_model(Model, "base")
+    assert [c.get("local_files_only", False) for c in calls] == [True, False]
