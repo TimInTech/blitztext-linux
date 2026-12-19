@@ -460,7 +460,7 @@ QPushButton#toolbarButton {{
 QPushButton#toolbarButton:hover {{ background: #433922; border-color: {BLITZ_500}; }}
 QPushButton#toolbarButton:focus {{ border: 2px solid {BLITZ_300}; min-height: 32px; max-height: 32px; }}
 QCheckBox#dictationToggle {{
-    color: {APP_TEXT}; font-size: 11px; padding: 0; spacing: 2px;
+    color: {APP_TEXT}; font-size: 10px; padding: 0; spacing: 2px;
     border: 1px solid transparent; min-height: 22px;
 }}
 QCheckBox#dictationToggle:focus {{ border-color: {BLITZ_300}; }}
@@ -469,6 +469,29 @@ QCheckBox#dictationToggle::indicator {{
     border: 1px solid #838991; background: {APP_SURFACE_HOVER};
 }}
 QCheckBox#dictationToggle::indicator:checked {{ background: {BLITZ_300}; }}
+QPushButton#collectionMenuButton {{
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    color: {APP_TEXT_DIM};
+    font-size: 11px;
+    padding: 0;
+    min-width: 14px;
+    max-width: 14px;
+    min-height: 22px;
+    max-height: 22px;
+}}
+QPushButton#collectionMenuButton:hover {{
+    background: {APP_SURFACE_HOVER};
+    border-color: {APP_LINE_STRONG};
+    color: {APP_TEXT};
+}}
+QPushButton#collectionMenuButton[activeCollection="true"] {{
+    background: #3b3424;
+    border-color: rgba(214, 178, 96, 0.55);
+    color: {BLITZ_300};
+}}
+QPushButton#collectionMenuButton:focus {{ border-color: {BLITZ_300}; }}
 QPushButton#discardButton {{ color: {STATE_ERROR}; }}
 QFrame#resultCard, QFrame#hintCard {{
     background: {CARD_FACE}; border: 1px solid #62563d; border-top-color: #b89a5c; border-radius: 12px;

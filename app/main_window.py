@@ -13,7 +13,7 @@ from PyQt6.QtGui import (QBrush, QCloseEvent, QColor, QConicalGradient,
                          QRadialGradient)
 from PyQt6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFrame,
                              QHBoxLayout, QLabel,
-                             QLayout, QListView, QPushButton, QSizePolicy, QStyle, QStyleOptionButton,
+                             QLayout, QListView, QMenu, QPushButton, QSizePolicy, QStyle, QStyleOptionButton,
                              QVBoxLayout, QWidget)
 
 from app import theme
@@ -61,7 +61,7 @@ _SHADOW_MARGINS = (10, 6, 10, 14)  # left, top, right, bottom
 # Leave room for three touch targets, the count badge and the collection switch.
 _PANEL_MIN_WIDTH = 212
 _PANEL_PADDING = (4, 4, 4, 4)
-_TOOL_GAP = 2
+_TOOL_GAP = 1
 
 
 class RecordButton(QPushButton):
@@ -359,6 +359,14 @@ class HistoryButton(PanelButton):
 class DictationSwitch(QCheckBox):
     """Keep native checkbox semantics and show state by position and colour."""
 
+    on_open_menu = None
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802
+        if event.key() == Qt.Key.Key_Down and callable(self.on_open_menu):
+            self.on_open_menu()
+            return
+        super().keyPressEvent(event)
+
     def paintEvent(self, event) -> None:  # noqa: N802
         super().paintEvent(event)
         painter = QPainter(self)
@@ -378,6 +386,7 @@ class MainWindow(QWidget):
         self.setAcceptDrops(True)
         self._state = "IDLE"
         self._rec_start: Optional[float] = None
+        self._active_collection = ""
         self._last_ai_workflow = WorkflowType.TEXT_IMPROVER
         self._preferred_workflow = self._workflow = WorkflowType.LOCAL
         self.setWindowTitle(t("app.name"))
@@ -530,7 +539,7 @@ class MainWindow(QWidget):
         self._btn_discard.clicked.connect(self._on_discard_clicked)
         discard_container = QWidget(self._main_panel)
         discard_container.setObjectName("discardContainer")
-        discard_container.setFixedWidth(82)
+        discard_container.setFixedWidth(86)
         discard_row = QHBoxLayout(discard_container)
         discard_row.setSpacing(0)
         discard_row.setContentsMargins(0, 0, 0, 0)
@@ -539,8 +548,20 @@ class MainWindow(QWidget):
         self._btn_dictation.setToolTip(t("mainwindow.tooltip.dictation"))
         self._btn_dictation.setAccessibleName(self._btn_dictation.toolTip())
         self._btn_dictation.clicked.connect(self._on_dictation_clicked)
-        discard_row.addWidget(self._btn_dictation)
+        self._btn_dictation.on_open_menu = self._open_collection_menu
+        self._btn_collection = PanelButton("▾", discard_container)
+        self._btn_collection.setObjectName("collectionMenuButton")
+        self._btn_collection.setCursor(Qt.CursorShape.PointingHandCursor)
+        # Keyboard users reach the collection menu via Down on the adjacent switch or Ctrl+Shift+K.
+        self._btn_collection.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
+        self._btn_collection.setToolTip(t("collection.main.picker_tooltip"))
+        self._btn_collection.setAccessibleName(t("collection.main.picker_tooltip"))
+        self._btn_collection.clicked.connect(self._open_collection_menu)
+        discard_row.addWidget(self._btn_dictation, 1)
+        discard_row.addWidget(self._btn_collection)
         discard_row.addWidget(self._btn_discard)
+        self._collection_shortcut = QShortcut(QKeySequence("Ctrl+Shift+K"), self)
+        self._collection_shortcut.activated.connect(self._open_collections_window)
         tools = QHBoxLayout()
         tools.setSpacing(_TOOL_GAP)
         self._btn_edit_text = self._toolbar_button(
@@ -895,6 +916,27 @@ class MainWindow(QWidget):
     def _on_dictation_clicked(self) -> None:
         self._controller.set_dictation_mode(self._btn_dictation.isChecked())
 
+    def _open_collections_window(self) -> None:
+        handler = getattr(self._controller, "show_collections_window", None)
+        if callable(handler):
+            handler()
+
+    def build_collection_menu(self) -> QMenu:
+        """Build the collection picker menu populated by the controller."""
+        menu = QMenu(self)
+        populate = getattr(self._controller, "populate_collection_menu", None)
+        if callable(populate):
+            populate(menu, self)
+        return menu
+
+    @pyqtSlot()
+    def _open_collection_menu(self) -> None:
+        menu = self.build_collection_menu()
+        if not menu.actions():
+            return
+        pos = self._btn_collection.mapToGlobal(QPoint(0, self._btn_collection.height()))
+        menu.exec(pos)
+
     def update_state(self, state: str, workflow: Optional[WorkflowType], error: Optional[str]) -> None:
         self.dismiss_result()
         self._state = state
@@ -908,10 +950,12 @@ class MainWindow(QWidget):
         # Hide first: showing both even briefly widens the fixed-size layout.
         if recording:
             self._btn_dictation.hide()
+            self._btn_collection.hide()
             self._btn_discard.show()
         else:
             self._btn_discard.hide()
             self._btn_dictation.show()
+            self._btn_collection.show()
         for control in (
             self._action_combo, self._preset_combo, self._seg_local, self._seg_ai,
         ):
@@ -960,6 +1004,23 @@ class MainWindow(QWidget):
         self._btn_dictation.blockSignals(True)
         self._btn_dictation.setChecked(checked)
         self._btn_dictation.blockSignals(False)
+
+    def set_active_collection(self, name: str) -> None:
+        cleaned = (name or "").strip()
+        self._active_collection = cleaned
+        self._btn_collection.setProperty("activeCollection", bool(cleaned))
+        theme.repolish(self._btn_collection)
+        if cleaned:
+            tip = t("collection.main.active_tooltip").format(name=cleaned)
+            self._btn_dictation.setToolTip(tip)
+            self._btn_dictation.setAccessibleName(tip)
+            self._btn_collection.setToolTip(tip)
+            self._btn_collection.setAccessibleName(tip)
+        else:
+            self._btn_dictation.setToolTip(t("mainwindow.tooltip.dictation"))
+            self._btn_dictation.setAccessibleName(t("mainwindow.tooltip.dictation"))
+            self._btn_collection.setToolTip(t("collection.main.picker_tooltip"))
+            self._btn_collection.setAccessibleName(t("collection.main.picker_tooltip"))
 
     def set_preset(self, key: str) -> None:
         self._preset_combo.blockSignals(True)
