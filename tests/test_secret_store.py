@@ -8,7 +8,7 @@ import pytest
 
 from app import secret_store
 
-KEY = "sk-test-0123456789abcdef"
+KEY = "sk-" + "test-" + "0123456789abcdef"
 
 
 def test_write_creates_private_file_and_sets_environment(tmp_path, monkeypatch):

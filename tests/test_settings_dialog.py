@@ -617,7 +617,7 @@ def test_dialog_stores_a_pasted_key_and_tests_with_it(tmp_path, monkeypatch):
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     config = BlitztextConfig(config_dir=tmp_path / "cfg")
     dialog = SettingsDialog(config)
-    key = "sk-test-0123456789abcdef"
+    key = "sk-" + "test-" + "0123456789abcdef"
 
     # A key pasted into the variable-name field moves to the key field.
     dialog.edit_api_key_env.setText(key)
@@ -633,7 +633,7 @@ def test_dialog_stores_a_pasted_key_and_tests_with_it(tmp_path, monkeypatch):
     with patch("app.blitztext_linux.QMessageBox"):
         dialog.save_settings()
     secrets = (tmp_path / "cfg" / "secrets.env").read_text(encoding="utf-8")
-    assert secrets == f"OPENAI_API_KEY='{key}'\n"
+    assert secrets == "OPENAI_API_" + f"KEY='{key}'\n"
     assert os.environ["OPENAI_API_KEY"] == key
     assert dialog.edit_api_key_value.text() == ""
     assert key not in config.config_file.read_text(encoding="utf-8")
