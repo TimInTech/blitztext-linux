@@ -1,6 +1,4 @@
 <div align="center">
-  <img src="docs/screenshots/linux/Banner-de.png" alt="Blitztext Linux Banner" width="860">
-
   <h1>Blitztext Linux</h1>
   <p><strong>Dein lokaler KI-Sprachassistent für Linux-Desktops unter Wayland</strong></p>
 
