@@ -17,7 +17,7 @@
 </div>
 
 <div align="center">
-  <img src="docs/screenshots/linux/demo-en.gif" alt="Demo: hold Alt and speak while gold waves follow your voice; Blitztext transcribes locally, shows the result card and pastes the text into the active application; then Ctrl+P opens the prompt window, which turns the dictation into a copyable agent prompt" width="720">
+  <img src="website/public/screenshots/demo-en.gif" alt="Demo: hold Alt and speak while gold waves follow your voice; Blitztext transcribes locally, shows the result card and pastes the text into the active application; then Ctrl+P opens the prompt window, which turns the dictation into a copyable agent prompt" width="720">
   <br>
   <sub>Hold <kbd>Alt</kbd> (default hotkey), speak, release — the transcript lands directly in the active application. Then <kbd>Ctrl</kbd>+<kbd>P</kbd> turns it into a prompt for your coding agent.</sub>
 </div>
@@ -73,7 +73,7 @@ Blitztext registers global hotkeys via `evdev`. With these combinations you have
 The AI workflows help with phrasing, tone, and emojis. You'll find the relevant settings under **Settings → Text & AI**:
 
 <div align="center">
-  <img src="docs/screenshots/linux/settings-ai-en.png" alt="Settings: Text &amp; AI" width="480">
+  <img src="website/public/screenshots/settings-ai-en.png" alt="Settings: Text &amp; AI" width="480">
   <br><br>
 </div>
 
@@ -114,7 +114,7 @@ The **Compose window** (`✍ Edit text…` in the tray menu or the pen button in
 
 <div align="center">
   <br>
-  <img src="docs/screenshots/linux/compose-en.png" alt="Compose window" width="540">
+  <img src="website/public/screenshots/compose-en.png" alt="Compose window" width="540">
   <br><br>
 </div>
 
@@ -137,7 +137,7 @@ The **Compose window** (`✍ Edit text…` in the tray menu or the pen button in
 
 <div align="center">
   <br>
-  <img src="docs/screenshots/linux/compose-prompt-en.png" alt="Compose window with custom prompt inspection" width="540">
+  <img src="website/public/screenshots/compose-prompt-en.png" alt="Compose window with custom prompt inspection" width="540">
   <br>
   <sub>Inspect and edit the LLM instruction directly inside the Compose window.</sub>
   <br><br>
@@ -152,7 +152,7 @@ The prompt generator turns a dictated or pasted task into a prompt for a coding 
 
 <div align="center">
   <br>
-  <img src="docs/screenshots/linux/prompt-en.png" alt="Prompt window with a dictated task, the analysis and the generated prompt" width="560">
+  <img src="website/public/screenshots/prompt-en.png" alt="Prompt window with a dictated task, the analysis and the generated prompt" width="560">
   <br>
   <sub>Sample text; the result comes from your configured AI provider.</sub>
   <br><br>
@@ -171,7 +171,7 @@ Generating needs an AI provider with a model and key (**Settings → Text & AI**
 
 <div align="center">
   <br>
-  <img src="docs/screenshots/linux/agent-en.png" alt="Agent start dialog with workspace, profile and command preview" width="480">
+  <img src="website/public/screenshots/agent-en.png" alt="Agent start dialog with workspace, profile and command preview" width="480">
   <br><br>
 </div>
 
@@ -187,7 +187,7 @@ Instead of the plain history, dictations can be collected in named collections �
 
 <div align="center">
   <br>
-  <img src="docs/screenshots/linux/collections-en.png" alt="Collections editor with the sample collection Project ideas" width="560">
+  <img src="website/public/screenshots/collections-en.png" alt="Collections editor with the sample collection Project ideas" width="560">
   <br><br>
 </div>
 
@@ -201,7 +201,7 @@ Instead of the plain history, dictations can be collected in named collections �
 
 <div align="center">
   <br>
-  <img src="docs/screenshots/linux/tray-commands-en.png" alt="Commands menu with the groups Docker and Git" width="380">
+  <img src="website/public/screenshots/tray-commands-en.png" alt="Commands menu with the groups Docker and Git" width="380">
   <br><br>
 </div>
 
@@ -211,7 +211,7 @@ Instead of the plain history, dictations can be collected in named collections �
 
 <div align="center">
   <br>
-  <img src="docs/screenshots/linux/settings-transfer-en.png" alt="Settings: General tab with Export and Import buttons" width="420">
+  <img src="website/public/screenshots/settings-transfer-en.png" alt="Settings: General tab with Export and Import buttons" width="420">
   <br><br>
 </div>
 
@@ -243,22 +243,22 @@ The microphone in the system tray is your indicator of the current state:
   <table>
     <tr>
       <td align="center" width="25%">
-        <img src="docs/screenshots/linux/tray-idle.png" width="60"><br><br>
+        <img src="website/public/screenshots/tray-idle.png" width="60"><br><br>
         <b>Green</b> (IDLE)<br>
         <i>Ready — waiting for your action.</i>
       </td>
       <td align="center" width="25%">
-        <img src="docs/screenshots/linux/tray-recording.png" width="60"><br><br>
+        <img src="website/public/screenshots/tray-recording.png" width="60"><br><br>
         <b>Red</b> (RECORDING)<br>
         <i>Recording is actively running.</i>
       </td>
       <td align="center" width="25%">
-        <img src="docs/screenshots/linux/tray-processing.png" width="60"><br><br>
+        <img src="website/public/screenshots/tray-processing.png" width="60"><br><br>
         <b>Orange</b> (TRANSCRIBING)<br>
         <i>Magic in progress (transcription / AI rephrasing).</i>
       </td>
       <td align="center" width="25%">
-        <img src="docs/screenshots/linux/tray-error.png" width="60"><br><br>
+        <img src="website/public/screenshots/tray-error.png" width="60"><br><br>
         <b>Gray</b> (ERROR)<br>
         <i>Oops, something went wrong.</i>
       </td>
@@ -270,7 +270,7 @@ The tray context menu gives you quick access to all workflows, the compose windo
 
 <div align="center">
   <br>
-  <img src="docs/screenshots/linux/tray-menu-en.png" alt="Tray context menu" width="300">
+  <img src="website/public/screenshots/tray-menu-en.png" alt="Tray context menu" width="300">
   <br><br>
 </div>
 
@@ -285,22 +285,22 @@ The main window is a compact, frameless desktop widget with a consistent dark lo
   <table>
     <tr>
       <td align="center" width="25%">
-        <img src="docs/screenshots/linux/main-idle-en.png" width="170"><br><br>
+        <img src="website/public/screenshots/main-idle-en.png" width="170"><br><br>
         <b>Idle</b><br>
         <i>Ready, standing by for input.</i>
       </td>
       <td align="center" width="25%">
-        <img src="docs/screenshots/linux/main-recording-en.png" width="170"><br><br>
+        <img src="website/public/screenshots/main-recording-en.png" width="170"><br><br>
         <b>Recording</b><br>
         <i>Live timer and stereo wave bars.</i>
       </td>
       <td align="center" width="25%">
-        <img src="docs/screenshots/linux/main-processing-en.png" width="170"><br><br>
+        <img src="website/public/screenshots/main-processing-en.png" width="170"><br><br>
         <b>Processing</b><br>
         <i>Animated gold spinning ring.</i>
       </td>
       <td align="center" width="25%">
-        <img src="docs/screenshots/linux/main-menu-en.png" width="170"><br><br>
+        <img src="website/public/screenshots/main-menu-en.png" width="170"><br><br>
         <b>Options menu</b><br>
         <i>Details for the chosen side: action, style, AI provider, Whisper model.</i>
       </td>
@@ -331,9 +331,9 @@ In addition to the workflows, the tool offers three convenience functions:
 
 <div align="center">
   <br>
-  <img src="docs/screenshots/linux/history-en.png" alt="History" width="320">
+  <img src="website/public/screenshots/history-en.png" alt="History" width="320">
   &nbsp;&nbsp;
-  <img src="docs/screenshots/linux/tts-en.png" alt="Read aloud" width="340">
+  <img src="website/public/screenshots/tts-en.png" alt="Read aloud" width="340">
   <br><br>
 </div>
 
@@ -515,11 +515,11 @@ Everything is stored locally under `~/.config/blitztext-linux/config.json` (or `
 The settings dialog includes Speech Recognition, Text & AI, General, and Updates:
 
 <div align="center">
-  <img src="docs/screenshots/linux/settings-speech-en.png" alt="Settings: Speech Recognition" width="480">
+  <img src="website/public/screenshots/settings-speech-en.png" alt="Settings: Speech Recognition" width="480">
   <br><i>Speech Recognition — Whisper model, backend, language, hotkey mode, and recording key.</i><br><br>
-  <img src="docs/screenshots/linux/settings-ai-en.png" alt="Settings: Text &amp; AI" width="480">
+  <img src="website/public/screenshots/settings-ai-en.png" alt="Settings: Text &amp; AI" width="480">
   <br><i>Text &amp; AI — system prompt, API key environment, LLM provider, base URL, model, text action, and emoji density.</i><br><br>
-  <img src="docs/screenshots/linux/settings-general-en.png" alt="Settings: General" width="480">
+  <img src="website/public/screenshots/settings-general-en.png" alt="Settings: General" width="480">
   <br><i>General — Auto-Paste, dictation folder, history size, interface language, and signature.</i><br><br>
 </div>
 

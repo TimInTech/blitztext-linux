@@ -54,12 +54,13 @@ Logo, Screenshots und Tray-Icons in `public/brand/`, `public/screenshots/` und
 App-Teil dieses Repositories (Stand: Single-Panel-Widget):
 
 - `public/brand/` ← `app/assets/logo-mark*.svg`
-- `public/screenshots/` ← `docs/screenshots/linux/` (identische Dateinamen)
-- `public/images/og-*.png` ← `docs/screenshots/linux/Banner-{de,en}.png`
+- `public/screenshots/` ist die einzige Quelle für alle Screenshots und Demo-Videos.
+  Die README (`README.md`, `README.de.md`) verlinkt dieselben Dateien.
+- `public/images/og-*.png` sind statische Dateien (kein Generator mehr).
 
 Die Screenshots werden mit
 `PYTHONPATH=. QT_QPA_PLATFORM=offscreen .venv/bin/python scripts/_make_screenshots.py`
-erzeugt und von dort hierher kopiert.
+direkt nach `website/public/screenshots/` geschrieben.
 
 ## Deployment
 

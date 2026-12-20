@@ -17,7 +17,7 @@
 </div>
 
 <div align="center">
-  <img src="docs/screenshots/linux/demo-de.gif" alt="Demo: Alt gedrückt halten und sprechen, goldene Wellen folgen der Stimme; Blitztext transkribiert lokal, zeigt die Ergebniskarte und fügt den Text in die aktive Anwendung ein; danach öffnet Strg+P das Prompt-Fenster, das aus dem Diktat einen kopierbaren Agenten-Prompt macht" width="720">
+  <img src="website/public/screenshots/demo-de.gif" alt="Demo: Alt gedrückt halten und sprechen, goldene Wellen folgen der Stimme; Blitztext transkribiert lokal, zeigt die Ergebniskarte und fügt den Text in die aktive Anwendung ein; danach öffnet Strg+P das Prompt-Fenster, das aus dem Diktat einen kopierbaren Agenten-Prompt macht" width="720">
   <br>
   <sub><kbd>Alt</kbd> gedrückt halten (Standard-Hotkey), sprechen, loslassen — das Transkript landet direkt in der aktiven Anwendung. Mit <kbd>Strg</kbd>+<kbd>P</kbd> wird daraus ein Prompt für deinen Coding-Agenten.</sub>
 </div>
@@ -73,7 +73,7 @@ Blitztext registriert globale Hotkeys via `evdev`. Mit diesen Kombinationen hast
 Die KI-Workflows helfen bei Formulierung, Ton und Emojis. Die passenden Einstellungen findest du unter **Einstellungen → Text & KI**:
 
 <div align="center">
-  <img src="docs/screenshots/linux/settings-ai-de.png" alt="Einstellungen: Text &amp; KI" width="480">
+  <img src="website/public/screenshots/settings-ai-de.png" alt="Einstellungen: Text &amp; KI" width="480">
   <br><br>
 </div>
 
@@ -115,7 +115,7 @@ Das **Compose-Fenster** (`✍ Text bearbeiten…` im Tray-Menü oder über das S
 
 <div align="center">
   <br>
-  <img src="docs/screenshots/linux/compose-de.png" alt="Compose-Fenster" width="540">
+  <img src="website/public/screenshots/compose-de.png" alt="Compose-Fenster" width="540">
   <br><br>
 </div>
 
@@ -138,7 +138,7 @@ Das **Compose-Fenster** (`✍ Text bearbeiten…` im Tray-Menü oder über das S
 
 <div align="center">
   <br>
-  <img src="docs/screenshots/linux/compose-prompt-de.png" alt="Compose-Fenster mit eigener Anweisung und Prompt-Prüfung" width="540">
+  <img src="website/public/screenshots/compose-prompt-de.png" alt="Compose-Fenster mit eigener Anweisung und Prompt-Prüfung" width="540">
   <br>
   <sub>Eigene KI-Anweisungen direkt im Compose-Fenster formulieren und den System-Prompt vorab prüfen.</sub>
   <br><br>
@@ -153,7 +153,7 @@ Der Prompt-Generator macht aus einem diktierten oder eingefügten Vorhaben einen
 
 <div align="center">
   <br>
-  <img src="docs/screenshots/linux/prompt-de.png" alt="Prompt-Fenster mit diktierter Aufgabe, Analyse und erzeugtem Prompt" width="560">
+  <img src="website/public/screenshots/prompt-de.png" alt="Prompt-Fenster mit diktierter Aufgabe, Analyse und erzeugtem Prompt" width="560">
   <br>
   <sub>Beispieltext; das Ergebnis kommt von deinem eingestellten KI-Anbieter.</sub>
   <br><br>
@@ -172,7 +172,7 @@ Zum Erzeugen brauchst du einen KI-Anbieter mit Modell und Schlüssel (**Einstell
 
 <div align="center">
   <br>
-  <img src="docs/screenshots/linux/agent-de.png" alt="Dialog „Agent starten“ mit Arbeitsbereich, Profil und Befehlsvorschau" width="480">
+  <img src="website/public/screenshots/agent-de.png" alt="Dialog „Agent starten“ mit Arbeitsbereich, Profil und Befehlsvorschau" width="480">
   <br><br>
 </div>
 
@@ -188,7 +188,7 @@ Statt im einfachen Verlauf lassen sich Diktate in benannten Sammlungen sammeln �
 
 <div align="center">
   <br>
-  <img src="docs/screenshots/linux/collections-de.png" alt="Sammlungen-Editor mit der Beispielsammlung Projektideen" width="560">
+  <img src="website/public/screenshots/collections-de.png" alt="Sammlungen-Editor mit der Beispielsammlung Projektideen" width="560">
   <br><br>
 </div>
 
@@ -202,7 +202,7 @@ Statt im einfachen Verlauf lassen sich Diktate in benannten Sammlungen sammeln �
 
 <div align="center">
   <br>
-  <img src="docs/screenshots/linux/tray-commands-de.png" alt="Befehle-Menü mit den Gruppen Docker und Git" width="380">
+  <img src="website/public/screenshots/tray-commands-de.png" alt="Befehle-Menü mit den Gruppen Docker und Git" width="380">
   <br><br>
 </div>
 
@@ -212,7 +212,7 @@ Statt im einfachen Verlauf lassen sich Diktate in benannten Sammlungen sammeln �
 
 <div align="center">
   <br>
-  <img src="docs/screenshots/linux/settings-transfer-de.png" alt="Einstellungen: Reiter Allgemein mit den Schaltflächen Exportieren und Importieren" width="420">
+  <img src="website/public/screenshots/settings-transfer-de.png" alt="Einstellungen: Reiter Allgemein mit den Schaltflächen Exportieren und Importieren" width="420">
   <br><br>
 </div>
 
@@ -244,22 +244,22 @@ Das Mikrofon im System-Tray ist dein Indikator für den aktuellen Zustand:
   <table>
     <tr>
       <td align="center" width="25%">
-        <img src="docs/screenshots/linux/tray-idle.png" width="60"><br><br>
+        <img src="website/public/screenshots/tray-idle.png" width="60"><br><br>
         <b>Grün</b> (IDLE)<br>
         <i>Bereit — wartet auf deinen Einsatz.</i>
       </td>
       <td align="center" width="25%">
-        <img src="docs/screenshots/linux/tray-recording.png" width="60"><br><br>
+        <img src="website/public/screenshots/tray-recording.png" width="60"><br><br>
         <b>Rot</b> (RECORDING)<br>
         <i>Aufnahme läuft aktiv.</i>
       </td>
       <td align="center" width="25%">
-        <img src="docs/screenshots/linux/tray-processing.png" width="60"><br><br>
+        <img src="website/public/screenshots/tray-processing.png" width="60"><br><br>
         <b>Orange</b> (TRANSCRIBING)<br>
         <i>Magie läuft (Transkription / KI-Umformulierung).</i>
       </td>
       <td align="center" width="25%">
-        <img src="docs/screenshots/linux/tray-error.png" width="60"><br><br>
+        <img src="website/public/screenshots/tray-error.png" width="60"><br><br>
         <b>Grau</b> (ERROR)<br>
         <i>Ups, etwas ist schiefgelaufen.</i>
       </td>
@@ -271,7 +271,7 @@ Das Tray-Kontextmenü gibt dir schnellen Zugriff auf alle Workflows, das Compose
 
 <div align="center">
   <br>
-  <img src="docs/screenshots/linux/tray-menu-de.png" alt="Tray-Kontextmenü" width="300">
+  <img src="website/public/screenshots/tray-menu-de.png" alt="Tray-Kontextmenü" width="300">
   <br><br>
 </div>
 
@@ -286,22 +286,22 @@ Das Hauptfenster ist ein kompaktes, rahmenloses Desktop-Widget mit einheitlicher
   <table>
     <tr>
       <td align="center" width="25%">
-        <img src="docs/screenshots/linux/main-idle-de.png" width="170"><br><br>
+        <img src="website/public/screenshots/main-idle-de.png" width="170"><br><br>
         <b>Bereit</b><br>
         <i>Wartet auf Sprach- oder Mausklick-Eingabe.</i>
       </td>
       <td align="center" width="25%">
-        <img src="docs/screenshots/linux/main-recording-de.png" width="170"><br><br>
+        <img src="website/public/screenshots/main-recording-de.png" width="170"><br><br>
         <b>Aufnahme</b><br>
         <i>Laufender Timer und Audiowellen-Balken.</i>
       </td>
       <td align="center" width="25%">
-        <img src="docs/screenshots/linux/main-processing-de.png" width="170"><br><br>
+        <img src="website/public/screenshots/main-processing-de.png" width="170"><br><br>
         <b>Verarbeitung</b><br>
         <i>Rotierender goldener Fortschrittsring.</i>
       </td>
       <td align="center" width="25%">
-        <img src="docs/screenshots/linux/main-menu-de.png" width="170"><br><br>
+        <img src="website/public/screenshots/main-menu-de.png" width="170"><br><br>
         <b>Aktions-Menü</b><br>
         <i>Details zur gewählten Seite: Aktion, Stil, KI-Anbieter, Whisper-Modell.</i>
       </td>
@@ -332,9 +332,9 @@ Zusätzlich zu den Workflows bietet das Tool drei Komfort-Funktionen:
 
 <div align="center">
   <br>
-  <img src="docs/screenshots/linux/history-de.png" alt="Verlauf" width="320">
+  <img src="website/public/screenshots/history-de.png" alt="Verlauf" width="320">
   &nbsp;&nbsp;
-  <img src="docs/screenshots/linux/tts-de.png" alt="Vorlesen" width="340">
+  <img src="website/public/screenshots/tts-de.png" alt="Vorlesen" width="340">
   <br><br>
 </div>
 
@@ -517,11 +517,11 @@ Alles wird lokal unter `~/.config/blitztext-linux/config.json` gespeichert (bzw.
 Der Einstellungs-Dialog enthält Spracherkennung, Text & KI, Allgemein und Updates:
 
 <div align="center">
-  <img src="docs/screenshots/linux/settings-speech-de.png" alt="Einstellungen: Spracherkennung" width="480">
+  <img src="website/public/screenshots/settings-speech-de.png" alt="Einstellungen: Spracherkennung" width="480">
   <br><i>Spracherkennung — Whisper-Modell, Backend, Sprache, Hotkey-Modus und Aufnahmetaste.</i><br><br>
-  <img src="docs/screenshots/linux/settings-ai-de.png" alt="Einstellungen: Text &amp; KI" width="480">
+  <img src="website/public/screenshots/settings-ai-de.png" alt="Einstellungen: Text &amp; KI" width="480">
   <br><i>Text &amp; KI — System-Prompt, API-Key-Umgebung, LLM-Anbieter, Base-URL, Modell, Text-Aktion und Emoji-Dichte.</i><br><br>
-  <img src="docs/screenshots/linux/settings-general-de.png" alt="Einstellungen: Allgemein" width="480">
+  <img src="website/public/screenshots/settings-general-de.png" alt="Einstellungen: Allgemein" width="480">
   <br><i>Allgemein — Auto-Paste, Diktat-Notizordner, Verlaufsgröße, Sprache der Oberfläche und Signatur.</i><br><br>
 </div>
 
