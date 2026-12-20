@@ -83,6 +83,9 @@ VENV_DIR="${BLITZTEXT_DIR}/.venv"
 SYSTEMD_USER_DIR="${HOME}/.config/systemd/user"
 SERVICE_SRC="${BLITZTEXT_DIR}/systemd/blitztext-linux.service"
 SERVICE_DST="${SYSTEMD_USER_DIR}/blitztext-linux.service"
+DESKTOP_SRC="${BLITZTEXT_DIR}/packaging/blitztext-linux.desktop"
+ICON_SRC="${BLITZTEXT_DIR}/app/assets/blitztext-linux.svg"
+DATA_HOME_DIR="${XDG_DATA_HOME:-${HOME}/.local/share}"
 
 ydotoold_socket_path() {
     echo "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/.ydotool_socket"
@@ -327,6 +330,26 @@ install_app_service() {
     fi
 }
 
+# ─── Desktop-Eintrag + Icon (Dock/Alt-Tab zeigen Name und Logo) ──────────────
+install_desktop_entry() {
+    step "Desktop-Eintrag und Icon installieren"
+
+    if [[ ! -f "${DESKTOP_SRC}" || ! -f "${ICON_SRC}" ]]; then
+        warn "Desktop-Datei oder Icon fehlt im Repository; übersprungen."
+        return 0
+    fi
+
+    local apps_dir="${DATA_HOME_DIR}/applications"
+    local icon_root="${DATA_HOME_DIR}/icons/hicolor"
+    mkdir -p "${apps_dir}" "${icon_root}/scalable/apps"
+    sed "s|%BLITZTEXT_DIR%|${BLITZTEXT_DIR}|g" "${DESKTOP_SRC}" > "${apps_dir}/blitztext-linux.desktop"
+    cp "${ICON_SRC}" "${icon_root}/scalable/apps/blitztext-linux.svg"
+    gtk-update-icon-cache -q -t -f "${icon_root}" 2>/dev/null || true
+    update-desktop-database -q "${apps_dir}" 2>/dev/null || true
+    done_add "Desktop-Eintrag und Icon installiert nach ${DATA_HOME_DIR}"
+    ok "Desktop-Eintrag und Icon installiert."
+}
+
 # ─── Abschluss: Zusammenfassung ──────────────────────────────────────────────
 print_summary() {
     echo ""
@@ -391,6 +414,7 @@ main() {
     configure_input_group
     configure_ydotool_service
     install_app_service
+    install_desktop_entry
     print_summary
 }
 
