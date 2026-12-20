@@ -27,8 +27,7 @@ KEY_LEFTALT``, ``hotkey_mode: hold`` — see ``app/config.py``).
 Usage:
     PYTHONPATH=. .venv/bin/python scripts/_make_demo_gif.py [gif_dir] [--web-dir DIR]
 
-Defaults: GIFs to ``docs/screenshots/linux``; GIF copies, MP4 and WebM to
-``website/public/screenshots``. Rendering always runs offscreen with a
+Defaults: GIFs and GIF copies, MP4 and WebM to ``website/public/screenshots``. Rendering always runs offscreen with a
 throwaway HOME, so no real configuration, history or key is read.
 """
 from __future__ import annotations
@@ -52,7 +51,7 @@ from typing import Protocol
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
-SCREENSHOT_DIR = Path("docs/screenshots/linux")
+SCREENSHOT_DIR = Path("website/public/screenshots")
 WEB_DIR = Path("website/public/screenshots")
 
 # Frames are composed at 2× and downscaled once at the end.

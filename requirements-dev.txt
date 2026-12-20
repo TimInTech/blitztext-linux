@@ -6,6 +6,6 @@ PyQt6>=6.4.0
 evdev>=1.6.0
 openai>=1.55.3
 pytest>=7.3.2
-# Pillow: nur fuer scripts/_make_screenshots.py (Banner-/Screenshot-Generator)
+# Pillow: nur fuer scripts/_make_screenshots.py (Screenshot-Generator)
 # und dessen Unit-Tests (tests/test_make_screenshots.py).
 Pillow>=10.0.0
