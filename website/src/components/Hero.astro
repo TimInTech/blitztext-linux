@@ -11,6 +11,7 @@ const { dict } = Astro.props;
 const { hero, screenshots } = dict;
 const main = screenshots.items[0]!;
 const demo = `/screenshots/demo-${dict.lang}.gif`;
+const demoVideo = `/screenshots/demo-${dict.lang}`;
 
 // One half of the sound wave. Mirror it behind the real window.
 const peaks = [2, 4, 8, 3, 5, 14, 8, 4, 9, 18, 30, 21, 12, 5, 8, 13, 9,
@@ -58,7 +59,11 @@ const peaks = [2, 4, 8, 3, 5, 14, 8, 4, 9, 18, 30, 21, 12, 5, 8, 13, 9,
     <button class="btn btn-secondary">{hero.close} <span aria-hidden="true">×</span></button>
   </form>
   <template>
-    <img src={withBase(demo)} alt={hero.demoAlt} width="960" height="540" loading="lazy" decoding="async" />
+    <video autoplay muted loop playsinline width="960" height="540" aria-label={hero.demoAlt}>
+      <source src={withBase(`${demoVideo}.webm`)} type="video/webm" />
+      <source src={withBase(`${demoVideo}.mp4`)} type="video/mp4" />
+      <img src={withBase(demo)} alt={hero.demoAlt} width="960" height="540" loading="lazy" decoding="async" />
+    </video>
   </template>
 </dialog>
 
@@ -71,7 +76,7 @@ const peaks = [2, 4, 8, 3, 5, 14, 8, 4, 9, 18, 30, 21, 12, 5, 8, 13, 9,
     dialog.append(dialog.querySelector('template')!.content.cloneNode(true));
     dialog.showModal();
   });
-  dialog.addEventListener('close', () => dialog.querySelector('img')?.remove());
+  dialog.addEventListener('close', () => dialog.querySelector('video, img')?.remove());
   motion.addEventListener('change', () => dialog.close());
 </script>
 
@@ -211,8 +216,12 @@ const peaks = [2, 4, 8, 3, 5, 14, 8, 4, 9, 18, 30, 21, 12, 5, 8, 13, 9,
     margin-bottom: 0.75rem;
   }
 
+  dialog :global(video),
   dialog :global(img) {
+    display: block;
     width: auto;
+    max-width: 100%;
+    height: auto;
     max-height: 70dvh;
   }
 

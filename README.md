@@ -19,7 +19,7 @@
 </div>
 
 <div align="center">
-  <img src="docs/screenshots/linux/demo-en.gif" alt="Demo: press the hotkey, speak, and Blitztext pastes the transcribed text into the active application; then the prompt window turns the dictation into a copyable agent prompt" width="720">
+  <img src="docs/screenshots/linux/demo-en.gif" alt="Demo: hold Alt and speak while gold waves follow your voice; Blitztext transcribes locally, shows the result card and pastes the text into the active application; then Ctrl+P opens the prompt window, which turns the dictation into a copyable agent prompt" width="720">
   <br>
   <sub>Hold <kbd>Alt</kbd> (default hotkey), speak, release — the transcript lands directly in the active application. Then <kbd>Ctrl</kbd>+<kbd>P</kbd> turns it into a prompt for your coding agent.</sub>
 </div>
