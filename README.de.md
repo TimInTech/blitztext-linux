@@ -19,7 +19,7 @@
 </div>
 
 <div align="center">
-  <img src="docs/screenshots/linux/demo-de.gif" alt="Demo: Hotkey drücken, sprechen, und Blitztext fügt den transkribierten Text direkt in die aktive Anwendung ein; danach macht das Prompt-Fenster aus dem Diktat einen kopierbaren Agenten-Prompt" width="720">
+  <img src="docs/screenshots/linux/demo-de.gif" alt="Demo: Alt gedrückt halten und sprechen, goldene Wellen folgen der Stimme; Blitztext transkribiert lokal, zeigt die Ergebniskarte und fügt den Text in die aktive Anwendung ein; danach öffnet Strg+P das Prompt-Fenster, das aus dem Diktat einen kopierbaren Agenten-Prompt macht" width="720">
   <br>
   <sub><kbd>Alt</kbd> gedrückt halten (Standard-Hotkey), sprechen, loslassen — das Transkript landet direkt in der aktiven Anwendung. Mit <kbd>Strg</kbd>+<kbd>P</kbd> wird daraus ein Prompt für deinen Coding-Agenten.</sub>
 </div>

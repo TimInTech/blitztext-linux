@@ -38,6 +38,10 @@ Details of the older releases are in the release notes at the end of
 - README screenshots at twice the resolution, new screenshots for the added
   features and a demo GIF that includes the prompt generator; the generator
   scripts run in a throw-away HOME without real configuration or keys.
+- Redesigned README demo: the real windows on a calm charcoal background with
+  eased transitions, live recording waves, the result card and a camera move
+  onto the generated prompt; no mock target window or taskbar. The website
+  plays it as MP4/WebM with the GIF as fallback.
 
 ### Fixed
 
