@@ -39,8 +39,11 @@ def test_runtime_entry_matches_packaged_file_and_installs(tmp_path):
     assert render_desktop_entry(placeholder) == DESKTOP.read_text(encoding="utf-8")
 
     icon = ROOT / "app" / "assets" / "blitztext-linux.svg"
-    assert ensure_desktop_entry(icon, "/opt/bt/run.sh", tmp_path) is True
-    assert "Exec=/opt/bt/run.sh" in (tmp_path / "applications/blitztext-linux.desktop").read_text()
+    launcher = tmp_path / "run.sh"
+    launcher.write_text("#!/bin/sh\n")
+    assert ensure_desktop_entry(icon, str(launcher), tmp_path) is True
+    assert f"Exec={launcher}" in (tmp_path / "applications/blitztext-linux.desktop").read_text()
     assert (tmp_path / "icons/hicolor/scalable/apps/blitztext-linux.svg").is_file()
-    assert ensure_desktop_entry(icon, "/opt/bt/run.sh", tmp_path) is False
+    assert ensure_desktop_entry(icon, str(launcher), tmp_path) is False
     assert ensure_desktop_entry(icon, "relative/run.sh", tmp_path) is False
+    assert ensure_desktop_entry(icon, str(tmp_path / "a\"b.sh"), tmp_path) is False

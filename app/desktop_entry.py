@@ -40,16 +40,24 @@ def _write_if_changed(path: Path, data: bytes) -> bool:
     return True
 
 
+def _safe_launcher(launcher: str) -> bool:
+    """Accept only an existing absolute file without characters that Exec= treats specially."""
+    if any(ch in launcher for ch in '\n\r\t"%$`\\') or not Path(launcher).is_absolute():
+        return False
+    return Path(launcher).is_file()
+
+
 def ensure_desktop_entry(icon_source: Path, launcher: str | None = None,
                          data_home: Path | None = None) -> bool:
     """Install/refresh the .desktop file and icon; return True if anything changed."""
     if os.environ.get("FLATPAK_ID") or Path("/.flatpak-info").exists():
         return False
     launcher = launcher or os.environ.get("BLITZTEXT_LAUNCHER", "")
-    if not launcher or not Path(launcher).is_absolute() or not icon_source.is_file():
+    if not launcher or not _safe_launcher(launcher) or not icon_source.is_file():
         return False
     try:
         data_home = data_home or Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
+        data_home = Path(os.path.abspath(data_home))
         icon_root = data_home / "icons/hicolor"
         apps = data_home / "applications"
         changed = _write_if_changed(apps / f"{DESKTOP_FILE_NAME}.desktop",
