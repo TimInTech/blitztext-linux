@@ -16,7 +16,7 @@ def _entries() -> dict[str, str]:
 
 
 def test_desktop_entry_matches_app_id_and_icon():
-    from app.blitztext_linux import DESKTOP_FILE_NAME
+    from app.desktop_entry import DESKTOP_FILE_NAME
 
     entries = _entries()
     assert DESKTOP.stem == DESKTOP_FILE_NAME
@@ -30,3 +30,17 @@ def test_install_script_installs_desktop_entry():
     script = (ROOT / "scripts" / "install.sh").read_text(encoding="utf-8")
     assert "install_desktop_entry" in script
     assert "scalable/apps/blitztext-linux.svg" in script
+
+
+def test_runtime_entry_matches_packaged_file_and_installs(tmp_path):
+    from app.desktop_entry import ensure_desktop_entry, render_desktop_entry
+
+    placeholder = "%BLITZTEXT_DIR%/run.sh"
+    assert render_desktop_entry(placeholder) == DESKTOP.read_text(encoding="utf-8")
+
+    icon = ROOT / "app" / "assets" / "blitztext-linux.svg"
+    assert ensure_desktop_entry(icon, "/opt/bt/run.sh", tmp_path) is True
+    assert "Exec=/opt/bt/run.sh" in (tmp_path / "applications/blitztext-linux.desktop").read_text()
+    assert (tmp_path / "icons/hicolor/scalable/apps/blitztext-linux.svg").is_file()
+    assert ensure_desktop_entry(icon, "/opt/bt/run.sh", tmp_path) is False
+    assert ensure_desktop_entry(icon, "relative/run.sh", tmp_path) is False

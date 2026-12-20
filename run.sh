@@ -30,7 +30,8 @@ SECRETS_FILE="${HOME}/.config/blitztext-linux/secrets.env"
 for arg in "$@"; do
     case "${arg}" in
         --transcribe|--read|--help|-h)
-            exec "${VENV_PYTHON}" "${APP_DIR}/app/blitztext_linux.py" "$@"
+            export BLITZTEXT_LAUNCHER="${SCRIPT_DIR}/run.sh"
+exec "${VENV_PYTHON}" "${APP_DIR}/app/blitztext_linux.py" "$@"
             ;;
     esac
 done
@@ -71,4 +72,5 @@ if [[ ! -x "${VENV_PYTHON}" ]]; then
     exit 1
 fi
 
+export BLITZTEXT_LAUNCHER="${SCRIPT_DIR}/run.sh"
 exec "${VENV_PYTHON}" "${APP_DIR}/app/blitztext_linux.py" "$@"

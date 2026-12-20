@@ -53,6 +53,7 @@ from app.transcribe import transcribe
 from app.transcript_cleanup import clean_transcript
 from app.paste_service import PasteService
 from app import focus_service, media_control, secret_store
+from app.desktop_entry import DESKTOP_FILE_NAME, ensure_desktop_entry
 from app.dictation_cache import DictationCache
 from app.feature_settings import FeatureSettings
 from app.note_collections import sanitize_name, store_from_settings
@@ -178,9 +179,6 @@ def create_help_label(text: str) -> QLabel:
     label.setProperty("role", "secondary")
     label.setWordWrap(True)
     return label
-
-
-DESKTOP_FILE_NAME = "blitztext-linux"
 
 
 def _apply_window_icon(window: QWidget) -> None:
@@ -2646,6 +2644,7 @@ def main() -> int:
     # Wayland shells match windows to the .desktop file via the app_id.
     app.setDesktopFileName(os.environ.get("FLATPAK_ID") or DESKTOP_FILE_NAME)
     app.setQuitOnLastWindowClosed(False)
+    ensure_desktop_entry(theme.ASSETS_DIR / "blitztext-linux.svg")
 
     # Central design system and branded application icon.
     try:
