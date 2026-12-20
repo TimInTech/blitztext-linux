@@ -669,3 +669,38 @@ def test_playback_after_eviction_synthesizes_only_the_missing_paragraph(env, qap
     # Starting playback fills only the evicted paragraph, nothing else.
     assert len(env.piper.texts) == calls + 1
     assert env.piper.texts[-1] == "Zweiter Absatz mit mehr Text."
+
+
+class TestPiperSetupButton:
+    def test_button_visible_only_when_piper_or_voice_missing(self, qapp, tmp_path):
+        config = Config()
+        config.tts_provider = "piper"
+        with patch("app.tts_window._find_piper", return_value=None), \
+                patch.object(tts_window, "VOICES_DIR", tmp_path):
+            window = tts_window.TtsWindow(config)
+            window._set_idle_status()
+            assert window._btn_setup.isHidden() is False
+            window.close()
+        voice = tmp_path / "v.onnx"
+        voice.write_bytes(b"x")
+        with patch("app.tts_window._find_piper", return_value="/usr/bin/piper"), \
+                patch.object(tts_window, "VOICES_DIR", tmp_path):
+            window = tts_window.TtsWindow(config)
+            window._set_idle_status()
+            assert window._btn_setup.isHidden() is True
+            window.close()
+
+    def test_declined_confirmation_starts_nothing(self, qapp, tmp_path):
+        from PyQt6.QtWidgets import QMessageBox
+
+        with patch("app.tts_window._find_piper", return_value=None), \
+                patch.object(tts_window, "VOICES_DIR", tmp_path), \
+                patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.No), \
+                patch("app.tts_installer.install_all") as install:
+            cfg = Config()
+            cfg.tts_provider = "piper"
+            window = tts_window.TtsWindow(cfg)
+            window._on_setup_clicked()
+            assert window._setup_thread is None
+            install.assert_not_called()
+            window.close()

@@ -236,6 +236,7 @@ setup_python_runtime() {
         "pytest>=7.3.2"
         openai-whisper
         faster-whisper
+        piper-tts
         "setuptools>=84.1.0"
     )
     info "Installiere pip-Pakete: ${PIP_PACKAGES[*]} ..."
