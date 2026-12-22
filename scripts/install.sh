@@ -137,6 +137,7 @@ check_host_prerequisites() {
 
     HOTKEY_ENABLED=1
     resolve_hotkey_mode
+    resolve_tts_mode
     if [[ "${HOTKEY_ENABLED}" -eq 1 ]]; then
         ok "Betriebsmodus: Globale Hotkeys via evdev/input."
     else
@@ -384,10 +385,71 @@ print_summary() {
     echo ""
 }
 
+# ─── Vorlese-Engine (Piper) optional ─────────────────────────────────────────
+TTS_VOICE_NAME="de_DE-thorsten-medium"
+TTS_VOICE_URL="https://huggingface.co/rhasspy/piper-voices/resolve/main/de/de_DE/thorsten/medium"
+TTS_VOICES_DIR="${HOME}/.local/share/piper-voices"
+
+resolve_tts_mode() {
+    if [[ -n "${BLITZTEXT_TTS+x}" ]]; then
+        case "${BLITZTEXT_TTS}" in
+            0) TTS_ENABLED=0; return ;;
+            1) TTS_ENABLED=1; return ;;
+            *) die "BLITZTEXT_TTS muss 0 oder 1 sein (aktuell: ${BLITZTEXT_TTS})." ;;
+        esac
+    fi
+    if [[ ! -t 0 ]]; then
+        TTS_ENABLED=1
+        return
+    fi
+    echo ""
+    echo -e "${BOLD}Vorlese-Engine (Piper) installieren?${RESET}"
+    echo "  Lokales Vorlesen mit der deutschen Stimme Thorsten, ca. 80 MB Download."
+    echo "  Alternativ später in der App: Vorlesen > \"Piper und Stimme herunterladen\"."
+    read -r -p "Installieren? [J/n]: " tts_choice
+    case "${tts_choice:-j}" in
+        j|J|y|Y|ja|Ja) TTS_ENABLED=1 ;;
+        n|N|nein|Nein) TTS_ENABLED=0 ;;
+        *) die "Ungültige Auswahl: ${tts_choice}" ;;
+    esac
+}
+
+install_tts_engine() {
+    step "Vorlese-Engine (Piper) einrichten"
+    if [[ "${TTS_ENABLED}" -ne 1 ]]; then
+        info "Übersprungen. Nachträglich: App > Vorlesen > \"Piper und Stimme herunterladen\" oder BLITZTEXT_TTS=1 bash scripts/install.sh"
+        return
+    fi
+    if [[ ! -x "${VENV_DIR}/bin/piper" ]]; then
+        info "Installiere piper-tts ..."
+        "${VENV_DIR}/bin/pip" install --quiet --no-cache-dir piper-tts
+        done_add "piper-tts installiert"
+    fi
+    mkdir -p "${TTS_VOICES_DIR}"
+    local ext
+    for ext in onnx onnx.json; do
+        local target="${TTS_VOICES_DIR}/${TTS_VOICE_NAME}.${ext}"
+        if [[ -s "${target}" ]]; then
+            continue
+        fi
+        info "Lade Stimme ${TTS_VOICE_NAME}.${ext} ..."
+        if curl -fL --silent --show-error -o "${target}.part" "${TTS_VOICE_URL}/${TTS_VOICE_NAME}.${ext}"; then
+            mv "${target}.part" "${target}"
+        else
+            rm -f "${target}.part"
+            warn "Stimme konnte nicht geladen werden. Später in der App nachholen."
+            return
+        fi
+    done
+    done_add "Piper-Stimme ${TTS_VOICE_NAME} installiert"
+    ok "Piper und Stimme bereit."
+}
+
 main() {
     check_host_prerequisites
     install_host_packages
     setup_python_runtime
+    install_tts_engine
     configure_input_group
     configure_ydotool_service
     install_app_service
