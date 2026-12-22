@@ -683,6 +683,7 @@ class TestPiperSetupButton:
             window.close()
         voice = tmp_path / "v.onnx"
         voice.write_bytes(b"x")
+        (tmp_path / "v.onnx.json").write_text("{}")
         with patch("app.tts_window._find_piper", return_value="/usr/bin/piper"), \
                 patch.object(tts_window, "VOICES_DIR", tmp_path):
             window = tts_window.TtsWindow(config)
@@ -704,3 +705,13 @@ class TestPiperSetupButton:
             assert window._setup_thread is None
             install.assert_not_called()
             window.close()
+
+
+def test_list_voices_requires_model_and_config(tmp_path, monkeypatch):
+    import app.tts_window as tw
+
+    (tmp_path / "half.onnx").write_bytes(b"x")
+    (tmp_path / "full.onnx").write_bytes(b"x")
+    (tmp_path / "full.onnx.json").write_text("{}")
+    monkeypatch.setattr(tw, "VOICES_DIR", tmp_path)
+    assert [name for name, _ in tw.list_voices()] == ["full.onnx"]

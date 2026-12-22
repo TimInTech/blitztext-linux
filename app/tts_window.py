@@ -135,6 +135,9 @@ def list_voices() -> list[tuple[str, str]]:
     if not VOICES_DIR.is_dir():
         return voices
     for f in sorted(VOICES_DIR.glob("*.onnx")):
+        # Playback needs the model and its configuration; a half download must not count.
+        if not f.with_name(f.name + ".json").is_file():
+            continue
         voices.append((f.name, str(f)))
     return voices
 
