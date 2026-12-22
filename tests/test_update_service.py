@@ -37,7 +37,7 @@ def archive(extra=None, version='1.2.0'):
     files = {'app/__init__.py': f'__version__ = "{version}"\n'.encode(),
              'app/blitztext_linux.py': b'pass\n', 'run.sh': b'#!/bin/bash\n',
              'release.json': json.dumps(dict(schema=1, version=version,
-                 dependencies=['PyQt6', 'evdev', 'openai', 'openai-whisper', 'faster-whisper'],
+                 dependencies=['PyQt6', 'evdev', 'openai', 'openai-whisper', 'faster-whisper', 'av<19'],
                  torch='torch')).encode()}
     data = io.BytesIO()
     with tarfile.open(fileobj=data, mode='w:gz') as tar:

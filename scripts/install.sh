@@ -236,6 +236,8 @@ setup_python_runtime() {
         "pytest>=7.3.2"
         openai-whisper
         faster-whisper
+        # PyAV 19 removed open(metadata_errors=...), which faster-whisper 1.2.1 uses.
+        "av<19"
         "setuptools>=84.1.0"
     )
     info "Installiere pip-Pakete: ${PIP_PACKAGES[*]} ..."

@@ -16,7 +16,8 @@ import json
 from pathlib import Path
 import tarfile
 
-DEPENDENCIES = ['PyQt6', 'evdev', 'openai', 'openai-whisper', 'faster-whisper']
+DEPENDENCIES = ['PyQt6', 'evdev', 'openai', 'openai-whisper', 'faster-whisper',
+                'av<19']  # faster-whisper 1.2.1 passes metadata_errors, removed in PyAV 19
 TORCH = 'torch'
 MAX_VERSION_LENGTH = 64
 
