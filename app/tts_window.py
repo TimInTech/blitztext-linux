@@ -17,7 +17,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable, Optional
 
-from PyQt6.QtCore import QObject, QProcess, QThread, QTimer, Qt, pyqtSignal, pyqtSlot
+from PyQt6.QtCore import QEvent, QObject, QProcess, QThread, QTimer, QUrl, Qt, pyqtSignal, pyqtSlot
 from PyQt6.QtGui import (
     QCloseEvent,
     QColor,
@@ -48,6 +48,7 @@ from PyQt6.QtWidgets import (
 )
 
 from app.i18n import t
+from app import audio_import
 from app import theme
 from app.tts_cache import (
     Segment,
@@ -448,9 +449,13 @@ class TtsWindow(QDialog):
         config,
         parent: Optional[QWidget] = None,
         cache: Optional[TtsAudioCache] = None,
+        import_handler: Optional[Callable[[list[QUrl]], None]] = None,
     ) -> None:
         super().__init__(parent)
         self.setObjectName("appDialog")
+        # Called with local file URLs to transcribe; None hides the import button.
+        self._import_handler = import_handler
+        self.setAcceptDrops(import_handler is not None)
         self._config = config
         self._cache = cache if cache is not None else shared_cache()
         self.setWindowTitle(t("tts.window_title"))
@@ -561,6 +566,8 @@ class TtsWindow(QDialog):
         self._text_edit.textChanged.connect(self._on_text_changed)
         self._text_edit.textChanged.connect(self._update_word_count)
         self._text_edit.setMinimumHeight(140)
+        # The editor would paste dropped file paths as text; take audio files first.
+        self._text_edit.viewport().installEventFilter(self)
         root.addWidget(self._text_edit, 1)
 
         # Player.
@@ -640,6 +647,11 @@ class TtsWindow(QDialog):
             self._export_actions[fmt] = action
         self._export_menu.aboutToShow.connect(self._refresh_export_menu)
         self._btn_export.setMenu(self._export_menu)
+        self._btn_import = self._make_button(
+            t("tts.button.import"), t("tts.a11y.import"), t("tts.tooltip.import"))
+        self._btn_import.clicked.connect(self._on_import_clicked)
+        self._btn_import.setVisible(self._import_handler is not None)
+        tools.addWidget(self._btn_import)
         tools.addWidget(speed_label)
         tools.addWidget(self._speed_combo)
         tools.addWidget(self._btn_export)
@@ -700,7 +712,8 @@ class TtsWindow(QDialog):
         self.setTabOrder(self._btn_stop, self._slider)
         self.setTabOrder(self._slider, self._speed_combo)
         self.setTabOrder(self._speed_combo, self._btn_export)
-        self.setTabOrder(self._btn_export, self._btn_retry)
+        self.setTabOrder(self._btn_export, self._btn_import)
+        self.setTabOrder(self._btn_import, self._btn_retry)
         self.setTabOrder(self._btn_retry, self._btn_close)
         self._text_edit.setFocus()
 
@@ -790,6 +803,48 @@ class TtsWindow(QDialog):
             # Without the cloud model field the voice takes the remaining width.
             grid.setColumnStretch(3, 2)
             grid.setColumnStretch(5, 1 if self._current_provider() == "openai" else 0)
+
+    # ------------------------------------------------------------- audio import
+    def _on_import_clicked(self) -> None:
+        names, _ = QFileDialog.getOpenFileNames(
+            self, t("tts.button.import"), "", audio_import.dialog_filter(t("tts.import.filter")))
+        if names:
+            self._start_import([QUrl.fromLocalFile(name) for name in names])
+
+    def _start_import(self, urls: list[QUrl]) -> None:
+        if self._import_handler is not None and any(url.isLocalFile() for url in urls):
+            self._import_handler(urls)
+
+    def _is_file_drop(self, event) -> bool:
+        return (self._import_handler is not None and event.mimeData().hasUrls()
+                and any(url.isLocalFile() for url in event.mimeData().urls()))
+
+    def dragEnterEvent(self, event) -> None:  # noqa: N802
+        if self._is_file_drop(event):
+            event.setDropAction(Qt.DropAction.CopyAction)
+            event.accept()
+        else:
+            super().dragEnterEvent(event)
+
+    def dropEvent(self, event) -> None:  # noqa: N802
+        if self._is_file_drop(event):
+            event.setDropAction(Qt.DropAction.CopyAction)
+            event.accept()
+            self._start_import(event.mimeData().urls())
+        else:
+            super().dropEvent(event)
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: N802
+        if obj is self._text_edit.viewport():
+            kind = event.type()
+            if kind in (QEvent.Type.DragEnter, QEvent.Type.DragMove) and self._is_file_drop(event):
+                event.setDropAction(Qt.DropAction.CopyAction)
+                event.accept()
+                return True
+            if kind == QEvent.Type.Drop and self._is_file_drop(event):
+                self.dropEvent(event)
+                return True
+        return super().eventFilter(obj, event)
 
     def set_text(self, text: str) -> None:
         self._text_edit.setPlainText(text)

@@ -2373,11 +2373,16 @@ class BlitztextApp(QObject):
 
     def show_tts_window(self) -> None:
         if self._tts_window is None:
-            self._tts_window = TtsWindow(self.config)
+            self._tts_window = TtsWindow(self.config, import_handler=self._import_audio_from_tts)
             self._tts_window.finished.connect(self._on_tts_closed)
         self._tts_window.show()
         self._tts_window.raise_()
         self._tts_window.activateWindow()
+
+    def _import_audio_from_tts(self, urls) -> None:
+        from app.import_dialog import ImportDialog
+
+        ImportDialog(urls, self, self._tts_window).show()
 
     def show_prompt_window(self, text: str = "") -> None:
         if self._prompt_window is None:

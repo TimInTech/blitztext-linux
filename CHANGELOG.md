@@ -10,6 +10,8 @@ Details of the older releases are in the release notes at the end of
 
 ### Added
 
+- **Audio import in the reader window:** an "Import audio …" button and drag and drop
+  in the read-aloud window open the same import dialog as the main window.
 - **Prompt generator:** turns a dictated or pasted task into an editable prompt
   for Claude Code, OpenAI Codex, Google Antigravity, Gemini / AI Studio, Hermes
   Agent or a generic target. Modes *Improve*, *Shorten* and *Open*, optional
