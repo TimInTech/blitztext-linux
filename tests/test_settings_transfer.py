@@ -192,7 +192,7 @@ def test_preview_is_read_only_and_connections_require_opt_in(tmp_path):
         "openai_api_key_env": "OTHER_KEY", "backend": "openai-cloud", "model": "small",
         "llm_model": "different", "tts_openai_api_key_env": "TTS_VAR",
         "openai_provider_key_env": "PARKED", "openrouter_provider_key_env": "ROUTER",
-        "tts_provider": "openai", "language": "en",
+        "language": "en",
         "features": {"agent_profiles": [{"name": "dev", "cli": "claude", "autonomous": True}]},
     })
     data = export_settings(source)
@@ -208,7 +208,7 @@ def test_preview_is_read_only_and_connections_require_opt_in(tmp_path):
     keys = {c.key for c in changes if c.kind == "connection"}
     assert keys == {
         "llm_provider", "llm_base_url", "llm_model", "openai_api_key_env", "tts_openai_api_key_env",
-        "openai_provider_key_env", "openrouter_provider_key_env", "backend", "model", "tts_provider",
+        "openai_provider_key_env", "openrouter_provider_key_env", "backend", "model",
     }
     assert len(changes) == len(keys) + 2
     assert target.stored_dict() == before

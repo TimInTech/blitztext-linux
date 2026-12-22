@@ -83,7 +83,7 @@ def test_cloud_route_is_explicit(panel):
     panel._controller.config.backend = "openrouter"
     panel.update_state("RECORDING", WorkflowType.TRANSCRIPTION, None)
     assert panel._hotkey_route.isVisible() and "Cloud · OpenRouter" in panel._hotkey_route.text()
-    assert "openai/gpt-4o-transcribe" in panel._route.toolTip()
+    assert "openai/gpt-transcribe" in panel._route.toolTip()
     assert not panel._seg_local.isVisible()
     panel.update_state("TRANSCRIBING", WorkflowType.TRANSCRIPTION, None)
     assert panel._hotkey_route.isVisible()

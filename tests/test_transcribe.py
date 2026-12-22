@@ -176,7 +176,7 @@ def test_transcribe_openrouter_sends_base64_wav_and_prompt(tmp_path: Path, monke
     assert result == "Hallo von OpenRouter"
     assert captured["url"] == "https://openrouter.ai/api/v1/audio/transcriptions"
     assert captured["auth"] == "Bearer test-or-key"
-    assert captured["payload"]["model"] == "openai/gpt-4o-transcribe"
+    assert captured["payload"]["model"] == "openai/gpt-transcribe"
     assert captured["payload"]["language"] == "de"
     assert captured["payload"]["input_audio"]["format"] == "wav"
     assert captured["payload"]["prompt"] == "Eigennamen und Begriffe: Blitztext"
@@ -210,8 +210,9 @@ def test_transcribe_openai_cloud_uses_client_and_maps_model(tmp_path: Path, monk
     assert result == "Hallo Cloud"
     assert fake_openai.OpenAI.call_args.kwargs["api_key"] == "test-oa-key"
     kwargs = client.audio.transcriptions.create.call_args.kwargs
-    assert kwargs["model"] == "gpt-4o-transcribe"
-    assert kwargs["language"] == "de"
+    assert kwargs["model"] == "gpt-transcribe"
+    assert kwargs["extra_body"] == {"languages": ["de"]}
+    assert "language" not in kwargs
 
 
 def test_transcribe_openai_cloud_raises_without_api_key(tmp_path: Path, monkeypatch):
@@ -224,9 +225,9 @@ def test_transcribe_openai_cloud_raises_without_api_key(tmp_path: Path, monkeypa
 
 
 def test_transcribe_cloud_backend_accepts_custom_model_id():
-    assert transcribe_module._resolve_openrouter_model("whisper-1") == "openai/whisper-1"
+    assert transcribe_module._resolve_openrouter_model("some-model") == "openai/some-model"
     assert transcribe_module._resolve_openrouter_model("vendor/model") == "vendor/model"
-    assert transcribe_module._resolve_openai_cloud_model("openai/whisper-1") == "whisper-1"
+    assert transcribe_module._resolve_openai_cloud_model("openai/some-model") == "some-model"
 
 
 def test_faster_model_loads_from_local_cache_first():
