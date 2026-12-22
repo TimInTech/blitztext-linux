@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Blitztext
+GenericName=Speech to Text
+Comment=Dictation and AI text tools in the tray
+Exec=%BLITZTEXT_DIR%/run.sh
+Icon=blitztext-linux
+Terminal=false
+Categories=AudioVideo;Audio;
+StartupWMClass=blitztext-linux
+StartupNotify=false
