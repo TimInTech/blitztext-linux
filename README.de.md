@@ -29,7 +29,7 @@
 
 ## Zweck
 
-Blitztext Linux ist ein Hotkey-gesteuerter Sprachassistent, der gesprochene Sprache in Text umwandelt und direkt in die gerade aktive Anwendung einfügt. Die Transkription läuft standardmäßig lokal über Whisper; ein LLM-Schritt ist optional und wird nur genutzt, wenn du bewusst einen der KI-Workflows (Umformulierung, Ton-Filter, Emoji-Anreicherung) oder das Compose-Fenster auswählst. Alles bleibt auf deinem Rechner, solange du nicht bewusst einen Cloud-Anbieter (OpenAI, OpenRouter oder einen eigenen OpenAI-kompatiblen Endpunkt) für LLM- oder Cloud-TTS-Funktionen aktivierst.
+Blitztext Linux ist ein Hotkey-gesteuerter Sprachassistent, der gesprochene Sprache in Text umwandelt und direkt in die gerade aktive Anwendung einfügt. Die Transkription läuft standardmäßig lokal über Whisper; ein LLM-Schritt ist optional und wird nur genutzt, wenn du bewusst einen der KI-Workflows (Umformulierung, Ton-Filter, Emoji-Anreicherung) oder das Compose-Fenster auswählst. Alles bleibt auf deinem Rechner, solange du nicht bewusst einen Cloud-Anbieter (OpenAI, OpenRouter oder einen eigenen OpenAI-kompatiblen Endpunkt) für LLM- oder Cloud-Transkriptions-Funktionen aktivierst.
 
 ---
 
@@ -342,7 +342,7 @@ Zusätzlich zu den Workflows bietet das Tool drei Komfort-Funktionen:
 | :--- | :--- |
 | **Diktat-Modus** | Umschalter. Ist er aktiv, werden alle Transkripte als Diktat-Einträge gesammelt und einzeln als Markdown-Datei gespeichert. Im Verlauf erscheint dann eine Schaltfläche **Zusammenführen**, die alle Einträge kombiniert und in die Zwischenablage kopiert. |
 | **Verlauf…** | Öffnet ein Fenster mit den letzten Transkripten. Pro Eintrag: In Zwischenablage kopieren oder löschen. Der **Schließen**-Knopf oder <kbd>Esc</kbd> schließt das Fenster. |
-| **Vorlesen…** | Lässt dir beliebigen Text vorlesen — lokal per **Piper TTS** (Standard) oder optional über **OpenAI Cloud-TTS** (inklusive Anbieter-, Stimmen- und Modellauswahl). Der Player bietet Wiedergabe/Pause, ±10 s, einen verschiebbaren Fortschrittsbalken und Tempo und hebt den gerade gelesenen Absatz hervor. **Exportieren** (MP3, Ogg Opus, WAV) nutzt das bereits erzeugte Audio: Jeder Absatz wird pro Stimme, Tempo und Modell nur einmal erzeugt, auch beim erneuten Abspielen; Springen bewegt sich nur in bereits erzeugtem Audio. Das Audio liegt im Laufzeitverzeichnis des Benutzers (Limit 256 MiB, wird beim Abmelden gelöscht; Details in [docs/read-aloud.md](docs/read-aloud.md), englisch). Tastenkürzel: <kbd>Strg</kbd>+<kbd>Leertaste</kbd> Wiedergabe/Pause, <kbd>Alt</kbd>+<kbd>←</kbd>/<kbd>→</kbd> springen, <kbd>Strg</kbd>+<kbd>E</kbd> Export. |
+| **Vorlesen…** | Lässt dir beliebigen Text vorlesen — lokal per **Piper TTS** (inklusive Stimmenauswahl). Der Player bietet Wiedergabe/Pause, ±10 s, einen verschiebbaren Fortschrittsbalken und Tempo und hebt den gerade gelesenen Absatz hervor. **Exportieren** (MP3, Ogg Opus, WAV) nutzt das bereits erzeugte Audio: Jeder Absatz wird pro Stimme und Tempo nur einmal erzeugt, auch beim erneuten Abspielen; Springen bewegt sich nur in bereits erzeugtem Audio. Das Audio liegt im Laufzeitverzeichnis des Benutzers (Limit 256 MiB, wird beim Abmelden gelöscht; Details in [docs/read-aloud.md](docs/read-aloud.md), englisch). Tastenkürzel: <kbd>Strg</kbd>+<kbd>Leertaste</kbd> Wiedergabe/Pause, <kbd>Alt</kbd>+<kbd>←</kbd>/<kbd>→</kbd> springen, <kbd>Strg</kbd>+<kbd>E</kbd> Export. |
 
 > [!NOTE]
 > **Diktat-Notizen** werden ausschließlich in einen Ordner **innerhalb des Home-Verzeichnisses** geschrieben (Schutz gegen Pfad-Ausbruch), mit Berechtigungen `0o600`.
@@ -356,7 +356,7 @@ Zusätzlich zu den Workflows bietet das Tool drei Komfort-Funktionen:
 > Fehlt Piper oder eine Stimme, zeigt das Vorlese-Fenster einen Installationshinweis; alle übrigen Funktionen bleiben nutzbar. Optionale Desktop-Benachrichtigungen nutzen `notify-send` (Paket `libnotify-bin`).
 
 > [!NOTE]
-> **OpenAI Cloud-TTS** ist eine optionale Alternative zu Piper. Voraussetzung: das `openai`-Paket (`.venv/bin/pip install openai`) und ein gültiger Key in der Umgebungsvariable `OPENAI_API_KEY` (siehe [Secrets](#secrets) unten). Beim ersten Umschalten auf den Anbieter „OpenAI Cloud" fragt das Vorlese-Fenster einmalig nach Bestätigung, da der eingegebene Text zur Synthese an die OpenAI-Server gesendet wird. Piper bleibt Standard und arbeitet vollständig lokal.
+> Das OpenAI-Cloud-Vorlesen wurde in v0.9.2 entfernt, weil OpenAI `gpt-4o-mini-tts` am 06.01.2027 abschaltet und der Ersatz den Text nicht unbedingt wortgetreu spricht. Vorlesen nutzt jetzt immer Piper, lokal.
 
 ---
 
@@ -550,8 +550,6 @@ Der Einstellungs-Dialog enthält Spracherkennung, Text & KI, Allgemein und Updat
   "llm_model": "gpt-6-luna",
   "tts_provider": "piper",
   "tts_voice": "",
-  "tts_openai_model": "gpt-4o-mini-tts",
-  "tts_openai_voice": "marin",
   "tts_speed": 1.0,
   "compose_signature_text": "",
   "compose_signature_auto_append": false,
@@ -574,7 +572,6 @@ Der Einstellungs-Dialog enthält Spracherkennung, Text & KI, Allgemein und Updat
   - `hold`: Aufnahme läuft solange der Hotkey gedrückt wird. Tastendrücke unter 150 ms werden verworfen; leere Aufnahmen kehren ohne dauerhaften Fehlerzustand zu Bereit zurück.
 - **transcription_hotkey**: Aufnahmetaste, die vom globalen Hotkey-Daemon überwacht wird. Standard: `KEY_LEFTALT`.
 - **openai_api_key_env**: Name der Umgebungsvariable für den API-Key. Standard: `OPENAI_API_KEY`. Für OpenRouter: `OPENROUTER_API_KEY`.
-- **tts_openai_api_key_env**: Umgebungsvariable für den Key von OpenAI Cloud-TTS, unabhängig vom LLM-Anbieter. Standard: `OPENAI_API_KEY`.
 - **llm_provider**: `openai` (Standard), `openrouter` oder `custom`.
 - **llm_base_url**: Eigene API-Base-URL. Leer = OpenAI-Standard. Für OpenRouter: `https://openrouter.ai/api/v1`.
 - **llm_model**: Modellname beim Anbieter, z. B. `gpt-6-luna` (OpenAI) oder `openai/gpt-6-luna` (OpenRouter).
@@ -586,10 +583,8 @@ Der Einstellungs-Dialog enthält Spracherkennung, Text & KI, Allgemein und Updat
 - **compose_signature_text**: Signaturtext, der im Compose-Fenster angehängt wird.
 - **compose_signature_auto_append**: Signatur nach jeder Generierung im Compose-Fenster automatisch anhängen (`true`/`false`).
 - **compose_custom_preset_text**: Freier System-Prompt für die Option „Eigenes Preset…" im Compose-Fenster.
-- **tts_provider**: TTS-Anbieter für „Vorlesen" — `piper` (lokal, Standard) oder `openai` (Cloud).
+- **tts_provider**: Immer `piper` (lokal). Das OpenAI-Cloud-Vorlesen wurde in v0.9.2 entfernt; alte `tts_openai_*`-Schlüssel werden ignoriert.
 - **tts_voice**: Stimmenname für den aktiven TTS-Anbieter. Standard: `""` = Piper-Standardstimme.
-- **tts_openai_model** / **tts_openai_voice**: Modell und Stimme für OpenAI Cloud-TTS (Standard: `gpt-4o-mini-tts`, `marin`).
-- **tts_openai_consent**: `true`, sobald die einmalige Datenschutz-Bestätigung für Cloud-TTS erteilt wurde. Standard: `false`.
 - **tts_speed**: Sprechgeschwindigkeit für „Vorlesen" als Multiplikator. Standard: `1.0`.
 - **workflows**: Feintuning von Tonalität (`text_improver_tone`), Text-Aktion (`writing_preset`), Emojis (`emoji_density`) und dem Dampf-Prompt (`dampf_system_prompt`).
 </details>
@@ -609,7 +604,7 @@ API-Keys werden niemals in `config.json` gespeichert — sie werden zur Laufzeit
 `./run.sh` und der systemd-User-Service laden diese Datei automatisch. `config.json` speichert nur den *Namen* der zu lesenden Umgebungsvariable (`openai_api_key_env`), niemals den Key selbst.
 
 - Welche Variable verwendet wird, hängt von **Einstellungen → Text & KI → „API-Key-Umgebung"** und dem gewählten LLM-Anbieter ab (`OPENAI_API_KEY` für OpenAI, `OPENROUTER_API_KEY` für OpenRouter, oder ein eigener Name für einen eigenen Endpunkt).
-- Ohne gültigen Key sind die LLM-Workflows (`Diktieren & verbessern`, `Sachlich formulieren`, `Emojis ergänzen`) und OpenAI Cloud-TTS deaktiviert bzw. schlagen mit einer Fehlermeldung fehl; lokale Transkription und Piper-TTS funktionieren weiterhin.
+- Ohne gültigen Key sind die LLM-Workflows (`Diktieren & verbessern`, `Sachlich formulieren`, `Emojis ergänzen`) deaktiviert bzw. schlagen mit einer Fehlermeldung fehl; lokale Transkription und Piper-TTS funktionieren weiterhin.
 - Committe niemals `secrets.env`, API-Keys oder Tokens in git. Sollte ein Key jemals offengelegt werden (z. B. versehentlich committet oder in ein Issue eingefügt), rotiere ihn sofort beim Anbieter.
 - `config.json` wird mit restriktiven Rechten (`0o600`) geschrieben; die gleiche Erwartung gilt für `secrets.env`.
 
@@ -659,7 +654,7 @@ Details zu Manifest-Umfang, Build-Befehlen und bekannten Abweichungen von Flathu
 
 - **Linux Exclusive:** Nur für Linux-Systeme.
 - **Wayland Fokus:** Entwickelt für Wayland (`wl-clipboard`, `ydotool`).
-- **Datenschutz:** Lokale Workflows bleiben zu 100% auf deinem Rechner. OpenAI oder OpenRouter wird nur bei Bedarf für LLM, Cloud-TTS oder Cloud-Transkription (Backend `openrouter` / `openai-cloud`, das die Aufnahme sendet) kontaktiert.
+- **Datenschutz:** Lokale Workflows bleiben zu 100% auf deinem Rechner. OpenAI oder OpenRouter wird nur bei Bedarf für LLM oder Cloud-Transkription (Backend `openrouter` / `openai-cloud`, das die Aufnahme sendet) kontaktiert.
 - **Sicherheit (`evdev` & `input`-Gruppe):** Das Tool liest Input global über `/dev/input/event*`. Auf System-Ebene bedeutet dies, dass alle Prozesse des Benutzers Eingaben mitlesen könnten (Trade-off unter Wayland ohne XDG GlobalShortcuts). Nutze Blitztext nur in Umgebungen, denen du vertraust!
 - **Flatpak-Sandbox:** Siehe [Flatpak-MVP-Status](#flatpak-mvp-status) oben — globale Hotkeys, Auto-Paste, lokales Whisper und Desktop-Benachrichtigungen sind innerhalb der Sandbox nicht verfügbar.
 

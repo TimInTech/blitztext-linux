@@ -121,7 +121,9 @@ VALID_TONES = {"formal", "neutral", "locker"}
 VALID_EMOJI_DENSITIES = {"wenig", "mittel", "viel"}
 VALID_WRITING_PRESETS = set(WRITING_PRESET_KEYS)
 VALID_LLM_PROVIDERS = {"openai", "openrouter", "custom"}
-VALID_TTS_PROVIDERS = {"piper", "openai"}
+# OpenAI cloud read-aloud was removed (gpt-4o-mini-tts retires 2027-01-06); old
+# configs that still say "openai" fall back to Piper.
+VALID_TTS_PROVIDERS = {"piper"}
 VALID_OPENAI_TTS_VOICES = {"alloy", "ash", "ballad", "coral", "echo", "fable", "nova", "onyx", "sage", "shimmer", "verse", "marin", "cedar"}
 VALID_UI_LANGUAGES = set(I18N_LANGUAGES)
 PRIVATE_IPV4_NETWORKS = (

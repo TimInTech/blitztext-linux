@@ -32,80 +32,6 @@ class TestTtsHelpers:
         with patch.object(tts_window, "VOICES_DIR", Path("/nonexistent/piper-voices")):
             assert tts_window.list_voices() == []
 
-    def test_openai_speed_mapping_inverts_tts_scale(self):
-        assert tts_window._tts_speed_to_openai_speed(0.5) == 2.0
-        assert tts_window._tts_speed_to_openai_speed(1.0) == 1.0
-        assert tts_window._tts_speed_to_openai_speed(2.0) == 0.5
-
-    def test_openai_cloud_service_streams_wav_with_mapped_speed(self, tmp_path, monkeypatch):
-        monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
-        cfg = Config.load(tmp_path / "config.json")
-        cfg.tts_provider = "openai"
-        cfg.tts_openai_model = "gpt-4o-mini-tts"
-        cfg.tts_openai_voice = "marin"
-        cfg.tts_speed = 0.5
-
-        response = MagicMock()
-        output_path = tmp_path / "cloud-tts.wav"
-
-        def _write_file(path):
-            Path(path).write_bytes(b"RIFF\x00WAVE")
-
-        response.stream_to_file.side_effect = _write_file
-        client = MagicMock()
-        client.audio.speech.create.return_value = response
-
-        service = tts_window.CloudTtsService(cfg, client=client)
-        result = service.synthesize("Hallo Welt", output_path=str(output_path))
-
-        assert result == str(output_path)
-        client.audio.speech.create.assert_called_once_with(
-            model="gpt-4o-mini-tts",
-            voice="marin",
-            input="Hallo Welt",
-            response_format="wav",
-            speed=2.0,
-            timeout=tts_window.OPENAI_TTS_TIMEOUT,
-        )
-        assert output_path.read_bytes().startswith(b"RIFF")
-
-    def test_openai_cloud_service_raises_without_key(self, tmp_path, monkeypatch):
-        monkeypatch.delenv("OPENAI_API_KEY", raising=False)
-        cfg = Config.load(tmp_path / "config.json")
-        cfg.tts_provider = "openai"
-        service = tts_window.CloudTtsService(cfg)
-        assert service.client is None
-        assert service.is_available() is False
-        with pytest.raises(tts_window.CloudTtsServiceError, match="OpenAI API-Key nicht gesetzt") as exc_info:
-            service.synthesize("Hallo Welt", output_path=str(tmp_path / "x.wav"))
-        assert "OPENAI_API_KEY" in str(exc_info.value)
-        assert "openai fehlt" not in str(exc_info.value)
-
-    def test_openai_cloud_service_raises_without_openai_package(self, tmp_path, monkeypatch):
-        monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
-        cfg = Config.load(tmp_path / "config.json")
-        cfg.tts_provider = "openai"
-
-        with patch.dict("sys.modules", {"openai": None}):
-            service = tts_window.CloudTtsService(cfg)
-
-        assert service.client is None
-        assert service.is_available() is False
-        with pytest.raises(tts_window.CloudTtsServiceError, match="Python-Paket openai fehlt") as exc_info:
-            service.synthesize("Hallo Welt", output_path=str(tmp_path / "x.wav"))
-        assert "sk-test" not in str(exc_info.value)
-        assert "API-Key nicht gesetzt" not in str(exc_info.value)
-
-    def test_openai_cloud_service_propagates_timeout_error(self, tmp_path, monkeypatch):
-        monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
-        cfg = Config.load(tmp_path / "config.json")
-        cfg.tts_provider = "openai"
-        client = MagicMock()
-        client.audio.speech.create.side_effect = TimeoutError("request timed out")
-        service = tts_window.CloudTtsService(cfg, client=client)
-        with pytest.raises(TimeoutError):
-            service.synthesize("Hallo Welt", output_path=str(tmp_path / "x.wav"))
-
     def test_build_ffmpeg_export_command_prefers_opus_for_ogg(self):
         program, args = tts_window._build_ffmpeg_export_command("/tmp/in.wav", "/tmp/out.ogg", ffmpeg_path="/usr/bin/ffmpeg")
         assert program == "/usr/bin/ffmpeg"
@@ -194,45 +120,6 @@ class TestTtsHelpers:
 
     def test_utf16_offset_counts_surrogate_pairs(self):
         assert tts_window._utf16_offset("a😀b", 2) == 3
-
-
-class TestCloudTtsConsentGate:
-    def _fake_window(self, tmp_path):
-        return SimpleNamespace(_config=Config.load(tmp_path / "config.json"))
-
-    def test_consent_already_granted_skips_dialog(self, tmp_path):
-        fake = self._fake_window(tmp_path)
-        fake._config.tts_openai_consent = True
-        with patch.object(tts_window, "QMessageBox") as box:
-            result = tts_window.TtsWindow._ensure_openai_consent(fake)
-        assert result is True
-        box.question.assert_not_called()
-
-    def test_consent_granted_when_user_accepts(self, tmp_path):
-        fake = self._fake_window(tmp_path)
-        assert fake._config.tts_openai_consent is False
-        with patch.object(tts_window, "QMessageBox") as box:
-            box.question.return_value = box.StandardButton.Yes
-            result = tts_window.TtsWindow._ensure_openai_consent(fake)
-        assert result is True
-        assert fake._config.tts_openai_consent is True
-
-    def test_consent_declined_when_user_rejects(self, tmp_path):
-        fake = self._fake_window(tmp_path)
-        with patch.object(tts_window, "QMessageBox") as box:
-            box.question.return_value = box.StandardButton.No
-            result = tts_window.TtsWindow._ensure_openai_consent(fake)
-        assert result is False
-        assert fake._config.tts_openai_consent is False
-
-    def test_revert_provider_to_piper_persists(self, tmp_path):
-        cfg = Config.load(tmp_path / "config.json")
-        cfg.tts_provider = "openai"
-        combo = MagicMock()
-        fake = SimpleNamespace(_config=cfg, _provider_combo=combo)
-        tts_window.TtsWindow._revert_provider_to_piper(fake)
-        assert cfg.tts_provider == "piper"
-        combo.setCurrentIndex.assert_called_once_with(0)
 
 
 # ---------------------------------------------------------------------------
@@ -484,20 +371,19 @@ def test_layout_adapts_to_narrow_windows(env, qapp):
     window.resize(420, 640)
     qapp.processEvents()
     assert window._tools_row.indexOf(window._tools_box) >= 0
-    assert window._settings_grid.getItemPosition(window._settings_grid.indexOf(window._voice_combo))[:2] == (1, 1)
+    assert window._settings_grid.getItemPosition(window._settings_grid.indexOf(window._voice_combo))[:2] == (0, 1)
 
 
 def test_controls_are_accessible(env, qapp):
     window = env.make()
     controls = [
-        window._text_edit, window._provider_combo, window._voice_combo, window._model_edit,
+        window._text_edit, window._voice_combo,
         window._btn_back, window._btn_speak, window._btn_forward, window._btn_stop,
         window._slider, window._speed_combo, window._btn_export, window._btn_close,
     ]
     assert all(control.accessibleName() for control in controls)
     assert window._btn_speak.objectName() == "primaryAction"
     assert not any(button.autoDefault() for button in (window._btn_speak, window._btn_export, window._btn_close))
-    assert window._model_edit.isHidden()  # only shown for OpenAI
 
 
 def test_export_menu_disables_ffmpeg_formats_without_ffmpeg(env, qapp):

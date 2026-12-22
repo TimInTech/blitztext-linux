@@ -29,7 +29,7 @@
 
 ## Purpose
 
-Blitztext Linux is a hotkey-driven voice assistant that turns speech into text and pastes it directly into whatever application has focus. Transcription runs locally via Whisper by default; an LLM step is optional and only used when you explicitly pick one of the AI workflows (rephrase, tone filter, emoji enrichment) or the Compose window. Everything is designed to stay on your machine unless you deliberately opt into a cloud provider (OpenAI, OpenRouter, or a custom OpenAI-compatible endpoint) for LLM or Cloud TTS features.
+Blitztext Linux is a hotkey-driven voice assistant that turns speech into text and pastes it directly into whatever application has focus. Transcription runs locally via Whisper by default; an LLM step is optional and only used when you explicitly pick one of the AI workflows (rephrase, tone filter, emoji enrichment) or the Compose window. Everything is designed to stay on your machine unless you deliberately opt into a cloud provider (OpenAI, OpenRouter, or a custom OpenAI-compatible endpoint) for LLM or cloud transcription features.
 
 ---
 
@@ -341,7 +341,7 @@ In addition to the workflows, the tool offers three convenience functions:
 | :--- | :--- |
 | **Dictation mode** | Toggle. When active, all transcripts are collected as dictation entries and each saved as a Markdown file. The history then shows a **Merge** button that combines all entries and copies them to the clipboard. |
 | **History…** | Opens a window with the most recent transcripts. Per entry: copy to clipboard or delete. A **Close** button or <kbd>Esc</kbd> closes the window. |
-| **Read aloud…** | Reads any text aloud to you — locally via **Piper TTS** (default) or optionally via **OpenAI Cloud TTS** (including provider, voice, and model selection). The player offers play/pause, ±10 s, a seekable progress bar, speed, and highlights the paragraph being read. **Export** (MP3, Ogg Opus, WAV) reuses the audio that was already generated: each paragraph is synthesized only once per voice, speed, and model, also for replay; seeking only moves within generated audio. Audio is cached in the per-user runtime directory (limit 256 MiB, cleared at logout; details in [docs/read-aloud.md](docs/read-aloud.md)). Shortcuts: <kbd>Ctrl</kbd>+<kbd>Space</kbd> play/pause, <kbd>Alt</kbd>+<kbd>←</kbd>/<kbd>→</kbd> skip, <kbd>Ctrl</kbd>+<kbd>E</kbd> export. |
+| **Read aloud…** | Reads any text aloud to you — locally via **Piper TTS** (voice selection included). The player offers play/pause, ±10 s, a seekable progress bar, speed, and highlights the paragraph being read. **Export** (MP3, Ogg Opus, WAV) reuses the audio that was already generated: each paragraph is synthesized only once per voice and speed, also for replay; seeking only moves within generated audio. Audio is cached in the per-user runtime directory (limit 256 MiB, cleared at logout; details in [docs/read-aloud.md](docs/read-aloud.md)). Shortcuts: <kbd>Ctrl</kbd>+<kbd>Space</kbd> play/pause, <kbd>Alt</kbd>+<kbd>←</kbd>/<kbd>→</kbd> skip, <kbd>Ctrl</kbd>+<kbd>E</kbd> export. |
 
 > [!NOTE]
 > **Dictation notes** are written exclusively into a folder **inside the home directory** (protection against path traversal), with permissions `0o600`.
@@ -355,7 +355,7 @@ In addition to the workflows, the tool offers three convenience functions:
 > If Piper or a voice is missing, the read-aloud window shows an installation hint; all other functions remain usable. Optional desktop notifications use `notify-send` (package `libnotify-bin`).
 
 > [!NOTE]
-> **OpenAI Cloud TTS** is an optional alternative to Piper. Requirements: the `openai` package (`.venv/bin/pip install openai`) and a valid key in the environment variable `OPENAI_API_KEY` (see [Secrets](#secrets) below). When first switching to the "OpenAI Cloud" provider, the read-aloud window asks for confirmation once, because the entered text is sent to OpenAI's servers for synthesis. Piper remains the default and works entirely locally.
+> OpenAI cloud read-aloud was removed in v0.9.2 because OpenAI retires `gpt-4o-mini-tts` on 2027-01-06 and the replacement may not read the text word for word. Read aloud now always uses Piper, locally.
 
 ---
 
@@ -548,8 +548,6 @@ The settings dialog includes Speech Recognition, Text & AI, General, and Updates
   "llm_model": "gpt-6-luna",
   "tts_provider": "piper",
   "tts_voice": "",
-  "tts_openai_model": "gpt-4o-mini-tts",
-  "tts_openai_voice": "marin",
   "tts_speed": 1.0,
   "compose_signature_text": "",
   "compose_signature_auto_append": false,
@@ -572,7 +570,6 @@ The settings dialog includes Speech Recognition, Text & AI, General, and Updates
   - `hold`: recording runs as long as the hotkey is held. Presses below 150 ms are discarded; empty recordings return to ready without a persistent error state.
 - **transcription_hotkey**: Recording key captured by the global hotkey daemon. Default: `KEY_LEFTALT`.
 - **openai_api_key_env**: Name of the environment variable for the API key. Default: `OPENAI_API_KEY`. For OpenRouter use `OPENROUTER_API_KEY`.
-- **tts_openai_api_key_env**: Environment variable for the OpenAI Cloud TTS key, independent of the LLM provider. Default: `OPENAI_API_KEY`.
 - **llm_provider**: `openai` (default), `openrouter`, or `custom`.
 - **llm_base_url**: Custom API base URL. Empty = OpenAI default. For OpenRouter: `https://openrouter.ai/api/v1`.
 - **llm_model**: Model name at the provider, e.g. `gpt-6-luna` (OpenAI) or `openai/gpt-6-luna` (OpenRouter).
@@ -584,10 +581,8 @@ The settings dialog includes Speech Recognition, Text & AI, General, and Updates
 - **compose_signature_text**: Signature text appended in the Compose window.
 - **compose_signature_auto_append**: Auto-append signature after every generation in Compose (`true`/`false`).
 - **compose_custom_preset_text**: Free-form system prompt for the "Custom preset…" option in the Compose window.
-- **tts_provider**: TTS provider for "Read aloud" — `piper` (local, default) or `openai` (cloud).
+- **tts_provider**: Always `piper` (local). OpenAI cloud read-aloud was removed in v0.9.2; legacy `tts_openai_*` keys are ignored.
 - **tts_voice**: Voice name used by the active TTS provider. Default: `""` = Piper default voice.
-- **tts_openai_model** / **tts_openai_voice**: Model and voice for OpenAI Cloud TTS (default: `gpt-4o-mini-tts`, `marin`).
-- **tts_openai_consent**: `true` once the one-time privacy confirmation for Cloud TTS has been granted. Default: `false`.
 - **tts_speed**: Speech speed multiplier for "Read aloud". Default: `1.0`.
 - **workflows**: Fine-tuning of tonality (`text_improver_tone`), text action (`writing_preset`), emojis (`emoji_density`), and the steam-release prompt (`dampf_system_prompt`).
 </details>
@@ -607,7 +602,7 @@ API keys are never stored in `config.json` — they are read from environment va
 `./run.sh` and the systemd user service load this file automatically. `config.json` only stores the *name* of the environment variable to read (`openai_api_key_env`), never the key itself.
 
 - Which variable is used depends on **Settings → Text & AI → "API key environment"** and the selected LLM provider (`OPENAI_API_KEY` for OpenAI, `OPENROUTER_API_KEY` for OpenRouter, or a custom name for a custom endpoint).
-- Without a valid key, the LLM workflows (`Dictate & improve`, `Make it factual`, `Add emojis`) and OpenAI Cloud TTS are disabled or fail with an error message; local transcription and Piper TTS keep working.
+- Without a valid key, the LLM workflows (`Dictate & improve`, `Make it factual`, `Add emojis`) are disabled or fail with an error message; local transcription and Piper TTS keep working.
 - Never commit `secrets.env`, API keys, or tokens to git. If a key is ever exposed (e.g. committed by accident or pasted into an issue), rotate it immediately with the provider.
 - `config.json` is written with restrictive permissions (`0o600`); keep the same expectation for `secrets.env`.
 
@@ -657,7 +652,7 @@ See [`packaging/flatpak/README.md`](packaging/flatpak/README.md) for the exact m
 
 - **Linux exclusive:** For Linux systems only.
 - **Wayland focus:** Developed for Wayland (`wl-clipboard`, `ydotool`).
-- **Privacy:** Local workflows stay 100% on your machine. OpenAI or OpenRouter is only contacted when needed for LLM, Cloud TTS or cloud transcription (`openrouter` / `openai-cloud` backend, which sends the recorded audio).
+- **Privacy:** Local workflows stay 100% on your machine. OpenAI or OpenRouter is only contacted when needed for LLM or cloud transcription (`openrouter` / `openai-cloud` backend, which sends the recorded audio).
 - **Security (`evdev` & `input` group):** The tool reads input globally via `/dev/input/event*`. At the system level, this means all of the user's processes could read along with input (a trade-off under Wayland without XDG GlobalShortcuts). Only use Blitztext in environments you trust!
 - **Flatpak sandbox:** See [Flatpak MVP status](#flatpak-mvp-status) above — global hotkeys, auto-paste, local Whisper, and desktop notifications are unavailable inside the sandbox.
 

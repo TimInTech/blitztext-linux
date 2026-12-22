@@ -1,4 +1,4 @@
-"""Vorlese-Fenster (Text-to-Speech) mit lokalem Piper und optionalem OpenAI Cloud-TTS.
+"""Vorlese-Fenster (Text-to-Speech) mit lokalem Piper.
 
 Read aloud and export share one generation path (``app.tts_cache``): every
 paragraph is synthesized at most once per voice/speed/model and reused for
@@ -70,40 +70,14 @@ log = logging.getLogger(__name__)
 PIPER_VENV_PATH = str(Path(__file__).resolve().parents[1] / ".venv" / "bin" / "piper")
 VOICES_DIR = Path.home() / ".local" / "share" / "piper-voices"
 TTS_RUNTIME_DIR = runtime_dir()
-OPENAI_TTS_MODEL_DEFAULT = "gpt-4o-mini-tts"
-OPENAI_TTS_VOICE_DEFAULT = "marin"
-OPENAI_TTS_VOICES = [
-    "alloy",
-    "ash",
-    "ballad",
-    "coral",
-    "echo",
-    "fable",
-    "nova",
-    "onyx",
-    "sage",
-    "shimmer",
-    "verse",
-    "marin",
-    "cedar",
-]
-OPENAI_TTS_TIMEOUT = 30.0
 
 
 def _piper_install_hint() -> str:
     return t("tts.error.piper_not_found")
 
 
-def _openai_tts_install_hint() -> str:
-    return t("tts.error.openai_not_available")
-
-
 def _find_ffmpeg() -> Optional[str]:
     return shutil.which("ffmpeg")
-
-
-def _openai_tts_consent_text() -> str:
-    return t("tts.consent.message")
 
 
 def _scrub_secret(text: str, secret: str) -> str:
@@ -140,15 +114,6 @@ def list_voices() -> list[tuple[str, str]]:
             continue
         voices.append((f.name, str(f)))
     return voices
-
-
-def list_openai_voices() -> list[str]:
-    return list(OPENAI_TTS_VOICES)
-
-
-def _tts_speed_to_openai_speed(speed: float) -> float:
-    speed = max(0.5, min(2.0, float(speed)))
-    return round(1.0 / speed, 3)
 
 
 def _playback_command(wav_path: str) -> tuple[str, list[str]]:
@@ -231,86 +196,6 @@ def _normalize_export_path(selected_path: str, selected_filter: str) -> str:
     if "opus" in normalized_filter and "ogg" not in normalized_filter:
         return str(path.with_suffix(".opus"))
     return str(path.with_suffix(".ogg"))
-
-
-class CloudTtsServiceError(Exception):
-    """Raised when OpenAI Cloud-TTS cannot be synthesized."""
-
-
-class CloudTtsService:
-    def __init__(self, config, client: Optional[object] = None) -> None:
-        self.config = config
-        self.api_key = config.resolve_tts_openai_api_key()
-        self.api_key_env = config.tts_openai_api_key_env
-        self._openai_installed = True
-        self.client = client
-        if client is not None:
-            return
-        if not self.api_key:
-            self.client = None
-            return
-        try:
-            import openai
-        except ImportError:
-            self._openai_installed = False
-            self.client = None
-        else:
-            self.client = openai.OpenAI(api_key=self.api_key)
-
-    def is_available(self) -> bool:
-        return self.config.tts_provider == "openai" and bool(self.api_key) and self.client is not None
-
-    def _missing_key_message(self) -> str:
-        return (
-            f"OpenAI API-Key nicht gesetzt. Bitte die Umgebungsvariable "
-            f"{self.api_key_env} in ~/.config/blitztext-linux/secrets.env setzen."
-        )
-
-    def _missing_openai_package_message(self) -> str:
-        return "Python-Paket openai fehlt. Bitte installieren: pip install openai"
-
-    def _check_ready(self) -> None:
-        if self.config.tts_provider != "openai":
-            raise CloudTtsServiceError("OpenAI Cloud-TTS ist nicht aktiviert.")
-        if not self.api_key:
-            raise CloudTtsServiceError(self._missing_key_message())
-        if not self._openai_installed or self.client is None:
-            raise CloudTtsServiceError(self._missing_openai_package_message())
-
-    def synthesize(self, text: str, output_path: Optional[str] = None) -> str:
-        self._check_ready()
-        if not text or not text.strip():
-            raise ValueError("text must not be empty")
-        if output_path is None:
-            output_path = _make_tts_wav_path()
-
-        response = self.client.audio.speech.create(
-            model=self.config.tts_openai_model,
-            voice=self.config.tts_openai_voice,
-            input=text.strip(),
-            response_format="wav",
-            speed=_tts_speed_to_openai_speed(self.config.tts_speed),
-            timeout=OPENAI_TTS_TIMEOUT,
-        )
-
-        if hasattr(response, "stream_to_file"):
-            response.stream_to_file(output_path)
-        elif hasattr(response, "write_to_file"):
-            response.write_to_file(output_path)
-        else:
-            data = None
-            if hasattr(response, "read"):
-                data = response.read()
-            elif hasattr(response, "content"):
-                data = response.content
-            elif hasattr(response, "body"):
-                data = response.body
-            if data is None:
-                raise CloudTtsServiceError("OpenAI-Antwort kann nicht in eine Datei geschrieben werden.")
-            if isinstance(data, str):
-                data = data.encode("utf-8")
-            Path(output_path).write_bytes(data)
-        return output_path
 
 
 SEEK_STEP_MS = 10_000
@@ -562,25 +447,12 @@ class TtsWindow(QDialog):
         self._settings_grid.setHorizontalSpacing(8)
         self._settings_grid.setVerticalSpacing(8)
 
-        self._provider_label = QLabel(t("tts.provider.label"))
-        self._provider_combo = QComboBox()
-        self._provider_combo.addItem(t("tts.provider.piper_local"), "piper")
-        self._provider_combo.addItem(t("tts.provider.openai_cloud"), "openai")
-        self._provider_combo.setAccessibleName(t("tts.a11y.provider"))
-        self._provider_label.setBuddy(self._provider_combo)
-
         self._voice_label = QLabel(t("tts.voice.label"))
         self._voice_combo = QComboBox()
         self._voice_combo.setAccessibleName(t("tts.a11y.voice"))
         self._voice_combo.currentIndexChanged.connect(self._on_voice_changed)
         self._voice_label.setBuddy(self._voice_combo)
 
-        self._model_label = QLabel(t("tts.model.label"))
-        self._model_edit = QLineEdit()
-        self._model_edit.setPlaceholderText(OPENAI_TTS_MODEL_DEFAULT)
-        self._model_edit.setAccessibleName(t("tts.a11y.model"))
-        self._model_edit.editingFinished.connect(self._on_model_changed)
-        self._model_label.setBuddy(self._model_edit)
         # Rarely changed settings stay collapsed so the text keeps the space.
         self._settings_toggle = QPushButton("", self)
         self._settings_toggle.setObjectName("menuButton")
@@ -729,17 +601,11 @@ class TtsWindow(QDialog):
         footer.addWidget(self._btn_close, 0, Qt.AlignmentFlag.AlignBottom)
         root.addLayout(footer)
 
-        self._provider_combo.setCurrentIndex(0 if self._config.tts_provider == "piper" else 1)
-        self._provider_combo.currentIndexChanged.connect(self._on_provider_changed)
-        self._model_edit.setText(self._config.tts_openai_model)
-
         self._install_shortcuts()
         # Place the settings widgets first: tab order needs them inside the window.
         self._apply_responsive_layout(self.width() < NARROW_BREAKPOINT)
-        self.setTabOrder(self._text_edit, self._provider_combo)
-        self.setTabOrder(self._provider_combo, self._voice_combo)
-        self.setTabOrder(self._voice_combo, self._model_edit)
-        self.setTabOrder(self._model_edit, self._btn_back)
+        self.setTabOrder(self._text_edit, self._voice_combo)
+        self.setTabOrder(self._voice_combo, self._btn_back)
         self.setTabOrder(self._btn_back, self._btn_speak)
         self.setTabOrder(self._btn_speak, self._btn_forward)
         self.setTabOrder(self._btn_forward, self._btn_stop)
@@ -800,11 +666,7 @@ class TtsWindow(QDialog):
             return
         self._narrow = narrow
         grid = self._settings_grid
-        pairs = (
-            (self._provider_label, self._provider_combo),
-            (self._voice_label, self._voice_combo),
-            (self._model_label, self._model_edit),
-        )
+        pairs = ((self._voice_label, self._voice_combo),)
         for label, field in pairs:
             grid.removeWidget(label)
             grid.removeWidget(field)
@@ -829,13 +691,9 @@ class TtsWindow(QDialog):
         grid = self._settings_grid
         if self._narrow is None:
             return
-        for column in range(6):
+        for column in range(2):
             grid.setColumnStretch(column, 0)
         grid.setColumnStretch(1, 1)
-        if not self._narrow:
-            # Without the cloud model field the voice takes the remaining width.
-            grid.setColumnStretch(3, 2)
-            grid.setColumnStretch(5, 1 if self._current_provider() == "openai" else 0)
 
     def set_text(self, text: str) -> None:
         self._text_edit.setPlainText(text)
@@ -843,90 +701,38 @@ class TtsWindow(QDialog):
 
     # ------------------------------------------------------- voices/settings
     def _populate_voices(self) -> None:
-        provider = self._current_provider()
         self._voice_combo.blockSignals(True)
         self._voice_combo.clear()
-
-        if provider == "openai":
-            for voice in list_openai_voices():
-                self._voice_combo.addItem(voice, userData=voice)
-            selected = self._voice_combo.findData(self._config.tts_openai_voice)
-            self._voice_combo.setCurrentIndex(selected if selected >= 0 else self._voice_combo.findData(OPENAI_TTS_VOICE_DEFAULT))
+        voices = list_voices()
+        if not voices:
+            self._voice_combo.addItem(t("tts.voice.none_found"))
         else:
-            voices = list_voices()
-            if not voices:
-                self._voice_combo.addItem(t("tts.voice.none_found"))
-            else:
-                for label, path in voices:
-                    self._voice_combo.addItem(label, userData=path)
-                selected = self._voice_combo.findData(self._config.tts_voice)
-                self._voice_combo.setCurrentIndex(selected if selected >= 0 else 0)
+            for label, path in voices:
+                self._voice_combo.addItem(label, userData=path)
+            selected = self._voice_combo.findData(self._config.tts_voice)
+            self._voice_combo.setCurrentIndex(selected if selected >= 0 else 0)
 
         self._voice_combo.blockSignals(False)
-        is_cloud = provider == "openai"
-        self._model_label.setVisible(is_cloud)
-        self._model_edit.setVisible(is_cloud)
         self._apply_settings_stretch()
         self._update_controls()
 
     def _refresh_availability(self) -> None:
-        if self._current_provider() == "openai":
-            self._provider_available = CloudTtsService(self._config).is_available()
-        else:
-            self._provider_available = bool(self._piper_path) and bool(self._current_voice())
-
-    def _current_provider(self) -> str:
-        provider = self._provider_combo.currentData()
-        return provider if isinstance(provider, str) else "piper"
+        self._provider_available = bool(self._piper_path) and bool(self._current_voice())
 
     def _current_voice(self) -> str:
         voice = self._voice_combo.currentData()
         if isinstance(voice, str) and voice:
             return voice
-        if self._current_provider() == "openai":
-            return self._config.tts_openai_voice
         voices = list_voices()
         return voices[0][1] if voices else ""
 
     def _current_params(self) -> TtsParams:
         speed = float(self._config.tts_speed)
-        if self._current_provider() == "openai":
-            return TtsParams(
-                provider="openai",
-                voice=self._current_voice(),
-                speed=speed,
-                model=self._config.tts_openai_model,
-            )
         voice = self._current_voice()
         return TtsParams(provider="piper", voice=voice, speed=speed, engine=piper_engine_id(voice))
 
     def _current_tts_text(self) -> str:
         return self._text_edit.toPlainText().strip()
-
-    def _ensure_openai_consent(self) -> bool:
-        """Einmalige Datenschutz-Bestaetigung fuer Cloud-TTS. True, wenn erteilt."""
-        if self._config.tts_openai_consent:
-            return True
-        answer = QMessageBox.question(
-            self,
-            t("tts.consent.title"),
-            _openai_tts_consent_text(),
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No,
-        )
-        if answer != QMessageBox.StandardButton.Yes:
-            return False
-        self._config.tts_openai_consent = True
-        _save_config_safely(self._config)
-        return True
-
-    def _revert_provider_to_piper(self) -> None:
-        self._provider_combo.blockSignals(True)
-        self._provider_combo.setCurrentIndex(0)
-        self._provider_combo.blockSignals(False)
-        if self._config.tts_provider != "piper":
-            self._config.tts_provider = "piper"
-            _save_config_safely(self._config)
 
     def _on_settings_changed(self) -> None:
         self._update_settings_summary()
@@ -934,35 +740,13 @@ class TtsWindow(QDialog):
         self._rebuild_plan()
 
     @pyqtSlot(int)
-    def _on_provider_changed(self, _idx: int) -> None:
-        provider = self._current_provider()
-        if provider == "openai" and not self._ensure_openai_consent():
-            self._revert_provider_to_piper()
-        elif self._config.tts_provider != provider:
-            self._config.tts_provider = provider
-            _save_config_safely(self._config)
-        self._populate_voices()
-        self._on_settings_changed()
-
-    @pyqtSlot(int)
     def _on_voice_changed(self, _idx: int) -> None:
         voice = self._voice_combo.currentData()
         if isinstance(voice, str) and voice:
-            if self._current_provider() == "openai":
-                if self._config.tts_openai_voice != voice:
-                    self._config.tts_openai_voice = voice
-                    _save_config_safely(self._config)
-            elif self._config.tts_voice != voice:
+            if self._config.tts_voice != voice:
                 self._config.tts_voice = voice
                 _save_config_safely(self._config)
         self._on_settings_changed()
-
-    def _on_model_changed(self) -> None:
-        model = self._model_edit.text().strip() or OPENAI_TTS_MODEL_DEFAULT
-        if self._config.tts_openai_model != model:
-            self._config.tts_openai_model = model
-            _save_config_safely(self._config)
-            self._on_settings_changed()
 
     @pyqtSlot(int)
     def _on_speed_changed(self, _idx: int) -> None:
@@ -982,10 +766,9 @@ class TtsWindow(QDialog):
         """One line with the active provider, voice and speed; click to edit."""
         if not hasattr(self, "_settings_toggle"):
             return
-        provider = self._provider_combo.currentText()
         voice = self._voice_combo.currentText()
         speed = self._speed_combo.currentText() if hasattr(self, "_speed_combo") else ""
-        summary = " · ".join(part for part in (provider, voice, speed) if part)
+        summary = " · ".join(part for part in (voice, speed) if part)
         arrow = "▴" if self._settings_toggle.isChecked() else "▾"
         label = self._settings_toggle.fontMetrics().elidedText(
             summary, Qt.TextElideMode.ElideMiddle, max(100, self.width() - 112)
@@ -1061,9 +844,7 @@ class TtsWindow(QDialog):
         audio_available = has_segments and (self._player.all_ready() or self._can_synthesize())
 
         self._text_edit.setReadOnly(active)
-        self._provider_combo.setEnabled(not active)
         self._voice_combo.setEnabled(not active and self._voice_combo.currentData() is not None)
-        self._model_edit.setEnabled(not active)
         self._speed_combo.setEnabled(not active)
 
         if state in (SegmentPlayer.PLAYING, SegmentPlayer.WAITING):
@@ -1172,13 +953,7 @@ class TtsWindow(QDialog):
         if total and cached == total:
             _set_status(self._status_label, t("tts.status.cached_all"), "success")
             return
-        if self._current_provider() == "openai":
-            if self._provider_available:
-                text = t("tts.status.openai_ready")
-                role = "success"
-            else:
-                text, role = _openai_tts_install_hint(), "error"
-        elif not self._piper_path:
+        if not self._piper_path:
             text, role = _piper_install_hint(), "error"
         elif not self._current_voice():
             text, role = t("tts.status.no_voice_path"), "error"
@@ -1196,34 +971,20 @@ class TtsWindow(QDialog):
         if not missing or self._synth_running():
             return True
 
-        provider = self._current_provider()
         secret = ""
         synth: SynthFn
-        if provider == "openai":
-            if not self._config.tts_openai_consent:
-                self._show_error_status(t("tts.status.openai_not_confirmed"))
-                return False
-            service = CloudTtsService(self._config)
-            if not service.is_available():
-                self._show_error_status(_openai_tts_install_hint())
-                return False
-            secret = getattr(service, "api_key", "")
+        if not self._piper_path:
+            self._show_error_status(_piper_install_hint())
+            return False
+        model_path = self._current_voice()
+        if not model_path:
+            self._show_error_status(t("tts.status.no_voice_path"))
+            return False
+        piper_path = self._piper_path
+        speed = float(self._config.tts_speed)
 
-            def synth(text: str, output: str, _cancelled: Callable[[], bool], service=service) -> None:
-                service.synthesize(text, output_path=output)
-        else:
-            if not self._piper_path:
-                self._show_error_status(_piper_install_hint())
-                return False
-            model_path = self._current_voice()
-            if not model_path:
-                self._show_error_status(t("tts.status.no_voice_path"))
-                return False
-            piper_path = self._piper_path
-            speed = float(self._config.tts_speed)
-
-            def synth(text: str, output: str, cancelled: Callable[[], bool]) -> None:
-                synthesize_piper(piper_path, model_path, speed, text, output, cancelled)
+        def synth(text: str, output: str, cancelled: Callable[[], bool]) -> None:
+            synthesize_piper(piper_path, model_path, speed, text, output, cancelled)
 
         # Start where playback stands, then wrap around for the rest.
         start = self._player.current_index()
@@ -1675,10 +1436,7 @@ class TtsWindow(QDialog):
 
     # ------------------------------------------------------------ piper setup
     def _setup_needed(self) -> bool:
-        return (
-            self._current_provider() == "piper"
-            and (not self._piper_path or not list_voices())
-        )
+        return not self._piper_path or not list_voices()
 
     def _setup_running(self) -> bool:
         return self._setup_thread is not None and self._setup_thread.isRunning()
@@ -1757,7 +1515,8 @@ class TtsWindow(QDialog):
         self._update_controls()
 
     def _populate_voices_after_setup(self) -> None:
-        self._on_provider_changed(self._provider_combo.currentIndex())
+        self._populate_voices()
+        self._on_settings_changed()
 
     def _cancel_setup(self) -> None:
         if self._setup_worker is not None:
