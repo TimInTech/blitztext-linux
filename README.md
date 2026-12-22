@@ -29,7 +29,7 @@
 
 ## Purpose
 
-Blitztext Linux is a hotkey-driven voice assistant that turns speech into text and pastes it directly into whatever application has focus. Transcription runs locally via Whisper by default; an LLM step is optional and only used when you explicitly pick one of the AI workflows (rephrase, tone filter, emoji enrichment) or the Compose window. Everything is designed to stay on your machine unless you deliberately opt into a cloud provider (OpenAI, OpenRouter, or a custom OpenAI-compatible endpoint) for LLM or Cloud TTS features.
+Blitztext Linux is a hotkey-driven voice assistant that turns speech into text and pastes it directly into whatever application has focus. Transcription runs locally via Whisper by default; an LLM step is optional and only used when you explicitly pick one of the AI workflows (rephrase, tone filter, emoji enrichment) or the Compose window. Everything is designed to stay on your machine unless you deliberately opt into a cloud provider (OpenAI, OpenRouter, or a custom OpenAI-compatible endpoint) for LLM or cloud transcription features.
 
 ---
 
@@ -90,11 +90,11 @@ The AI workflows help with phrasing, tone, and emojis. You'll find the relevant 
 
 | Provider | When to use |
 | :--- | :--- |
-| **OpenAI** (default) | Standard OpenAI API with `gpt-4o-mini` or any other model. |
+| **OpenAI** (default) | Standard OpenAI API with `gpt-6-luna` or any other model. |
 | **OpenRouter** | Access hundreds of models via a single API key (`OPENROUTER_API_KEY`). Base URL: `https://openrouter.ai/api/v1`. |
 | **Custom endpoint** | Any OpenAI-compatible API — set "Base URL" and "LLM model" to match your provider. |
 
-For OpenRouter, set `base_url` to `https://openrouter.ai/api/v1` and choose your model (e.g. `openai/gpt-4o`). The API key environment variable name is configured under "API key environment".
+For OpenRouter, set `base_url` to `https://openrouter.ai/api/v1` and choose your model (e.g. `openai/gpt-6-luna`). The API key environment variable name is configured under "API key environment".
 
 **Text actions.** Rewriting is built around five clearly separated actions. You select them under **Settings → Text & AI → "Text action"**, in the Compose window, or in the ⋯ menu of the main widget:
 
@@ -341,7 +341,7 @@ In addition to the workflows, the tool offers three convenience functions:
 | :--- | :--- |
 | **Dictation mode** | Toggle. When active, all transcripts are collected as dictation entries and each saved as a Markdown file. The history then shows a **Merge** button that combines all entries and copies them to the clipboard. |
 | **History…** | Opens a window with the most recent transcripts. Per entry: copy to clipboard or delete. A **Close** button or <kbd>Esc</kbd> closes the window. |
-| **Read aloud…** | Reads any text aloud to you — locally via **Piper TTS** (default) or optionally via **OpenAI Cloud TTS** (including provider, voice, and model selection). The player offers play/pause, ±10 s, a seekable progress bar, speed, and highlights the paragraph being read. **Export** (MP3, Ogg Opus, WAV) reuses the audio that was already generated: each paragraph is synthesized only once per voice, speed, and model, also for replay; seeking only moves within generated audio. Audio is cached in the per-user runtime directory (limit 256 MiB, cleared at logout; details in [docs/read-aloud.md](docs/read-aloud.md)). Shortcuts: <kbd>Ctrl</kbd>+<kbd>Space</kbd> play/pause, <kbd>Alt</kbd>+<kbd>←</kbd>/<kbd>→</kbd> skip, <kbd>Ctrl</kbd>+<kbd>E</kbd> export. |
+| **Read aloud…** | Reads any text aloud to you — locally via **Piper TTS** (voice selection included). The player offers play/pause, ±10 s, a seekable progress bar, speed, and highlights the paragraph being read. **Export** (MP3, Ogg Opus, WAV) reuses the audio that was already generated: each paragraph is synthesized only once per voice and speed, also for replay; seeking only moves within generated audio. Audio is cached in the per-user runtime directory (limit 256 MiB, cleared at logout; details in [docs/read-aloud.md](docs/read-aloud.md)). Shortcuts: <kbd>Ctrl</kbd>+<kbd>Space</kbd> play/pause, <kbd>Alt</kbd>+<kbd>←</kbd>/<kbd>→</kbd> skip, <kbd>Ctrl</kbd>+<kbd>E</kbd> export. |
 
 > [!NOTE]
 > **Dictation notes** are written exclusively into a folder **inside the home directory** (protection against path traversal), with permissions `0o600`.
@@ -355,7 +355,7 @@ In addition to the workflows, the tool offers three convenience functions:
 > If Piper or a voice is missing, the read-aloud window shows an installation hint; all other functions remain usable. Optional desktop notifications use `notify-send` (package `libnotify-bin`).
 
 > [!NOTE]
-> **OpenAI Cloud TTS** is an optional alternative to Piper. Requirements: the `openai` package (`.venv/bin/pip install openai`) and a valid key in the environment variable `OPENAI_API_KEY` (see [Secrets](#secrets) below). When first switching to the "OpenAI Cloud" provider, the read-aloud window asks for confirmation once, because the entered text is sent to OpenAI's servers for synthesis. Piper remains the default and works entirely locally.
+> OpenAI cloud read-aloud was removed in v0.9.2 because OpenAI retires `gpt-4o-mini-tts` on 2027-01-06 and the replacement may not read the text word for word. Read aloud now always uses Piper, locally.
 
 ---
 
@@ -545,11 +545,9 @@ The settings dialog includes Speech Recognition, Text & AI, General, and Updates
   "history_size": 50,
   "llm_provider": "openai",
   "llm_base_url": "",
-  "llm_model": "gpt-4o-mini",
+  "llm_model": "gpt-6-luna",
   "tts_provider": "piper",
   "tts_voice": "",
-  "tts_openai_model": "gpt-4o-mini-tts",
-  "tts_openai_voice": "marin",
   "tts_speed": 1.0,
   "compose_signature_text": "",
   "compose_signature_auto_append": false,
@@ -566,16 +564,15 @@ The settings dialog includes Speech Recognition, Text & AI, General, and Updates
 - **model**: Whisper model size (`tiny`, `base`, `small`, `medium`, `large`, `large-v2`, `large-v3`, `large-v3-turbo`). Default: `base`.
 - **language**: Transcription language (`de`, `en`) or `auto`.
 - **ui_language**: Language of the app interface (`de` or `en`). Default: `de`. Changes take effect after a restart.
-- **backend**: `openai-whisper` or `faster-whisper` (local), or `openrouter` / `openai-cloud` (cloud transcription with `openai/gpt-4o-transcribe` / `gpt-4o-transcribe`). **Privacy:** with a cloud backend the recorded audio is sent to OpenRouter or OpenAI; the key is read from `OPENROUTER_API_KEY` / `OPENAI_API_KEY` (or your configured variable names), never stored in the config. The *Local* workflow always transcribes locally with `faster-whisper`, even if a cloud backend is configured.
+- **backend**: `openai-whisper` or `faster-whisper` (local), or `openrouter` / `openai-cloud` (cloud transcription with `openai/gpt-transcribe` / `gpt-transcribe`). **Privacy:** with a cloud backend the recorded audio is sent to OpenRouter or OpenAI; the key is read from `OPENROUTER_API_KEY` / `OPENAI_API_KEY` (or your configured variable names), never stored in the config. The *Local* workflow always transcribes locally with `faster-whisper`, even if a cloud backend is configured.
 - **hotkey_mode**:
   - `toggle`: press once to start, press again to stop.
   - `hold`: recording runs as long as the hotkey is held. Presses below 150 ms are discarded; empty recordings return to ready without a persistent error state.
 - **transcription_hotkey**: Recording key captured by the global hotkey daemon. Default: `KEY_LEFTALT`.
 - **openai_api_key_env**: Name of the environment variable for the API key. Default: `OPENAI_API_KEY`. For OpenRouter use `OPENROUTER_API_KEY`.
-- **tts_openai_api_key_env**: Environment variable for the OpenAI Cloud TTS key, independent of the LLM provider. Default: `OPENAI_API_KEY`.
 - **llm_provider**: `openai` (default), `openrouter`, or `custom`.
 - **llm_base_url**: Custom API base URL. Empty = OpenAI default. For OpenRouter: `https://openrouter.ai/api/v1`.
-- **llm_model**: Model name at the provider, e.g. `gpt-4o-mini` (OpenAI) or `openai/gpt-4o` (OpenRouter).
+- **llm_model**: Model name at the provider, e.g. `gpt-6-luna` (OpenAI) or `openai/gpt-6-luna` (OpenRouter).
 - **autopaste**: Pastes via `ydotool`.
 - **paste_key_delay_ms**: Delay in milliseconds between synthetic key events for auto-paste. Default: `80`.
 - **audio_device**: Name of the audio source.
@@ -584,10 +581,8 @@ The settings dialog includes Speech Recognition, Text & AI, General, and Updates
 - **compose_signature_text**: Signature text appended in the Compose window.
 - **compose_signature_auto_append**: Auto-append signature after every generation in Compose (`true`/`false`).
 - **compose_custom_preset_text**: Free-form system prompt for the "Custom preset…" option in the Compose window.
-- **tts_provider**: TTS provider for "Read aloud" — `piper` (local, default) or `openai` (cloud).
+- **tts_provider**: Always `piper` (local). OpenAI cloud read-aloud was removed in v0.9.2; legacy `tts_openai_*` keys are ignored.
 - **tts_voice**: Voice name used by the active TTS provider. Default: `""` = Piper default voice.
-- **tts_openai_model** / **tts_openai_voice**: Model and voice for OpenAI Cloud TTS (default: `gpt-4o-mini-tts`, `marin`).
-- **tts_openai_consent**: `true` once the one-time privacy confirmation for Cloud TTS has been granted. Default: `false`.
 - **tts_speed**: Speech speed multiplier for "Read aloud". Default: `1.0`.
 - **workflows**: Fine-tuning of tonality (`text_improver_tone`), text action (`writing_preset`), emojis (`emoji_density`), and the steam-release prompt (`dampf_system_prompt`).
 </details>
@@ -607,7 +602,7 @@ API keys are never stored in `config.json` — they are read from environment va
 `./run.sh` and the systemd user service load this file automatically. `config.json` only stores the *name* of the environment variable to read (`openai_api_key_env`), never the key itself.
 
 - Which variable is used depends on **Settings → Text & AI → "API key environment"** and the selected LLM provider (`OPENAI_API_KEY` for OpenAI, `OPENROUTER_API_KEY` for OpenRouter, or a custom name for a custom endpoint).
-- Without a valid key, the LLM workflows (`Dictate & improve`, `Make it factual`, `Add emojis`) and OpenAI Cloud TTS are disabled or fail with an error message; local transcription and Piper TTS keep working.
+- Without a valid key, the LLM workflows (`Dictate & improve`, `Make it factual`, `Add emojis`) are disabled or fail with an error message; local transcription and Piper TTS keep working.
 - Never commit `secrets.env`, API keys, or tokens to git. If a key is ever exposed (e.g. committed by accident or pasted into an issue), rotate it immediately with the provider.
 - `config.json` is written with restrictive permissions (`0o600`); keep the same expectation for `secrets.env`.
 
@@ -657,7 +652,7 @@ See [`packaging/flatpak/README.md`](packaging/flatpak/README.md) for the exact m
 
 - **Linux exclusive:** For Linux systems only.
 - **Wayland focus:** Developed for Wayland (`wl-clipboard`, `ydotool`).
-- **Privacy:** Local workflows stay 100% on your machine. OpenAI or OpenRouter is only contacted when needed for LLM, Cloud TTS or cloud transcription (`openrouter` / `openai-cloud` backend, which sends the recorded audio).
+- **Privacy:** Local workflows stay 100% on your machine. OpenAI or OpenRouter is only contacted when needed for LLM or cloud transcription (`openrouter` / `openai-cloud` backend, which sends the recorded audio).
 - **Security (`evdev` & `input` group):** The tool reads input globally via `/dev/input/event*`. At the system level, this means all of the user's processes could read along with input (a trade-off under Wayland without XDG GlobalShortcuts). Only use Blitztext in environments you trust!
 - **Flatpak sandbox:** See [Flatpak MVP status](#flatpak-mvp-status) above — global hotkeys, auto-paste, local Whisper, and desktop notifications are unavailable inside the sandbox.
 
@@ -714,7 +709,10 @@ The original project is an experimental, non-commercial open-source project unde
   <sub>Made with ❤️ (and a little AI help).</sub>
 </div>
 
-### Unreleased (on `main` since v0.9.1)
+### Release notes (v0.9.2): Model refresh
+
+- OpenAI retires `gpt-4o-mini` (2027-01-14) and `gpt-4o-transcribe` (2027-02-26): the defaults are now `gpt-6-luna` and `gpt-transcribe`, saved choices are migrated, and Whisper models show size and usage.
+- New since v0.9.1:
 
 - New: prompt generator, copy-only agent start, dictation collections, commands menu and settings export/import; only one instance runs per user. See [CHANGELOG.md](CHANGELOG.md).
 - The main window keeps the selected *With AI* mode after a recording instead of falling back.

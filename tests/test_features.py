@@ -54,18 +54,13 @@ class TestConfigFeatureFields:
         path = tmp_path / "config.json"
         cfg = Config.load(path)
         cfg.tts_voice = "de_DE-thorsten-medium.onnx"
-        cfg.tts_provider = "openai"
-        cfg.tts_openai_model = "gpt-4o-mini-tts"
-        cfg.tts_openai_voice = "nova"
         cfg.notes_folder = str(Path.home() / "Notizen")
         cfg.history_size = 25
         cfg.paste_key_delay_ms = 135
         cfg.save()
         cfg2 = Config.load(path)
         assert cfg2.tts_voice == "de_DE-thorsten-medium.onnx"
-        assert cfg2.tts_provider == "openai"
-        assert cfg2.tts_openai_model == "gpt-4o-mini-tts"
-        assert cfg2.tts_openai_voice == "nova"
+        assert cfg2.tts_provider == "piper"
         assert cfg2.history_size == 25
         assert cfg2.notes_folder.endswith("Notizen")
         assert cfg2.paste_key_delay_ms == 135

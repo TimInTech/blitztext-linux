@@ -6,7 +6,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Details of the older releases are in the release notes at the end of
 [README.md](README.md).
 
-## [Unreleased]
+## [0.9.2] - 2026-12-22
+
+### Changed
+
+- **OpenAI model retirement:** the default chat model is now `gpt-6-luna`
+  (OpenAI and OpenRouter) because OpenAI retires `gpt-4o-mini` on 2027-01-14;
+  saved `gpt-4o-mini`, `gpt-4o`, `gpt-4.1` and `gpt-4.1-mini` choices are
+  migrated automatically (custom endpoints are left alone). Cloud transcription
+  uses `gpt-transcribe` instead of `gpt-4o-transcribe` (retired 2027-02-26).
+  `gpt-6` models are called without a temperature, which they reject.
+- Whisper model buttons and the model help now state size and resource usage.
 
 ### Added
 

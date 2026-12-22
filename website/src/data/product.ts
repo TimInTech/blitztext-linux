@@ -2,11 +2,11 @@
  * Zentrale, im App-Repository (TimInTech/blitztext-linux) verifizierte
  * Produktmetadaten. Einzige Stelle, an der Version und URLs gepflegt werden.
  *
- * Stabile Release-Version und App-Version im Repository: v0.9.1.
+ * Stabile Release-Version und App-Version im Repository: v0.9.2.
  */
 export const product = {
   name: 'Blitztext Linux',
-  version: '0.9.1',
+  version: '0.9.2',
   license: 'MIT',
   os: 'Linux',
   // Origin der GitHub-Pages-Auslieferung. Der Unterpfad (`base`) wird zentral
@@ -17,7 +17,7 @@ export const product = {
   privacyUrl: 'https://www.blackboat.com/datenschutz',
   repoUrl: 'https://github.com/TimInTech/blitztext-linux',
   releasesUrl: 'https://github.com/TimInTech/blitztext-linux/releases',
-  latestReleaseUrl: 'https://github.com/TimInTech/blitztext-linux/releases/tag/v0.9.1',
+  latestReleaseUrl: 'https://github.com/TimInTech/blitztext-linux/releases/tag/v0.9.2',
   setupDocUrl: 'https://github.com/TimInTech/blitztext-linux/blob/main/docs/setup.md',
   licenseUrl: 'https://github.com/TimInTech/blitztext-linux/blob/main/LICENSE',
   // Installationsbefehle: wörtlich aus dem README des App-Repositorys übernommen.
