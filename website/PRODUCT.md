@@ -31,7 +31,7 @@ den Rechner im Standardfall nicht.
 ## Belegbare Fakten
 
 - Lizenz: MIT, Open Source.
-- Version: 0.9.1 (Release v0.9.1).
+- Version: 0.9.2 (Release v0.9.2).
 - Repository: https://github.com/TimInTech/blitztext-linux
 - Transkription lokal mit openai-whisper oder faster-whisper (Standard).
 - Optionale Cloud-Transkription über OpenAI oder OpenRouter überträgt Audio an den Anbieter.

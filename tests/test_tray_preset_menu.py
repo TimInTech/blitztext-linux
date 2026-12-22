@@ -854,7 +854,7 @@ class TestOpenRouterCustomKeyVariable:
         cfg = self._setup(tray_app, monkeypatch)
         cfg.llm_model = "anthropic/claude-3.5-sonnet"
         _save_dialog(tray_app, provider="openai")
-        assert cfg.llm_model == "gpt-4o-mini"
+        assert cfg.llm_model == "gpt-6-luna"
         cfg.llm_model = "gpt-4.1"
         cfg.save()
 

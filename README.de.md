@@ -91,11 +91,11 @@ Die KI-Workflows helfen bei Formulierung, Ton und Emojis. Die passenden Einstell
 
 | Anbieter | Wann verwenden |
 | :--- | :--- |
-| **OpenAI** (Standard) | Standard-OpenAI-API mit `gpt-4o-mini` oder einem anderen Modell. |
+| **OpenAI** (Standard) | Standard-OpenAI-API mit `gpt-6-luna` oder einem anderen Modell. |
 | **OpenRouter** | Zugriff auf hunderte Modelle über einen einzigen API-Key (`OPENROUTER_API_KEY`). Base-URL: `https://openrouter.ai/api/v1`. |
 | **Eigener Endpunkt** | Jede OpenAI-kompatible API — „Base-URL" und „LLM-Modell" auf den Anbieter anpassen. |
 
-Für OpenRouter `base_url` auf `https://openrouter.ai/api/v1` setzen und Modell wählen (z. B. `openai/gpt-4o`). Der Name der API-Key-Umgebungsvariable wird unter „API-Key-Umgebung" eingestellt.
+Für OpenRouter `base_url` auf `https://openrouter.ai/api/v1` setzen und Modell wählen (z. B. `openai/gpt-6-luna`). Der Name der API-Key-Umgebungsvariable wird unter „API-Key-Umgebung" eingestellt.
 
 **Text-Aktionen.** Das Umschreiben läuft über fünf klar getrennte Aktionen. Du wählst sie unter **Einstellungen → Text & KI → „Text-Aktion"**, im Compose-Fenster oder im ⋯-Menü des Haupt-Widgets:
 
@@ -547,7 +547,7 @@ Der Einstellungs-Dialog enthält Spracherkennung, Text & KI, Allgemein und Updat
   "history_size": 50,
   "llm_provider": "openai",
   "llm_base_url": "",
-  "llm_model": "gpt-4o-mini",
+  "llm_model": "gpt-6-luna",
   "tts_provider": "piper",
   "tts_voice": "",
   "tts_openai_model": "gpt-4o-mini-tts",
@@ -568,7 +568,7 @@ Der Einstellungs-Dialog enthält Spracherkennung, Text & KI, Allgemein und Updat
 - **model**: Whisper-Modellgröße (`tiny`, `base`, `small`, `medium`, `large`, `large-v2`, `large-v3`, `large-v3-turbo`). Standard: `base`.
 - **language**: Transkriptions-Sprache (`de`, `en`) oder `auto`.
 - **ui_language**: Sprache der App-Oberfläche (`de` oder `en`). Standard: `de`. Änderungen greifen nach einem Neustart.
-- **backend**: `openai-whisper` oder `faster-whisper` (lokal), oder `openrouter` / `openai-cloud` (Cloud-Transkription mit `openai/gpt-4o-transcribe` / `gpt-4o-transcribe`). **Datenschutz:** Bei einem Cloud-Backend wird die Aufnahme an OpenRouter bzw. OpenAI gesendet; der Schlüssel kommt aus `OPENROUTER_API_KEY` / `OPENAI_API_KEY` (oder den konfigurierten Variablennamen) und wird nie in der Config gespeichert. Der Workflow *Lokal* transkribiert immer lokal mit `faster-whisper`, auch wenn ein Cloud-Backend eingestellt ist.
+- **backend**: `openai-whisper` oder `faster-whisper` (lokal), oder `openrouter` / `openai-cloud` (Cloud-Transkription mit `openai/gpt-transcribe` / `gpt-transcribe`). **Datenschutz:** Bei einem Cloud-Backend wird die Aufnahme an OpenRouter bzw. OpenAI gesendet; der Schlüssel kommt aus `OPENROUTER_API_KEY` / `OPENAI_API_KEY` (oder den konfigurierten Variablennamen) und wird nie in der Config gespeichert. Der Workflow *Lokal* transkribiert immer lokal mit `faster-whisper`, auch wenn ein Cloud-Backend eingestellt ist.
 - **hotkey_mode**:
   - `toggle`: Einmal drücken startet, erneutes Drücken beendet.
   - `hold`: Aufnahme läuft solange der Hotkey gedrückt wird. Tastendrücke unter 150 ms werden verworfen; leere Aufnahmen kehren ohne dauerhaften Fehlerzustand zu Bereit zurück.
@@ -577,7 +577,7 @@ Der Einstellungs-Dialog enthält Spracherkennung, Text & KI, Allgemein und Updat
 - **tts_openai_api_key_env**: Umgebungsvariable für den Key von OpenAI Cloud-TTS, unabhängig vom LLM-Anbieter. Standard: `OPENAI_API_KEY`.
 - **llm_provider**: `openai` (Standard), `openrouter` oder `custom`.
 - **llm_base_url**: Eigene API-Base-URL. Leer = OpenAI-Standard. Für OpenRouter: `https://openrouter.ai/api/v1`.
-- **llm_model**: Modellname beim Anbieter, z. B. `gpt-4o-mini` (OpenAI) oder `openai/gpt-4o` (OpenRouter).
+- **llm_model**: Modellname beim Anbieter, z. B. `gpt-6-luna` (OpenAI) oder `openai/gpt-6-luna` (OpenRouter).
 - **autopaste**: Fügt per `ydotool` ein.
 - **paste_key_delay_ms**: Verzögerung in Millisekunden zwischen simulierten Tastenereignissen für Auto-Paste. Standard: `80`.
 - **audio_device**: Name der Audioquelle.
@@ -715,7 +715,10 @@ Das Original-Projekt ist ein experimentelles, nicht-kommerzielles Open-Source-Pr
   <sub>Erstellt mit ❤️ (und ein bisschen KI-Hilfe).</sub>
 </div>
 
-### Unveröffentlicht (auf `main` seit v0.9.1)
+### Release-Notizen (v0.9.2): Modell-Update
+
+- OpenAI schaltet `gpt-4o-mini` (14.01.2027) und `gpt-4o-transcribe` (26.02.2027) ab: Standard sind jetzt `gpt-6-luna` und `gpt-transcribe`, gespeicherte Auswahl wird migriert, Whisper-Modelle zeigen Größe und Verbrauch.
+- Neu seit v0.9.1:
 
 - Neu: Prompt-Generator, Agent starten (nur Kopieren), Diktat-Sammlungen, Befehle-Menü und Einstellungen exportieren/importieren; pro Benutzer läuft nur eine Instanz. Siehe [CHANGELOG.md](CHANGELOG.md).
 - Das Hauptfenster behält nach einer Aufnahme den gewählten Modus *Mit KI*, statt zurückzuspringen.

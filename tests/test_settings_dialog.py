@@ -154,7 +154,7 @@ def _fake_save_self(config_dir, preset_key, ui_language="de"):
         edit_api_key_value=_Edit(""),
         combo_llm_provider=_Combo(text="OpenRouter", data="openrouter"),
         edit_base_url=_Edit("https://openrouter.ai/api/v1"),
-        edit_llm_model=_Edit("openai/gpt-4o"),
+        edit_llm_model=_Edit("openai/gpt-6.2-sol"),
         combo_tone=_Combo(text="neutral", data="neutral"),
         combo_writing_preset=_Combo(text="E-Mail – formell", data=preset_key),
         edit_compose_custom_preset=_Edit(""),
@@ -196,7 +196,7 @@ def test_save_settings_persists_llm_provider_fields(tmp_path):
     reloaded = BlitztextConfig(config_dir=config_dir)
     assert reloaded.llm_provider == "openrouter"
     assert reloaded.llm_base_url == "https://openrouter.ai/api/v1"
-    assert reloaded.llm_model == "openai/gpt-4o"
+    assert reloaded.llm_model == "openai/gpt-6.2-sol"
 
 
 def test_save_settings_rejects_public_http_base_url_without_saving_or_accepting(tmp_path):

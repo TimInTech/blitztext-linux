@@ -172,7 +172,7 @@ class TestLLMProvider:
     def test_defaults(self, config):
         assert config.llm_provider == "openai"
         assert config.llm_base_url == ""
-        assert config.llm_model == "gpt-4o-mini"
+        assert config.llm_model == "gpt-6-luna"
 
     def test_valid_provider_is_accepted(self, config):
         config.llm_provider = "openrouter"
@@ -208,18 +208,18 @@ class TestLLMProvider:
             json.dumps({"llm_model": "   "}), encoding="utf-8"
         )
         loaded = BlitztextConfig(config_dir=config_dir)
-        assert loaded.llm_model == "gpt-4o-mini"
+        assert loaded.llm_model == "gpt-6-luna"
 
     def test_roundtrip_persists_provider_fields(self, config, config_dir):
         config.llm_provider = "openrouter"
         config.llm_base_url = "https://openrouter.ai/api/v1"
-        config.llm_model = "openai/gpt-4o"
+        config.llm_model = "openai/gpt-6.2-sol"
         config.save()
 
         loaded = BlitztextConfig(config_dir=config_dir)
         assert loaded.llm_provider == "openrouter"
         assert loaded.llm_base_url == "https://openrouter.ai/api/v1"
-        assert loaded.llm_model == "openai/gpt-4o"
+        assert loaded.llm_model == "openai/gpt-6.2-sol"
 
     def test_save_never_writes_api_key_with_provider_fields(self, config_dir):
         config = BlitztextConfig(config_dir=config_dir)
@@ -966,3 +966,22 @@ def test_default_config_dir_falls_back_to_home_config(monkeypatch, value):
     else:
         monkeypatch.setenv("XDG_CONFIG_HOME", value)
     assert BlitztextConfig().config_dir == Path.home() / ".config" / "blitztext-linux"
+
+
+class TestRetiredModelMigration:
+    def test_retired_chat_models_are_migrated(self, config_dir):
+        config_dir.mkdir(parents=True, exist_ok=True)
+        (config_dir / "config.json").write_text(json.dumps({
+            "llm_model": "gpt-4o-mini",
+            "openrouter_provider_model": "openai/gpt-4o-mini",
+        }), encoding="utf-8")
+        loaded = BlitztextConfig(config_dir=config_dir)
+        assert loaded.llm_model == "gpt-6-luna"
+        assert loaded.openrouter_provider_model == "openai/gpt-6-luna"
+
+    def test_custom_endpoint_model_is_kept(self, config_dir):
+        config_dir.mkdir(parents=True, exist_ok=True)
+        (config_dir / "config.json").write_text(json.dumps({
+            "llm_provider": "custom", "llm_model": "gpt-4o-mini",
+        }), encoding="utf-8")
+        assert BlitztextConfig(config_dir=config_dir).llm_model == "gpt-4o-mini"

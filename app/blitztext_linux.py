@@ -299,7 +299,7 @@ class SettingsDialog(QDialog):
             button.setAutoDefault(False)
             button.setChecked(name == self.config.model)
             button.setAccessibleName(t("settings.model_name").format(model=name))
-            button.setToolTip(t("settings.whisper_model.help"))
+            button.setToolTip(f'{t("settings.whisper_model.info." + name)}\n{t("settings.whisper_model.help")}')
             self.models.addButton(button)
             grid.addWidget(button, index // 4, index % 4)
 

@@ -45,7 +45,7 @@ DEFAULTS: dict[str, Any] = {
     "openrouter_provider_model": "",
     "llm_provider": "openai",
     "llm_base_url": "",
-    "llm_model": "gpt-4o-mini",
+    "llm_model": "gpt-6-luna",
     "dictation_cache_enabled": True,
     "pause_media": True,
     "ui_upgrade_hint_seen": False,
@@ -95,8 +95,24 @@ DEFAULTS: dict[str, Any] = {
 }
 DEFAULT_LLM_PROVIDER_MODELS = {
     "openai": DEFAULTS["llm_model"],
-    "openrouter": "openai/gpt-4o-mini",
+    "openrouter": "openai/gpt-6-luna",
 }
+
+# OpenAI shuts these chat models down on 2027-01-14 (replacement: gpt-6-luna).
+# Saved configs are migrated for the OpenAI and OpenRouter providers; a custom
+# endpoint may serve its own model of the same name, so it stays untouched.
+RETIRED_CHAT_MODELS = {"gpt-4o-mini", "gpt-4o", "gpt-4.1", "gpt-4.1-mini"}
+
+
+def migrate_retired_chat_model(model: str, provider: str) -> str:
+    if provider == "custom" or not isinstance(model, str):
+        return model
+    bare = model.strip()
+    prefix = "openai/" if bare.startswith("openai/") else ""
+    if bare[len(prefix):] in RETIRED_CHAT_MODELS:
+        return prefix + "gpt-6-luna"
+    return model
+
 
 VALID_MODELS = {"tiny", "base", "small", "medium", "large", "large-v2", "large-v3", "large-v3-turbo"}
 VALID_BACKENDS = {"openai-whisper", "faster-whisper", "openrouter", "openai-cloud"}
@@ -782,6 +798,12 @@ class BlitztextConfig:
             self._has_unsafe_llm_base_url = True
             logger.warning("Removed unsafe LLM base URL from configuration")
         self._data["llm_model"] = _normalize_model(self._data.get("llm_model", DEFAULTS["llm_model"]))
+        provider = self._data["llm_provider"]
+        self._data["llm_model"] = migrate_retired_chat_model(self._data["llm_model"], provider)
+        for key, owner in (("openai_provider_model", "openai"), ("openrouter_provider_model", "openrouter")):
+            value = self._data.get(key)
+            if isinstance(value, str):
+                self._data[key] = migrate_retired_chat_model(value, owner)
 
         if "workflows" not in self._data or not isinstance(self._data["workflows"], dict):
             self._data["workflows"] = {}
