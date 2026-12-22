@@ -264,11 +264,17 @@ class LLMService:
                 self.client = _NullLLMClient()
             else:
                 if self.api_key and self.api_key.strip():
-                    self.client = openai.OpenAI(
-                        api_key=self.api_key,
-                        base_url=self.base_url or None,
-                        max_retries=LLM_MAX_RETRIES,
-                    )
+                    try:
+                        self.client = openai.OpenAI(
+                            api_key=self.api_key,
+                            base_url=self.base_url or None,
+                            max_retries=LLM_MAX_RETRIES,
+                        )
+                    except Exception:
+                        # E.g. a missing CA bundle after a damaged .venv. Raising here
+                        # runs inside a Qt slot and would abort the whole app.
+                        logging.getLogger(__name__).exception("LLM client could not be created")
+                        self.client = _NullLLMClient()
                 else:
                     # Ohne API-Key keinen echten Client bauen: Neuere openai-Versionen
                     # werfen bereits im Konstruktor bei leerem Key. Der eigentliche
