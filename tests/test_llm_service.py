@@ -801,3 +801,17 @@ class TestDictationSafetyNet:
         # "das" -> "dass" is a correction the prompt asks for, not a lost word.
         self._reply(mock_client, "Dass")
         assert service.rewrite(WorkflowType.TEXT_IMPROVER, "das") == "Dass"
+
+
+def test_client_construction_failure_does_not_raise(monkeypatch):
+    """A broken openai client (e.g. missing CA bundle) must not abort the app."""
+    import openai
+
+    from app.llm_service import LLMService
+
+    def boom(*args, **kwargs):
+        raise FileNotFoundError(2, "No such file or directory")
+
+    monkeypatch.setattr(openai, "OpenAI", boom)
+    service = LLMService(api_key="sk-test-0123456789")
+    assert service.client is not None
