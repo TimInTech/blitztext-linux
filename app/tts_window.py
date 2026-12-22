@@ -63,6 +63,7 @@ from app.tts_cache import (
     wav_duration_ms,
 )
 from app.tts_player import SegmentPlayer, playback_command
+from app import tts_installer
 
 log = logging.getLogger(__name__)
 
@@ -134,6 +135,9 @@ def list_voices() -> list[tuple[str, str]]:
     if not VOICES_DIR.is_dir():
         return voices
     for f in sorted(VOICES_DIR.glob("*.onnx")):
+        # Playback needs the model and its configuration; a half download must not count.
+        if not f.with_name(f.name + ".json").is_file():
+            continue
         voices.append((f.name, str(f)))
     return voices
 
@@ -436,6 +440,41 @@ class _SynthesisWorker(QObject):
             self.finished.emit(self._generation)
 
 
+class _PiperSetupWorker(QObject):
+    """Installs piper-tts and the default voice off the GUI thread."""
+
+    progress = pyqtSignal(str, int, int)
+    succeeded = pyqtSignal()
+    failed = pyqtSignal(str)
+    cancelled = pyqtSignal()
+    finished = pyqtSignal()
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._cancel = False
+
+    def request_cancel(self) -> None:
+        self._cancel = True
+
+    @pyqtSlot()
+    def run(self) -> None:
+        try:
+            tts_installer.install_all(
+                tts_installer.default_venv_python(),
+                VOICES_DIR,
+                lambda: self._cancel,
+                lambda step, done, total: self.progress.emit(step, done, total),
+            )
+            self.succeeded.emit()
+        except tts_installer.InstallCancelled:
+            self.cancelled.emit()
+        except Exception as exc:  # shown to the user, never raised into Qt
+            log.exception("Piper setup failed")
+            self.failed.emit(str(exc))
+        finally:
+            self.finished.emit()
+
+
 class TtsWindow(QDialog):
     """Read aloud: text, voice settings, a full player with seeking and export.
 
@@ -458,6 +497,8 @@ class TtsWindow(QDialog):
         self.resize(720, 580)
 
         self._piper_path = _find_piper()
+        self._setup_thread: Optional[QThread] = None
+        self._setup_worker: Optional[_PiperSetupWorker] = None
         self._segments: list[Segment] = []
         self._keys: list[str] = []
         self._pinned_keys: list[str] = []
@@ -659,7 +700,12 @@ class TtsWindow(QDialog):
         self._btn_retry = self._make_button(t("tts.button.retry"), t("tts.button.retry"), "")
         self._btn_retry.clicked.connect(self._on_retry_clicked)
         self._btn_retry.hide()
+        self._btn_setup = self._make_button(
+            t("tts.setup.button"), t("tts.setup.button"), t("tts.setup.tooltip"))
+        self._btn_setup.clicked.connect(self._on_setup_clicked)
+        self._btn_setup.hide()
         status_row.addWidget(self._status_label, 1)
+        status_row.addWidget(self._btn_setup)
         status_row.addWidget(self._btn_retry)
         self._word_count_label = QLabel("")
         self._word_count_label.setObjectName("timeLabel")
@@ -1120,6 +1166,7 @@ class TtsWindow(QDialog):
             self._set_idle_status()
 
     def _set_idle_status(self) -> None:
+        self._refresh_setup_button()
         total = len(self._segments)
         cached = self._cached_count()
         if total and cached == total:
@@ -1626,10 +1673,106 @@ class TtsWindow(QDialog):
         _safe_unlink(self._export_source_temp)
         self._export_source_temp = None
 
+    # ------------------------------------------------------------ piper setup
+    def _setup_needed(self) -> bool:
+        return (
+            self._current_provider() == "piper"
+            and (not self._piper_path or not list_voices())
+        )
+
+    def _setup_running(self) -> bool:
+        return self._setup_thread is not None and self._setup_thread.isRunning()
+
+    def _refresh_setup_button(self) -> None:
+        if not hasattr(self, "_btn_setup"):
+            return
+        if self._setup_running():
+            self._btn_setup.setText(t("tts.setup.cancel"))
+            self._btn_setup.show()
+        else:
+            self._btn_setup.setText(t("tts.setup.button"))
+            self._btn_setup.setVisible(self._setup_needed())
+
+    def _on_setup_clicked(self) -> None:
+        if self._setup_running():
+            if self._setup_worker is not None:
+                self._setup_worker.request_cancel()
+            return
+        voice = tts_installer.DEFAULT_VOICE
+        answer = QMessageBox.question(
+            self,
+            t("tts.setup.confirm_title"),
+            t("tts.setup.confirm_message").format(voice=voice.label, mb=voice.approx_mb, dir=str(VOICES_DIR)),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        worker = _PiperSetupWorker()
+        thread = QThread()
+        worker.moveToThread(thread)
+        thread.started.connect(worker.run)
+        worker.progress.connect(self._on_setup_progress)
+        worker.succeeded.connect(self._on_setup_succeeded)
+        worker.failed.connect(self._on_setup_failed)
+        worker.cancelled.connect(self._on_setup_cancelled)
+        worker.finished.connect(thread.quit)
+        thread.finished.connect(self._on_setup_thread_finished)
+        self._setup_worker, self._setup_thread = worker, thread
+        self._progress.setRange(0, 0)
+        self._progress.show()
+        _set_status(self._status_label, t("tts.setup.running"), None)
+        self._refresh_setup_button()
+        thread.start()
+
+    def _on_setup_progress(self, step: str, done: int, total: int) -> None:
+        if total:
+            self._progress.setRange(0, total)
+            self._progress.setValue(done)
+            text = t("tts.setup.downloading").format(name=step, done=done // 1048576, total=total // 1048576)
+        else:
+            self._progress.setRange(0, 0)
+            text = t("tts.setup.running")
+        _set_status(self._status_label, text, None)
+
+    def _on_setup_succeeded(self) -> None:
+        self._piper_path = _find_piper()
+        self._populate_voices_after_setup()
+        _set_status(self._status_label, t("tts.setup.done"), "success")
+
+    def _on_setup_failed(self, message: str) -> None:
+        _set_status(self._status_label, t("tts.setup.failed").format(error=message), "error")
+
+    def _on_setup_cancelled(self) -> None:
+        _set_status(self._status_label, t("tts.setup.cancelled"), None)
+
+    def _on_setup_thread_finished(self) -> None:
+        thread = self._setup_thread
+        self._setup_thread = None
+        self._setup_worker = None
+        if thread is not None:
+            thread.deleteLater()
+        self._progress.hide()
+        self._refresh_setup_button()
+        self._update_controls()
+
+    def _populate_voices_after_setup(self) -> None:
+        self._on_provider_changed(self._provider_combo.currentIndex())
+
+    def _cancel_setup(self) -> None:
+        if self._setup_worker is not None:
+            self._setup_worker.request_cancel()
+        thread = self._setup_thread
+        if thread is not None and thread.isRunning():
+            # Keep the QThread referenced until it ends; destroying it while running aborts the app.
+            self._detached_threads.append(thread)
+            thread.finished.connect(lambda t_=thread: self._detached_threads.remove(t_) if t_ in self._detached_threads else None)
+
     # ------------------------------------------------------------ lifecycle
     def _shutdown_playback(self) -> None:
         """Stops processes and detaches the synthesis thread. Idempotent."""
         self._plan_timer.stop()
+        self._cancel_setup()
         self._cache.unpin(self._pinned_keys)
         self._pinned_keys = []
         self._player.stop()
