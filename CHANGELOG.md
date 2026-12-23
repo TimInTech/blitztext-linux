@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Details of the older releases are in the release notes at the end of
 [README.md](README.md).
 
+## [Unreleased]
+
+### Fixed
+
+- Local transcription failed with `open() got an unexpected keyword argument 'metadata_errors'`: PyAV 19 removed an argument that faster-whisper still passes. The installer, release dependencies and manual install steps now pin `av<19`.
+
 ## [0.9.2] - 2026-12-22
 
 ### Changed

@@ -16,7 +16,7 @@ import json
 from pathlib import Path
 import tarfile
 
-DEPENDENCIES = ['PyQt6', 'evdev', 'openai', 'openai-whisper', 'faster-whisper']
+DEPENDENCIES = ['PyQt6', 'evdev', 'openai', 'openai-whisper', 'faster-whisper', 'av<19']
 TORCH = 'torch'
 MAX_VERSION_LENGTH = 64
 
