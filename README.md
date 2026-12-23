@@ -709,6 +709,10 @@ The original project is an experimental, non-commercial open-source project unde
   <sub>Made with ❤️ (and a little AI help).</sub>
 </div>
 
+### Release notes (v0.9.3): Transcription fix
+
+- Local transcription works again: the installer and the update archive pin `av<19`, because PyAV 19 broke faster-whisper. Updating through *Settings → Updates* rebuilds the environment with the pin.
+
 ### Release notes (v0.9.2): Model refresh
 
 - OpenAI retires `gpt-4o-mini` (2027-01-14) and `gpt-4o-transcribe` (2027-02-26): the defaults are now `gpt-6-luna` and `gpt-transcribe`, saved choices are migrated, and Whisper models show size and usage.

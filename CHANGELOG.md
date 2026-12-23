@@ -8,6 +8,8 @@ Details of the older releases are in the release notes at the end of
 
 ## [Unreleased]
 
+## [0.9.3] - 2026-12-23
+
 ### Fixed
 
 - Local transcription failed with `open() got an unexpected keyword argument 'metadata_errors'`: PyAV 19 removed an argument that faster-whisper still passes. The installer, release dependencies and manual install steps now pin `av<19`.

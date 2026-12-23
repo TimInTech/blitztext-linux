@@ -710,6 +710,10 @@ Das Original-Projekt ist ein experimentelles, nicht-kommerzielles Open-Source-Pr
   <sub>Erstellt mit ❤️ (und ein bisschen KI-Hilfe).</sub>
 </div>
 
+### Release-Notizen (v0.9.3): Transkriptions-Fix
+
+- Die lokale Transkription funktioniert wieder: Installer und Update-Archiv fixieren `av<19`, weil PyAV 19 faster-whisper zerlegt hat. Ein Update über *Einstellungen → Updates* baut die Umgebung mit dieser Vorgabe neu auf.
+
 ### Release-Notizen (v0.9.2): Modell-Update
 
 - OpenAI schaltet `gpt-4o-mini` (14.01.2027) und `gpt-4o-transcribe` (26.02.2027) ab: Standard sind jetzt `gpt-6-luna` und `gpt-transcribe`, gespeicherte Auswahl wird migriert, Whisper-Modelle zeigen Größe und Verbrauch.
