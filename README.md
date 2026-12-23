@@ -457,10 +457,10 @@ python3 -m venv .venv
 source .venv/bin/activate
 pip install --upgrade pip
 pip install --index-url https://download.pytorch.org/whl/cpu torch
-pip install "PyQt6>=6.4.0" "evdev>=1.6.0" "openai>=1.55.3" "pytest>=7.3.2" openai-whisper faster-whisper "setuptools>=84.1.0"
+pip install "PyQt6>=6.4.0" "evdev>=1.6.0" "openai>=1.55.3" "pytest>=7.3.2" openai-whisper faster-whisper "av<19" "setuptools>=84.1.0"
 ```
 
-This is the same list `scripts/install.sh` uses. The minimum versions are the lowest ones that pass the test suite with `-W error::DeprecationWarning` (Python 3.12 and 3.14). `setuptools>=84.1.0` is needed because torch requires it from Python 3.12 and the PyTorch CPU index only offers an old version with known vulnerabilities. Older PyQt6 lacks `QFormLayout.setRowVisible`; older openai fails with current httpx (`unexpected keyword argument 'proxies'`). The tests mock transcription, so they set no minimum for `openai-whisper`, `faster-whisper` or `torch`.
+This is the same list `scripts/install.sh` uses. The minimum versions are the lowest ones that pass the test suite with `-W error::DeprecationWarning` (Python 3.12 and 3.14). `av<19` is needed because PyAV 19 removed an argument that faster-whisper still passes (local transcription fails with `open() got an unexpected keyword argument 'metadata_errors'`). `setuptools>=84.1.0` is needed because torch requires it from Python 3.12 and the PyTorch CPU index only offers an old version with known vulnerabilities. Older PyQt6 lacks `QFormLayout.setRowVisible`; older openai fails with current httpx (`unexpected keyword argument 'proxies'`). The tests mock transcription, so they set no minimum for `openai-whisper`, `faster-whisper` or `torch`.
 
 The manual route installs no systemd service; start the app with `./run.sh` (or set up your own unit based on `systemd/blitztext-linux.service`).
 
