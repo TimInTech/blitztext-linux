@@ -17,6 +17,7 @@ from PyQt6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFrame,
                              QVBoxLayout, QWidget)
 
 from app import theme
+from app.help_dialog import HelpDialog
 from app.i18n import t
 from app.llm_service import LLM_WORKFLOWS, WorkflowType
 from app.transcribe import (DEFAULT_OPENAI_CLOUD_TRANSCRIBE_MODEL,
@@ -460,6 +461,10 @@ class MainWindow(QWidget):
             self._open_settings,
         )
         header.addWidget(self._btn_settings)
+        self._btn_help = self._window_button(
+            "help", t("mainwindow.tooltip.help"), self._open_help
+        )
+        header.addWidget(self._btn_help)
         self._btn_minimize = self._window_button(
             "minimize", t("mainwindow.tooltip.minimize"), self.showMinimized
         )
@@ -628,7 +633,7 @@ class MainWindow(QWidget):
         order = (self._btn_toggle, self._hint_settings, self._understood, self._seg_local, self._seg_ai,
                  self._action_combo, self._preset_combo, self._btn_edit_text, self._btn_history,
                  self._btn_tts, self._btn_prompt, self._btn_dictation, self._btn_discard,
-                 self._btn_settings, self._btn_minimize,
+                 self._btn_settings, self._btn_help, self._btn_minimize,
                  self._btn_close)
         for first, second in zip(order, order[1:]):
             self.setTabOrder(first, second)
@@ -637,7 +642,7 @@ class MainWindow(QWidget):
     def retranslate_ui(self):
         for widget, key in (
             (self._btn_prompt, "prompt.entry.tip"),
-            (self._btn_settings, "mainwindow.tooltip.settings"),
+            (self._btn_settings, "mainwindow.tooltip.settings"), (self._btn_help, "mainwindow.tooltip.help"),
             (self._btn_close, "mainwindow.tooltip.close"), (self._btn_minimize, "mainwindow.tooltip.minimize"),
             (self._btn_edit_text, "mainwindow.tooltip.edit_text"), (self._btn_tts, "mainwindow.tooltip.tts"),
             (self._btn_dictation, "mainwindow.tooltip.dictation"), (self._understood, "button.dismiss"),
@@ -663,6 +668,14 @@ class MainWindow(QWidget):
         self._preset_combo.setItemText(self._preset_combo.count() - 1, t("compose.custom.edit"))
         for menu in (self._action_combo, self._preset_combo):
             menu.view().setMinimumWidth(menu.view().sizeHintForColumn(0) + 32)
+
+    def _open_help(self):
+        self._dismiss_hint()
+        config = getattr(self._controller, "config", None)
+        dialog = HelpDialog(
+            self, getattr(config, "transcription_hotkey", ""), getattr(config, "hotkey_mode", "hold")
+        )
+        dialog.exec()
 
     def _open_settings(self):
         self._dismiss_hint()
