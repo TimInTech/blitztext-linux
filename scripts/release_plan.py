@@ -10,14 +10,15 @@ from __future__ import annotations
 import argparse
 import ast
 from pathlib import Path
-import re
 
 
-def _parse(value: str) -> tuple[int, int, int]:
-    match = re.fullmatch(r'v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)', value)
-    if not match:
+def _parse(value: str) -> tuple[int, ...]:
+    parts = value.removeprefix('v').split('.')
+    if len(value) > 64 or len(parts) != 3 or not all(
+            part.isascii() and part.isdecimal() and (part == '0' or not part.startswith('0'))
+            for part in parts):
         raise ValueError(f'Not a stable numeric version: {value!r}')
-    return tuple(int(part) for part in match.groups())
+    return tuple(int(part) for part in parts)
 
 
 def app_version(source: Path) -> str:
@@ -30,10 +31,14 @@ def app_version(source: Path) -> str:
 
 
 def changelog_section(text: str, version: str) -> str:
-    match = re.search(rf'^## \[{re.escape(version)}\][^\n]*\n(.*?)(?=^## \[|\Z)', text, re.M | re.S)
-    if not match or not match.group(1).strip():
-        raise ValueError(f'CHANGELOG.md has no entries for {version}.')
-    return match.group(1).strip() + '\n'
+    lines = text.splitlines()
+    start = next((i for i, line in enumerate(lines) if line.startswith(f'## [{version}]')), None)
+    if start is not None:
+        end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith('## [')), len(lines))
+        section = '\n'.join(lines[start + 1:end]).strip()
+        if section:
+            return section + '\n'
+    raise ValueError(f'CHANGELOG.md has no entries for {version}.')
 
 
 def plan(source: Path, latest: str) -> tuple[bool, str, str]:
