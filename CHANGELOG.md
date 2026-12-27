@@ -12,6 +12,8 @@ Details of the older releases are in the release notes at the end of
 
 - **Help pop-up:** a question-mark button in the main window header explains each
   function, the configured record key and the keyboard shortcuts (German and English).
+- **Audio import in the reader window:** an "Import audio …" button and drag and drop
+  in the read-aloud window open the same import dialog as the main window.
 
 ## [0.9.3] - 2026-12-23
 
