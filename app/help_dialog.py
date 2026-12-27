@@ -1,14 +1,13 @@
 """Short "what can this tool do" pop-up opened from the question mark in the main window."""
 from __future__ import annotations
 
-import re
-
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
     QDialog, QDialogButtonBox, QFrame, QGridLayout, QLabel, QScrollArea, QVBoxLayout, QWidget,
 )
 
 from app import theme
+from app.hotkey_service import hotkey_display_name
 from app.i18n import t
 
 # (i18n key suffix, shortcut text or "") in display order. Texts live in i18n.
@@ -22,15 +21,13 @@ _SHORTCUTS = (
 )
 
 
-def record_key_label(key: str, mode: str) -> str:
-    """Readable name of the global record hotkey, e.g. KEY_LEFTALT -> 'Alt (left)'."""
-    name = key.removeprefix("KEY_")
-    match = re.fullmatch(r"(LEFT|RIGHT)(ALT|CTRL|SHIFT|META)", name)
-    if match:
-        side = t("help.key.left" if match.group(1) == "LEFT" else "help.key.right")
-        label = f"{match.group(2).capitalize()} ({side})"
-    else:
-        label = name.replace("_", " ").title()
+def record_key_label(key: str) -> str:
+    """Name of the global record hotkey as in the tray menu, plus the side where it matters."""
+    label = hotkey_display_name(key)
+    if key in ("KEY_LEFTALT", "KEY_LEFTCTRL"):
+        return f"{label} ({t('help.key.left')})"
+    if key == "KEY_RIGHTCTRL":
+        return f"{label} ({t('help.key.right')})"
     return label
 
 
@@ -53,7 +50,7 @@ class HelpDialog(QDialog):
         row = 0
         if hotkey:
             mode_text = t("help.mode.hold" if hotkey_mode == "hold" else "help.mode.toggle")
-            row = self._add_row(grid, row, record_key_label(hotkey, hotkey_mode),
+            row = self._add_row(grid, row, record_key_label(hotkey),
                                 t("help.hotkey").format(mode=mode_text))
         for key in _FEATURES:
             row = self._add_row(grid, row, t(f"help.feature.{key}.name"), t(f"help.feature.{key}.text"))

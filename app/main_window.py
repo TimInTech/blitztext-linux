@@ -676,6 +676,7 @@ class MainWindow(QWidget):
             self, getattr(config, "transcription_hotkey", ""), getattr(config, "hotkey_mode", "hold")
         )
         dialog.exec()
+        dialog.deleteLater()
 
     def _open_settings(self):
         self._dismiss_hint()

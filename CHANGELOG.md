@@ -8,6 +8,11 @@ Details of the older releases are in the release notes at the end of
 
 ## [Unreleased]
 
+### Added
+
+- **Help pop-up:** a question-mark button in the main window header explains each
+  function, the configured record key and the keyboard shortcuts (German and English).
+
 ## [0.9.3] - 2026-12-23
 
 ### Fixed

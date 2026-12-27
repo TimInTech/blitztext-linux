@@ -322,6 +322,7 @@ The main window is a compact, frameless desktop widget with a consistent dark lo
   - **Prompt button** (chat bubble with a prompt sign): Opens the [prompt generator](#prompt-generator) (<kbd>Ctrl</kbd>+<kbd>P</kbd>).
 - **Collect switch** collects dictations; the arrow next to it picks a [collection](#dictation-collections). During recording, Discard takes its place.
 - **Settings gear** – Speech Recognition contains the backend, Whisper model and language. For larger models, confirm the potential download when saving. Text & AI contains the provider, model name, endpoint and key variable. Switching providers requires the matching key. Test connection sends fixed test text to the selected provider and may incur charges.
+- **Help button** (question mark) – Short overview of the functions, your record key and the keyboard shortcuts.
 
 *The widget opens at startup, via the tray entry **Show window**, or by clicking the tray icon. Closing only hides the widget — the app keeps running in the background tray.*
 

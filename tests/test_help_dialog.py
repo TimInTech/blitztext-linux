@@ -18,8 +18,11 @@ def _lang():
 
 
 def test_record_key_label():
-    assert record_key_label("KEY_LEFTALT", "hold") == "Alt (links)"
-    assert record_key_label("KEY_F9", "toggle") == "F9"
+    set_language("de")
+    assert record_key_label("KEY_LEFTALT") == "Alt (links)"
+    assert record_key_label("KEY_RIGHTCTRL") == "Ctrl (rechts)"
+    assert record_key_label("KEY_RIGHTALT") == "AltGr"
+    assert record_key_label("KEY_SCROLLLOCK") == "Scroll Lock"
 
 
 @pytest.mark.parametrize("lang", LANGUAGES)
@@ -41,3 +44,26 @@ def test_dialog_builds(qapp):
     texts = " ".join(label.text() for label in dialog.findChildren(QLabel))
     assert "Ctrl+E" in texts and "Alt (links)" in texts
     dialog.deleteLater()
+
+
+def test_main_window_button_opens_help_with_configured_key(qapp, tmp_path, monkeypatch):
+    from unittest.mock import Mock
+
+    from PyQt6.QtWidgets import QLabel
+
+    from app.config import Config
+    from app.main_window import MainWindow
+
+    config = Config(tmp_path)
+    config.transcription_hotkey = "KEY_RIGHTALT"
+    config.hotkey_mode = "toggle"
+    shown = []
+    monkeypatch.setattr(
+        HelpDialog, "exec",
+        lambda self: shown.append(" ".join(label.text() for label in self.findChildren(QLabel))),
+    )
+    window = MainWindow(Mock(config=config))
+    window._btn_help.click()
+    assert len(shown) == 1
+    assert "AltGr" in shown[0]
+    window.deleteLater()
