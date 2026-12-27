@@ -656,6 +656,13 @@ def create_ui_icon(name: str, color: str = APP_TEXT_DIM, size: int = 22) -> QIco
             start = QPointF(center + dx * .73, center + dy * .73)
             end = QPointF(center + dx, center + dy)
             painter.drawLine(start, end)
+    elif name == "help":
+        painter.drawEllipse(QRectF(3, 3, 16, 16))
+        path = QPainterPath(QPointF(8.6, 9))
+        path.cubicTo(8.6, 5.6, 13.4, 5.6, 13.4, 8.8)
+        path.cubicTo(13.4, 10.8, 11, 10.8, 11, 12.8)
+        painter.drawPath(path)
+        painter.drawPoint(QPointF(11, 15.6))
     elif name == "minimize":
         painter.drawLine(QPointF(22 * .28, center), QPointF(22 * .72, center))
     elif name == "close":

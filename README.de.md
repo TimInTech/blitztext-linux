@@ -323,6 +323,7 @@ Das Hauptfenster ist ein kompaktes, rahmenloses Desktop-Widget mit einheitlicher
   - **Prompt-Button** (Sprechblase mit Prompt-Zeichen): Öffnet den [Prompt-Generator](#prompt-generator) (<kbd>Strg</kbd>+<kbd>P</kbd>).
 - **Sammel-Schalter** sammelt Diktate; der Pfeil daneben wählt eine [Sammlung](#diktat-sammlungen). Während der Aufnahme kannst du das Diktat an derselben Stelle verwerfen.
 - **Zahnrad** – Unter „Spracherkennung“ wählst du Backend, Whisper-Modell und Sprache. Bei größeren Modellen bestätigst du den möglichen Download beim Speichern. „Text & KI“ enthält Anbieter, Modellname, Endpunkt und Schlüsselvariable. Ein Wechsel erfordert den passenden Schlüssel. „Verbindung testen“ sendet einen festen Testtext an den ausgewählten Anbieter und kann Kosten verursachen.
+- **Hilfe-Knopf** (Fragezeichen) – Kurzer Überblick über die Funktionen, deine Aufnahme-Taste und die Tastenkürzel.
 
 *Das Widget öffnet sich beim Start sowie über den Tray-Eintrag **Fenster anzeigen** oder einen Klick auf das Tray-Icon. Schließen blendet das Widget aus — die App läuft im Hintergrund im Tray weiter.*
 
