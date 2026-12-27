@@ -710,6 +710,11 @@ The original project is an experimental, non-commercial open-source project unde
   <sub>Made with ❤️ (and a little AI help).</sub>
 </div>
 
+### Release notes (v0.9.4): Help and audio import
+
+- A question-mark button in the main window opens a short overview of the functions, your record key and the shortcuts.
+- The read-aloud window can import audio files, with a button or by drag and drop, and turn them into text locally.
+
 ### Release notes (v0.9.3): Transcription fix
 
 - Local transcription works again: the installer and the update archive pin `av<19`, because PyAV 19 broke faster-whisper. Updating through *Settings → Updates* rebuilds the environment with the pin.

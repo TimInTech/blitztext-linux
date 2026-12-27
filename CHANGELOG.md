@@ -8,6 +8,8 @@ Details of the older releases are in the release notes at the end of
 
 ## [Unreleased]
 
+## [0.9.4] - 2026-12-27
+
 ### Added
 
 - **Help pop-up:** a question-mark button in the main window header explains each
