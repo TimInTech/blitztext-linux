@@ -83,6 +83,9 @@ VENV_DIR="${BLITZTEXT_DIR}/.venv"
 SYSTEMD_USER_DIR="${HOME}/.config/systemd/user"
 SERVICE_SRC="${BLITZTEXT_DIR}/systemd/blitztext-linux.service"
 SERVICE_DST="${SYSTEMD_USER_DIR}/blitztext-linux.service"
+DESKTOP_SRC="${BLITZTEXT_DIR}/packaging/blitztext-linux.desktop"
+ICON_SRC="${BLITZTEXT_DIR}/app/assets/blitztext-linux.svg"
+DATA_HOME_DIR="${XDG_DATA_HOME:-${HOME}/.local/share}"
 
 ydotoold_socket_path() {
     echo "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/.ydotool_socket"
@@ -137,6 +140,7 @@ check_host_prerequisites() {
 
     HOTKEY_ENABLED=1
     resolve_hotkey_mode
+    resolve_tts_mode
     if [[ "${HOTKEY_ENABLED}" -eq 1 ]]; then
         ok "Betriebsmodus: Globale Hotkeys via evdev/input."
     else
@@ -229,6 +233,8 @@ setup_python_runtime() {
     # setuptools: torch verlangt es ab Python 3.12; der PyTorch-CPU-Index liefert
     # nur 78.1.0 mit bekannten Schwachstellen (PYSEC-2025-49, GHSA-xmj3-9gf7-h52w),
     # deshalb hier explizit eine behobene Version von PyPI.
+    # av<19: faster-whisper ruft av.open(metadata_errors=...) auf, das PyAV 19 entfernt hat
+    # ("open() got an unexpected keyword argument 'metadata_errors'").
     PIP_PACKAGES=(
         "PyQt6>=6.4.0"
         "evdev>=1.6.0"
@@ -236,6 +242,7 @@ setup_python_runtime() {
         "pytest>=7.3.2"
         openai-whisper
         faster-whisper
+        "av<19"
         "setuptools>=84.1.0"
     )
     info "Installiere pip-Pakete: ${PIP_PACKAGES[*]} ..."
@@ -327,6 +334,26 @@ install_app_service() {
     fi
 }
 
+# ─── Desktop-Eintrag + Icon (Dock/Alt-Tab zeigen Name und Logo) ──────────────
+install_desktop_entry() {
+    step "Desktop-Eintrag und Icon installieren"
+
+    if [[ ! -f "${DESKTOP_SRC}" || ! -f "${ICON_SRC}" ]]; then
+        warn "Desktop-Datei oder Icon fehlt im Repository; übersprungen."
+        return 0
+    fi
+
+    local apps_dir="${DATA_HOME_DIR}/applications"
+    local icon_root="${DATA_HOME_DIR}/icons/hicolor"
+    mkdir -p "${apps_dir}" "${icon_root}/scalable/apps"
+    sed "s|%BLITZTEXT_DIR%|${BLITZTEXT_DIR}|g" "${DESKTOP_SRC}" > "${apps_dir}/blitztext-linux.desktop"
+    cp "${ICON_SRC}" "${icon_root}/scalable/apps/blitztext-linux.svg"
+    gtk-update-icon-cache -q -t -f "${icon_root}" 2>/dev/null || true
+    update-desktop-database -q "${apps_dir}" 2>/dev/null || true
+    done_add "Desktop-Eintrag und Icon installiert nach ${DATA_HOME_DIR}"
+    ok "Desktop-Eintrag und Icon installiert."
+}
+
 # ─── Abschluss: Zusammenfassung ──────────────────────────────────────────────
 print_summary() {
     echo ""
@@ -384,13 +411,75 @@ print_summary() {
     echo ""
 }
 
+# ─── Vorlese-Engine (Piper) optional ─────────────────────────────────────────
+TTS_VOICE_NAME="de_DE-thorsten-medium"
+TTS_VOICE_URL="https://huggingface.co/rhasspy/piper-voices/resolve/main/de/de_DE/thorsten/medium"
+TTS_VOICES_DIR="${HOME}/.local/share/piper-voices"
+
+resolve_tts_mode() {
+    if [[ -n "${BLITZTEXT_TTS+x}" ]]; then
+        case "${BLITZTEXT_TTS}" in
+            0) TTS_ENABLED=0; return ;;
+            1) TTS_ENABLED=1; return ;;
+            *) die "BLITZTEXT_TTS muss 0 oder 1 sein (aktuell: ${BLITZTEXT_TTS})." ;;
+        esac
+    fi
+    if [[ ! -t 0 ]]; then
+        TTS_ENABLED=1
+        return
+    fi
+    echo ""
+    echo -e "${BOLD}Vorlese-Engine (Piper) installieren?${RESET}"
+    echo "  Lokales Vorlesen mit der deutschen Stimme Thorsten, ca. 80 MB Download."
+    echo "  Alternativ später in der App: Vorlesen > \"Piper und Stimme herunterladen\"."
+    read -r -p "Installieren? [J/n]: " tts_choice
+    case "${tts_choice:-j}" in
+        j|J|y|Y|ja|Ja) TTS_ENABLED=1 ;;
+        n|N|nein|Nein) TTS_ENABLED=0 ;;
+        *) die "Ungültige Auswahl: ${tts_choice}" ;;
+    esac
+}
+
+install_tts_engine() {
+    step "Vorlese-Engine (Piper) einrichten"
+    if [[ "${TTS_ENABLED}" -ne 1 ]]; then
+        info "Übersprungen. Nachträglich: App > Vorlesen > \"Piper und Stimme herunterladen\" oder BLITZTEXT_TTS=1 bash scripts/install.sh"
+        return
+    fi
+    if [[ ! -x "${VENV_DIR}/bin/piper" ]]; then
+        info "Installiere piper-tts ..."
+        "${VENV_DIR}/bin/pip" install --quiet --no-cache-dir piper-tts
+        done_add "piper-tts installiert"
+    fi
+    mkdir -p "${TTS_VOICES_DIR}"
+    local ext
+    for ext in onnx onnx.json; do
+        local target="${TTS_VOICES_DIR}/${TTS_VOICE_NAME}.${ext}"
+        if [[ -s "${target}" ]]; then
+            continue
+        fi
+        info "Lade Stimme ${TTS_VOICE_NAME}.${ext} ..."
+        if curl -fL --silent --show-error -o "${target}.part" "${TTS_VOICE_URL}/${TTS_VOICE_NAME}.${ext}"; then
+            mv "${target}.part" "${target}"
+        else
+            rm -f "${target}.part"
+            warn "Stimme konnte nicht geladen werden. Später in der App nachholen."
+            return
+        fi
+    done
+    done_add "Piper-Stimme ${TTS_VOICE_NAME} installiert"
+    ok "Piper und Stimme bereit."
+}
+
 main() {
     check_host_prerequisites
     install_host_packages
     setup_python_runtime
+    install_tts_engine
     configure_input_group
     configure_ydotool_service
     install_app_service
+    install_desktop_entry
     print_summary
 }
 

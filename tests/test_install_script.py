@@ -101,6 +101,8 @@ def _run_script(
             "PATH": f"{stub_bin}{os.pathsep}{env['PATH']}",
         }
     )
+    # Keep the suite network-free: no Piper/voice download unless a test asks for it.
+    env["BLITZTEXT_TTS"] = "0"
     if extra_env:
         env.update(extra_env)
     command = [BASH, str(script_path)]

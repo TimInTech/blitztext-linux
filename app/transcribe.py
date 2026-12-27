@@ -30,8 +30,8 @@ VALID_MODEL_NAMES = {
     "large", "large-v2", "large-v3", "large-v3-turbo",
 }
 VALID_BACKENDS = {"openai-whisper", "faster-whisper", "openrouter", "openai-cloud"}
-DEFAULT_OPENROUTER_TRANSCRIBE_MODEL = "openai/gpt-4o-transcribe"
-DEFAULT_OPENAI_CLOUD_TRANSCRIBE_MODEL = "gpt-4o-transcribe"
+DEFAULT_OPENROUTER_TRANSCRIBE_MODEL = "openai/gpt-transcribe"
+DEFAULT_OPENAI_CLOUD_TRANSCRIBE_MODEL = "gpt-transcribe"
 _OPENROUTER_TRANSCRIPTIONS_URL = "https://openrouter.ai/api/v1/audio/transcriptions"
 _CLOUD_REQUEST_TIMEOUT = 45.0
 # A WAV with only its header carries no samples (e.g. an accidental short press).
@@ -339,8 +339,18 @@ def _transcribe_faster(
     return " ".join(parts).strip()
 
 
+# OpenAI shuts these transcription models down on 2027-02-26.
+RETIRED_TRANSCRIBE_MODELS = {"gpt-4o-transcribe", "gpt-4o-mini-transcribe", "gpt-4o-transcribe-diarize", "whisper-1"}
+
+
+def _retire(model: str) -> str:
+    prefix, _, bare = model.rpartition("/")
+    return f"{prefix}/gpt-transcribe" if prefix and bare in RETIRED_TRANSCRIBE_MODELS else (
+        "gpt-transcribe" if model in RETIRED_TRANSCRIBE_MODELS else model)
+
+
 def _resolve_openrouter_model(model_name: str) -> str:
-    cleaned = (model_name or "").strip()
+    cleaned = _retire((model_name or "").strip())
     if not cleaned or cleaned in VALID_MODEL_NAMES:
         return DEFAULT_OPENROUTER_TRANSCRIBE_MODEL
     if "/" not in cleaned:
@@ -349,7 +359,7 @@ def _resolve_openrouter_model(model_name: str) -> str:
 
 
 def _resolve_openai_cloud_model(model_name: str) -> str:
-    cleaned = (model_name or "").strip()
+    cleaned = _retire((model_name or "").strip())
     if not cleaned or cleaned in VALID_MODEL_NAMES:
         return DEFAULT_OPENAI_CLOUD_TRANSCRIBE_MODEL
     if cleaned.startswith("openai/"):
@@ -454,7 +464,11 @@ def _transcribe_openai_cloud(
     kwargs: dict[str, Any] = {"model": target_model}
     norm_lang = _normalize_language(language)
     if norm_lang:
-        kwargs["language"] = norm_lang
+        if target_model.startswith("gpt-transcribe"):
+            # gpt-transcribe takes a list of languages and rejects both fields together.
+            kwargs["extra_body"] = {"languages": [norm_lang]}
+        else:
+            kwargs["language"] = norm_lang
     if hint:
         kwargs["prompt"] = hint
 

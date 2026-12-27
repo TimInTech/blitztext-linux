@@ -10,8 +10,31 @@ Details of the older releases are in the release notes at the end of
 
 ### Added
 
+- **Help pop-up:** a question-mark button in the main window header explains each
+  function, the configured record key and the keyboard shortcuts (German and English).
 - **Audio import in the reader window:** an "Import audio …" button and drag and drop
   in the read-aloud window open the same import dialog as the main window.
+
+## [0.9.3] - 2026-12-23
+
+### Fixed
+
+- Local transcription failed with `open() got an unexpected keyword argument 'metadata_errors'`: PyAV 19 removed an argument that faster-whisper still passes. The installer, release dependencies and manual install steps now pin `av<19`.
+
+## [0.9.2] - 2026-12-22
+
+### Changed
+
+- **OpenAI model retirement:** the default chat model is now `gpt-6-luna`
+  (OpenAI and OpenRouter) because OpenAI retires `gpt-4o-mini` on 2027-01-14;
+  saved `gpt-4o-mini`, `gpt-4o`, `gpt-4.1` and `gpt-4.1-mini` choices are
+  migrated automatically (custom endpoints are left alone). Cloud transcription
+  uses `gpt-transcribe` instead of `gpt-4o-transcribe` (retired 2027-02-26).
+  `gpt-6` models are called without a temperature, which they reject.
+- Whisper model buttons and the model help now state size and resource usage.
+
+### Added
+
 - **Prompt generator:** turns a dictated or pasted task into an editable prompt
   for Claude Code, OpenAI Codex, Google Antigravity, Gemini / AI Studio, Hermes
   Agent or a generic target. Modes *Improve*, *Shorten* and *Open*, optional

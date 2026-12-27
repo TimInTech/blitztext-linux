@@ -727,9 +727,15 @@ class TestOriginalBlitztextParameters:
             (WorkflowType.DAMPF_ABLASSEN, 0.4),
         ],
     )
-    def test_workflow_temperature(self, service, mock_client, workflow, temperature):
+    def test_workflow_temperature(self, mock_client, workflow, temperature):
+        service = LLMService(api_key=DUMMY_API_KEY, client=mock_client, model="gpt-4o-mini")
         service.rewrite(workflow, RAW_TRANSCRIPT)
         assert mock_client.chat.completions.create.call_args.kwargs["temperature"] == temperature
+
+    def test_gpt6_models_get_no_temperature(self, mock_client):
+        svc = LLMService(api_key=DUMMY_API_KEY, client=mock_client, model="gpt-6-luna")
+        svc.rewrite(WorkflowType.TEXT_IMPROVER, RAW_TRANSCRIPT)
+        assert "temperature" not in mock_client.chat.completions.create.call_args.kwargs
 
     def test_standard_prompt_preserves_wording(self, service):
         prompt = service.build_system_prompt(WorkflowType.TEXT_IMPROVER)

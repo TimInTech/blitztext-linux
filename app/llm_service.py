@@ -372,14 +372,18 @@ class LLMService:
 
     def _chat_completion(self, system: str, user: str, temperature: float = _TEMPERATURE_REWRITE) -> str:
         """Führt den Chat-Completion-Aufruf aus; gemeinsamer Pfad aller Workflows."""
+        kwargs: dict = {}
+        # The gpt-6 family rejects sampling parameters at its default reasoning effort.
+        if "gpt-6" not in self.model:
+            kwargs["temperature"] = temperature
         response = self.client.chat.completions.create(
             model=self.model,
             messages=[
                 {"role": "system", "content": system},
                 {"role": "user", "content": user.strip()},
             ],
-            temperature=temperature,
             timeout=LLM_REQUEST_TIMEOUT,
+            **kwargs,
         )
         content = response.choices[0].message.content
         if content is None:

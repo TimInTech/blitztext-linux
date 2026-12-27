@@ -1,7 +1,7 @@
 # Audio import
 
-Drop audio files (`.ogg`, `.opus`, `.m4a`, `.mp3`, `.wav`) onto the main window.
-They are transcribed locally, one after another, and joined into one text
+Drop audio files (`.ogg`, `.opus`, `.m4a`, `.mp3`, `.wav`) onto the main window
+or the read-aloud window, or choose them there with **Import audio …**. They are transcribed locally, one after another, and joined into one text
 without AI processing. Up to 50 files of at most 100 MiB each. The list can be
 reordered before transcription starts.
 

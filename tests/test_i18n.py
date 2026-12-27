@@ -83,8 +83,6 @@ class TestTranslations:
             "tts.button.speak",
             "tts.button.export",
             "tts.error.piper_not_found",
-            "tts.error.openai_not_available",
-            "tts.consent.message",
             "history.header",
             "history.tooltip.copy",
             "history.button.merge",

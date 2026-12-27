@@ -53,6 +53,7 @@ from app.transcribe import transcribe
 from app.transcript_cleanup import clean_transcript
 from app.paste_service import PasteService
 from app import focus_service, media_control, secret_store
+from app.desktop_entry import DESKTOP_FILE_NAME, ensure_desktop_entry
 from app.dictation_cache import DictationCache
 from app.feature_settings import FeatureSettings
 from app.note_collections import sanitize_name, store_from_settings
@@ -299,7 +300,7 @@ class SettingsDialog(QDialog):
             button.setAutoDefault(False)
             button.setChecked(name == self.config.model)
             button.setAccessibleName(t("settings.model_name").format(model=name))
-            button.setToolTip(t("settings.whisper_model.help"))
+            button.setToolTip(f'{t("settings.whisper_model.info." + name)}\n{t("settings.whisper_model.help")}')
             self.models.addButton(button)
             grid.addWidget(button, index // 4, index % 4)
 
@@ -2382,7 +2383,8 @@ class BlitztextApp(QObject):
     def _import_audio_from_tts(self, urls) -> None:
         from app.import_dialog import ImportDialog
 
-        ImportDialog(urls, self, self._tts_window).show()
+        # The reader window is destroyed on close; the main window outlives a running import.
+        ImportDialog(urls, self, self._ensure_main_window()).show()
 
     def show_prompt_window(self, text: str = "") -> None:
         if self._prompt_window is None:
@@ -2645,7 +2647,10 @@ def main() -> int:
         return 1
 
     app.setApplicationName(t("app.name"))
+    # Wayland shells match windows to the .desktop file via the app_id.
+    app.setDesktopFileName(os.environ.get("FLATPAK_ID") or DESKTOP_FILE_NAME)
     app.setQuitOnLastWindowClosed(False)
+    ensure_desktop_entry(theme.ASSETS_DIR / "blitztext-linux.svg")
 
     # Central design system and branded application icon.
     try:

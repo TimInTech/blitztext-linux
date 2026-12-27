@@ -71,7 +71,7 @@ def test_select_and_navigate(panel):
         assert target.hasFocus()
     QTest.keyClick(w._seg_ai, Qt.Key.Key_Return)
     for target in [w._action_combo, w._preset_combo, w._btn_edit_text,
-                   w._btn_history, w._btn_tts, w._btn_prompt, w._btn_dictation, w._btn_settings,
+                   w._btn_history, w._btn_tts, w._btn_prompt, w._btn_dictation, w._btn_settings, w._btn_help,
                    w._btn_minimize, w._btn_close, w._btn_toggle]:
         QTest.keyClick(w.focusWidget(), Qt.Key.Key_Tab)
         assert target.hasFocus(), target.objectName()
@@ -83,7 +83,7 @@ def test_cloud_route_is_explicit(panel):
     panel._controller.config.backend = "openrouter"
     panel.update_state("RECORDING", WorkflowType.TRANSCRIPTION, None)
     assert panel._hotkey_route.isVisible() and "Cloud · OpenRouter" in panel._hotkey_route.text()
-    assert "openai/gpt-4o-transcribe" in panel._route.toolTip()
+    assert "openai/gpt-transcribe" in panel._route.toolTip()
     assert not panel._seg_local.isVisible()
     panel.update_state("TRANSCRIBING", WorkflowType.TRANSCRIPTION, None)
     assert panel._hotkey_route.isVisible()
