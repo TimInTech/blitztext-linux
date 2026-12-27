@@ -459,10 +459,10 @@ python3 -m venv .venv
 source .venv/bin/activate
 pip install --upgrade pip
 pip install --index-url https://download.pytorch.org/whl/cpu torch
-pip install "PyQt6>=6.4.0" "evdev>=1.6.0" "openai>=1.55.3" "pytest>=7.3.2" openai-whisper faster-whisper "setuptools>=84.1.0"
+pip install "PyQt6>=6.4.0" "evdev>=1.6.0" "openai>=1.55.3" "pytest>=7.3.2" openai-whisper faster-whisper "av<19" "setuptools>=84.1.0"
 ```
 
-Das ist dieselbe Liste wie in `scripts/install.sh`. Die Mindestversionen sind die niedrigsten, mit denen die Testsuite mit `-W error::DeprecationWarning` besteht (Python 3.12 und 3.14). `setuptools>=84.1.0` ist nötig, weil torch es ab Python 3.12 verlangt und der PyTorch-CPU-Index nur eine alte Version mit bekannten Schwachstellen liefert. Älterem PyQt6 fehlt `QFormLayout.setRowVisible`; älteres openai scheitert am aktuellen httpx (`unexpected keyword argument 'proxies'`). Die Tests mocken die Transkription und legen deshalb kein Minimum für `openai-whisper`, `faster-whisper` oder `torch` fest.
+Das ist dieselbe Liste wie in `scripts/install.sh`. Die Mindestversionen sind die niedrigsten, mit denen die Testsuite mit `-W error::DeprecationWarning` besteht (Python 3.12 und 3.14). `av<19` ist nötig, weil PyAV 19 ein Argument entfernt hat, das faster-whisper noch übergibt (lokale Transkription scheitert mit `open() got an unexpected keyword argument 'metadata_errors'`). `setuptools>=84.1.0` ist nötig, weil torch es ab Python 3.12 verlangt und der PyTorch-CPU-Index nur eine alte Version mit bekannten Schwachstellen liefert. Älterem PyQt6 fehlt `QFormLayout.setRowVisible`; älteres openai scheitert am aktuellen httpx (`unexpected keyword argument 'proxies'`). Die Tests mocken die Transkription und legen deshalb kein Minimum für `openai-whisper`, `faster-whisper` oder `torch` fest.
 
 Die manuelle Installation richtet keinen systemd-Dienst ein; starte die App mit `./run.sh` (oder baue dir eine eigene Unit nach `systemd/blitztext-linux.service`).
 
@@ -709,6 +709,10 @@ Das Original-Projekt ist ein experimentelles, nicht-kommerzielles Open-Source-Pr
 <div align="center">
   <sub>Erstellt mit ❤️ (und ein bisschen KI-Hilfe).</sub>
 </div>
+
+### Release-Notizen (v0.9.3): Transkriptions-Fix
+
+- Die lokale Transkription funktioniert wieder: Installer und Update-Archiv fixieren `av<19`, weil PyAV 19 faster-whisper zerlegt hat. Ein Update über *Einstellungen → Updates* baut die Umgebung mit dieser Vorgabe neu auf.
 
 ### Release-Notizen (v0.9.2): Modell-Update
 

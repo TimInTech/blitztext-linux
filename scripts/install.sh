@@ -233,6 +233,8 @@ setup_python_runtime() {
     # setuptools: torch verlangt es ab Python 3.12; der PyTorch-CPU-Index liefert
     # nur 78.1.0 mit bekannten Schwachstellen (PYSEC-2025-49, GHSA-xmj3-9gf7-h52w),
     # deshalb hier explizit eine behobene Version von PyPI.
+    # av<19: faster-whisper ruft av.open(metadata_errors=...) auf, das PyAV 19 entfernt hat
+    # ("open() got an unexpected keyword argument 'metadata_errors'").
     PIP_PACKAGES=(
         "PyQt6>=6.4.0"
         "evdev>=1.6.0"
@@ -240,6 +242,7 @@ setup_python_runtime() {
         "pytest>=7.3.2"
         openai-whisper
         faster-whisper
+        "av<19"
         "setuptools>=84.1.0"
     )
     info "Installiere pip-Pakete: ${PIP_PACKAGES[*]} ..."
