@@ -1,0 +1,63 @@
+name: Publish new version
+
+# Publishes a release when main carries a higher app.__version__ than the latest
+# release and CI passed for exactly that commit. Other merges change nothing.
+# The release goes public only after both updater assets are attached.
+on:
+  workflow_run:
+    workflows: ["BlitztextLinux CI"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: auto-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Compare application version with the latest release
+        id: plan
+        run: |
+          latest="$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)"
+          python scripts/release_plan.py --latest "$latest" --notes notes.md >> "$GITHUB_OUTPUT"
+      - name: Build and check updater archive
+        if: steps.plan.outputs.release == 'true'
+        env:
+          TAG: ${{ steps.plan.outputs.tag }}
+        run: |
+          python scripts/build_release.py --tag "$TAG" --output dist
+          cd dist && sha256sum --check *.sha256
+      - name: Publish release with assets
+        if: steps.plan.outputs.release == 'true'
+        env:
+          TAG: ${{ steps.plan.outputs.tag }}
+        run: |
+          if gh api "repos/$GH_REPO/git/ref/tags/$TAG" >/dev/null 2>&1; then
+            echo "Tag $TAG already exists without being the latest release; check it by hand."
+            exit 1
+          fi
+          gh release create "$TAG" dist/*.tar.gz dist/*.sha256 \
+            --target "$SHA" --title "$TAG" --notes-file notes.md --latest

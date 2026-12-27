@@ -34,6 +34,7 @@ bash scripts/verify.sh      # diagnosis of an installed system
 
 ## Conventions
 
+- Raising `app.__version__` on `main` publishes a public release automatically (`docs/release-updates.md`). Do it only when the maintainer wants a release.
 - Keep PRs small and focused; no unrelated cleanup. Describe what, why, and how it was tested (see `CONTRIBUTING.md`).
 - Local Whisper modes must never send audio to a cloud backend; do not describe cloud workflows as local.
 - No telemetry or hosted services without an issue first.

@@ -711,6 +711,11 @@ Das Original-Projekt ist ein experimentelles, nicht-kommerzielles Open-Source-Pr
   <sub>Erstellt mit ❤️ (und ein bisschen KI-Hilfe).</sub>
 </div>
 
+### Release-Notizen (v0.9.4): Hilfe und Audio-Import
+
+- Ein Fragezeichen-Knopf im Hauptfenster öffnet einen kurzen Überblick über Funktionen, deine Aufnahme-Taste und die Tastenkürzel.
+- Das Vorlesen-Fenster kann Audiodateien importieren, per Knopf oder Drag-and-drop, und lokal in Text umwandeln.
+
 ### Release-Notizen (v0.9.3): Transkriptions-Fix
 
 - Die lokale Transkription funktioniert wieder: Installer und Update-Archiv fixieren `av<19`, weil PyAV 19 faster-whisper zerlegt hat. Ein Update über *Einstellungen → Updates* baut die Umgebung mit dieser Vorgabe neu auf.

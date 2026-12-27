@@ -7,13 +7,18 @@ running app; drafts and prereleases are not offered.
 
 ## Publishing a compatible release
 
-1. Set `app.__version__` in `app/__init__.py` to the release version.
-2. Commit the intended application and tag that commit `vX.Y.Z` (replace `X.Y.Z`
-   with that version). Publish a stable GitHub release for the tag.
-3. `.github/workflows/release.yml` builds and uploads
-   `blitztext-linux-X.Y.Z.tar.gz` and the matching `.tar.gz.sha256` file. The job
-   refuses a version/tag mismatch. Publishing assets requires the workflow's
-   repository-scoped GitHub token; end users need no token or GitHub account.
+1. Set `app.__version__` in `app/__init__.py` to the release version and give that
+   version a section in `CHANGELOG.md`; the section becomes the release notes.
+2. Merge to `main`. When CI has passed for that commit,
+   `.github/workflows/auto-release.yml` builds the archive, tags the commit and
+   publishes the release with its assets. **Raising the version publishes it to all
+   users.** Merges without a higher version publish nothing.
+
+To publish by hand instead, tag the commit `vX.Y.Z` and publish a stable GitHub
+release for it. `.github/workflows/release.yml` then builds and uploads
+`blitztext-linux-X.Y.Z.tar.gz` and the matching `.tar.gz.sha256` file. Both ways
+refuse a version/tag mismatch. Publishing assets requires the workflow's
+repository-scoped GitHub token; end users need no token or GitHub account.
 
 A manual workflow run builds artifacts for an existing tag without publishing
 assets. To test the current version locally:
