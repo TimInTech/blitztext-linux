@@ -50,6 +50,8 @@ DEFAULTS: dict[str, Any] = {
     "pause_media": True,
     "ui_upgrade_hint_seen": False,
     "autopaste": True,
+    # Keep the main window above other windows (needs the XWayland/X11 Qt platform).
+    "always_on_top": False,
     "paste_key_delay_ms": 80,
     "audio_device": "@DEFAULT_SOURCE@",
     "notes_folder": str(Path.home() / "Blitztext-Notizen"),
@@ -507,6 +509,14 @@ class BlitztextConfig:
     @autopaste.setter
     def autopaste(self, value: bool) -> None:
         self._data["autopaste"] = bool(value)
+
+    @property
+    def always_on_top(self) -> bool:
+        return self._data.get("always_on_top") is True
+
+    @always_on_top.setter
+    def always_on_top(self, value: bool) -> None:
+        self._data["always_on_top"] = bool(value)
 
     @property
     def paste_key_delay_ms(self) -> int:

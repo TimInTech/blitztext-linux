@@ -40,6 +40,11 @@ class TestDefaults:
     def test_default_autopaste(self, config):
         assert config.autopaste is True
 
+    def test_always_on_top_defaults_off_and_roundtrips(self, config):
+        assert config.always_on_top is False
+        config.always_on_top = True
+        assert config.always_on_top is True
+
 
 class TestTtsConsent:
     @pytest.mark.parametrize("stored_value", ["true", "false", "no", 1, [], {}])

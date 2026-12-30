@@ -540,6 +540,7 @@ The settings dialog includes Speech Recognition, Text & AI, General, and Updates
   "transcription_hotkey": "KEY_LEFTALT",
   "openai_api_key_env": "OPENAI_API_KEY",
   "autopaste": true,
+  "always_on_top": false,
   "paste_key_delay_ms": 80,
   "audio_device": "@DEFAULT_SOURCE@",
   "notes_folder": "~/Blitztext-Notizen",
@@ -575,6 +576,7 @@ The settings dialog includes Speech Recognition, Text & AI, General, and Updates
 - **llm_base_url**: Custom API base URL. Empty = OpenAI default. For OpenRouter: `https://openrouter.ai/api/v1`.
 - **llm_model**: Model name at the provider, e.g. `gpt-6-luna` (OpenAI) or `openai/gpt-6-luna` (OpenRouter).
 - **autopaste**: Pastes via `ydotool`.
+- **always_on_top**: Keeps the main window above other windows (default `false`). On Wayland the app then runs through XWayland, because native Wayland has no such protocol; takes effect after a restart.
 - **paste_key_delay_ms**: Delay in milliseconds between synthetic key events for auto-paste. Default: `80`.
 - **audio_device**: Name of the audio source.
 - **notes_folder**: Folder for dictation notes; it must stay inside your home directory. Default: `~/Blitztext-Notizen`.

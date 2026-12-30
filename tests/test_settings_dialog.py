@@ -162,6 +162,7 @@ def _fake_save_self(config_dir, preset_key, ui_language="de"):
         edit_dampf_prompt=_Edit(""),
         _collect_custom_terms=lambda: [],
         check_autopaste=_Check(True),
+        check_always_on_top=_Check(False),
         edit_notes_folder=_Edit(""),
         combo_history_size=_Combo("50"),
         combo_ui_language=_Combo(
