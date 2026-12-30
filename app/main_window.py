@@ -406,6 +406,7 @@ class MainWindow(QWidget):
         self.setWindowTitle(t("app.name"))
         # The panel draws its own title and window controls.
         self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint)
+        self.apply_always_on_top()
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setObjectName("mainWidgetWindow")
         self.setStyleSheet(self._qss())
@@ -638,6 +639,21 @@ class MainWindow(QWidget):
         for first, second in zip(order, order[1:]):
             self.setTabOrder(first, second)
         self._btn_toggle.setFocus()
+
+    def apply_always_on_top(self) -> None:
+        """Set the stay-on-top hint from the config.
+
+        Only the xcb platform honours it; native Wayland ignores the hint, so
+        it is not set there.
+        """
+        config = getattr(self._controller, "config", None)
+        want = bool(getattr(config, "always_on_top", False)) and QApplication.platformName() == "xcb"
+        if bool(self.windowFlags() & Qt.WindowType.WindowStaysOnTopHint) == want:
+            return
+        was_visible = self.isVisible()
+        self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, want)
+        if was_visible:
+            self.show()  # changing flags hides the window
 
     def retranslate_ui(self):
         for widget, key in (

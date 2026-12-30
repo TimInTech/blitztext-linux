@@ -78,9 +78,17 @@ _WORKER_ERROR_LOG_PREFIX = "Worker error: "
 _MAX_ERROR_LOG_LENGTH = 240
 
 
-def _configure_qt_platform() -> None:
-    """Prefer native Wayland when a Wayland session is available."""
+def _configure_qt_platform(always_on_top: bool = False) -> None:
+    """Prefer native Wayland when a Wayland session is available.
+
+    Native Wayland has no protocol for "always on top", so the hint is ignored
+    there. With ``always_on_top`` the app runs through XWayland (xcb) instead,
+    where the window manager honours it.
+    """
     if os.environ.get("QT_QPA_PLATFORM"):
+        return
+    if always_on_top and os.environ.get("DISPLAY"):
+        os.environ["QT_QPA_PLATFORM"] = "xcb"
         return
     if _wayland_display_available(os.environ.get("WAYLAND_DISPLAY")):
         os.environ["QT_QPA_PLATFORM"] = "wayland"
@@ -555,6 +563,11 @@ class SettingsDialog(QDialog):
         form_general.addRow(self.check_autopaste)
         form_general.addRow(create_help_label(t("settings.autopaste.help")))
 
+        self.check_always_on_top = QCheckBox(t("settings.always_on_top.label"))
+        self.check_always_on_top.setChecked(self.config.always_on_top)
+        form_general.addRow(self.check_always_on_top)
+        form_general.addRow(create_help_label(t("settings.always_on_top.help")))
+
         self.edit_notes_folder = QLineEdit()
         self.edit_notes_folder.setText(self.config.notes_folder)
         self.edit_notes_folder.setPlaceholderText(str(Path.home() / "Blitztext-Notizen"))
@@ -918,6 +931,7 @@ class SettingsDialog(QDialog):
             draft.custom_terms = self._collect_custom_terms()
 
             draft.autopaste = self.check_autopaste.isChecked()
+            draft.always_on_top = self.check_always_on_top.isChecked()
             draft.notes_folder = self.edit_notes_folder.text().strip()
             draft.history_size = int(self.combo_history_size.currentText())
             draft.ui_language = self.combo_ui_language.currentData()
@@ -1644,6 +1658,10 @@ class BlitztextApp(QObject):
                 self._main_window.update_state(self.state, self.current_workflow, self._tray_error_message)
                 self._main_window.refresh_audio_route()
                 self._main_window.set_active_collection(self._active_collection_name())
+                self._main_window.apply_always_on_top()
+            if self.config.always_on_top and QApplication.platformName() == "wayland":
+                QMessageBox.information(
+                    None, t("app.name"), t("settings.always_on_top.restart"))
             if self._collections_window is not None:
                 self._collections_window.reload_collections()
 
@@ -2633,7 +2651,7 @@ def main() -> int:
         return run(args.transcribe, config, args.read)
 
     _require_display_environment()
-    _configure_qt_platform()
+    _configure_qt_platform(always_on_top=Config.load().always_on_top)
 
     try:
         app = QApplication(sys.argv)

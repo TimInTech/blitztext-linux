@@ -84,3 +84,29 @@ def test_configure_qt_platform_respects_explicit_platform(monkeypatch):
     _configure_qt_platform()
 
     assert os.environ["QT_QPA_PLATFORM"] == "offscreen"
+
+
+def test_configure_qt_platform_uses_xcb_for_always_on_top(tmp_path, monkeypatch):
+    socket_path = tmp_path / "wayland-0"
+    socket_path.touch()
+    monkeypatch.delenv("QT_QPA_PLATFORM", raising=False)
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
+    monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-0")
+    monkeypatch.setenv("DISPLAY", ":0")
+
+    _configure_qt_platform(always_on_top=True)
+
+    assert os.environ["QT_QPA_PLATFORM"] == "xcb"
+
+
+def test_configure_qt_platform_always_on_top_needs_x_display(tmp_path, monkeypatch):
+    socket_path = tmp_path / "wayland-0"
+    socket_path.touch()
+    monkeypatch.delenv("QT_QPA_PLATFORM", raising=False)
+    monkeypatch.delenv("DISPLAY", raising=False)
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
+    monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-0")
+
+    _configure_qt_platform(always_on_top=True)
+
+    assert os.environ["QT_QPA_PLATFORM"] == "wayland"
